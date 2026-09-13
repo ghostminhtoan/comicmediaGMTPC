@@ -1,0 +1,175 @@
+<Window x:Class="get_link_manga.DomainGuideStartupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="🚀 HƯỚNG DẪN KẾT NỐI &amp; LUỒNG TẢI DOMAIN | DOMAIN CONNECTIONS &amp; CONCURRENCY"
+        Height="720" Width="1080" MinHeight="500" MinWidth="750"
+        Background="{DynamicResource CyberpunkDarkBrush}"
+        Foreground="{DynamicResource CyberpunkTextBrush}"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        Closing="Window_Closing">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <!-- Header Banner -->
+            <RowDefinition Height="Auto"/>
+            <!-- Main Content: 2 Parallel Panels -->
+            <RowDefinition Height="*"/>
+            <!-- Footer Toolbar -->
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header Banner -->
+        <Border Grid.Row="0" 
+                Background="{DynamicResource CyberpunkCardBrush}" 
+                BorderBrush="{DynamicResource CyberpunkCyanBrush}" 
+                BorderThickness="1" 
+                CornerRadius="8" 
+                Padding="16,12" 
+                Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="🚀" FontSize="26" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="CẤU HÌNH KẾT NỐI (CONNECTION) &amp; TẢI NHIỀU TRUYỆN THEO DOMAIN" 
+                               FontSize="14" FontWeight="Bold" 
+                               Foreground="{DynamicResource CyberpunkCyanBrush}"/>
+                    <TextBlock Text="RECOMMENDED CONNECTIONS &amp; MULTI-BOOK CONCURRENCY BY DOMAIN" 
+                               FontSize="11" FontWeight="SemiBold" 
+                               Foreground="{DynamicResource CyberpunkYellowBrush}" 
+                               Margin="0,2,0,0"/>
+                    <TextBlock Text="Tối ưu hóa tốc độ tải và tránh bị chặn IP / Cloudflare (HTTP 429, 403, 503) | Avoid rate-limits &amp; optimize download speed" 
+                               FontSize="11" 
+                               Foreground="{DynamicResource CyberpunkMutedTextBrush}" 
+                               Margin="0,3,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main Content: 2 Parallel Panels (Side-by-side) -->
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <!-- Left Panel: Vietnamese -->
+                <ColumnDefinition Width="*"/>
+                <!-- Splitter -->
+                <ColumnDefinition Width="10"/>
+                <!-- Right Panel: English -->
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Panel (Tiếng Việt) -->
+            <Border Grid.Column="0" 
+                    Background="#070D18" 
+                    BorderBrush="{DynamicResource CyberpunkBorderBrush}" 
+                    BorderThickness="1" 
+                    CornerRadius="8" 
+                    Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Header Badge Tiếng Việt -->
+                    <Border Grid.Row="0" 
+                            Background="#122A42" 
+                            BorderBrush="{DynamicResource CyberpunkCyanBrush}" 
+                            BorderThickness="1" 
+                            CornerRadius="6" 
+                            Padding="10,6" 
+                            Margin="0,0,0,10">
+                        <TextBlock Text="🇻🇳 HƯỚNG DẪN TIẾNG VIỆT" 
+                                   FontWeight="Bold" FontSize="13" 
+                                   Foreground="{DynamicResource CyberpunkCyanBrush}" 
+                                   HorizontalAlignment="Center"/>
+                    </Border>
+
+                    <!-- Scroll Content Tiếng Việt -->
+                    <ScrollViewer Grid.Row="1" 
+                                  VerticalScrollBarVisibility="Auto" 
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="pnlVietnameseContent" Margin="0,0,6,0"/>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- Grid Splitter -->
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" 
+                          Background="Transparent" ShowsPreview="False"/>
+
+            <!-- Right Panel (English) -->
+            <Border Grid.Column="2" 
+                    Background="#070D18" 
+                    BorderBrush="{DynamicResource CyberpunkBorderBrush}" 
+                    BorderThickness="1" 
+                    CornerRadius="8" 
+                    Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Header Badge English -->
+                    <Border Grid.Row="0" 
+                            Background="#1C2814" 
+                            BorderBrush="{DynamicResource CyberpunkGreenBrush}" 
+                            BorderThickness="1" 
+                            CornerRadius="6" 
+                            Padding="10,6" 
+                            Margin="0,0,0,10">
+                        <TextBlock Text="🇬🇧 ENGLISH GUIDE" 
+                                   FontWeight="Bold" FontSize="13" 
+                                   Foreground="{DynamicResource CyberpunkGreenBrush}" 
+                                   HorizontalAlignment="Center"/>
+                    </Border>
+
+                    <!-- Scroll Content English -->
+                    <ScrollViewer Grid.Row="1" 
+                                  VerticalScrollBarVisibility="Auto" 
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="pnlEnglishContent" Margin="0,0,6,0"/>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Footer Toolbar -->
+        <Border Grid.Row="2" 
+                Background="{DynamicResource CyberpunkCardBrush}" 
+                BorderBrush="{DynamicResource CyberpunkBorderBrush}" 
+                BorderThickness="1" 
+                CornerRadius="8" 
+                Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Right-aligned controls: CheckBox and Close Button -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="chkDoNotShowAgain" 
+                              VerticalAlignment="Center" 
+                              Foreground="{DynamicResource CyberpunkYellowBrush}" 
+                              FontWeight="Bold" 
+                              FontSize="12"
+                              Cursor="Hand"
+                              Margin="0,0,24,0"
+                              Content="Không hiển thị lại khi khởi động (Don't show again on startup)"/>
+
+                    <Button x:Name="btnClose" 
+                            Content="Đóng (Close)" 
+                            Width="130" Height="34" 
+                            FontWeight="Bold" FontSize="12"
+                            Style="{DynamicResource CompactCyanButton}"
+                            IsDefault="True"
+                            Click="BtnClose_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

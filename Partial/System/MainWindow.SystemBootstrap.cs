@@ -324,6 +324,8 @@ namespace get_link_manga
                     chkAutoZipCbz.Checked += (senderObj, argsObj) => UpdateCachedImageSettings();
                     chkAutoZipCbz.Unchecked += (senderObj, argsObj) => UpdateCachedImageSettings();
                 }
+
+                CheckDomainGuideStartup();
             };
 
             Closing += (s, e) =>
@@ -1341,6 +1343,39 @@ namespace get_link_manga
                     Log($"[Sound] Error playing sound {filename}: {ex.Message}");
                 }
             });
+        }
+
+        private void CheckDomainGuideStartup()
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                try
+                {
+                    var settings = DomainGuideStartupSettings.Load();
+                    if (!settings.DoNotShowAgain)
+                    {
+                        var guideWin = new DomainGuideStartupWindow();
+                        guideWin.Owner = this;
+                        guideWin.Show();
+                    }
+                    else if (!settings.HasShownPostDismissNotification)
+                    {
+                        string msg = _isVietnameseUi
+                            ? "Nếu muốn xem hướng dẫn thì vào Hướng dẫn -> Kết nối & Luồng tải domain."
+                            : "To view this guide later, navigate to Tutorial -> Domain Connections & Concurrency.";
+                        string title = _isVietnameseUi ? "Hướng dẫn & Cấu hình Domain" : "Domain Guide & Settings";
+
+                        ShowInfo(msg, title);
+
+                        settings.HasShownPostDismissNotification = true;
+                        settings.Save();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log($"[StartupGuide] Error checking startup guide: {ex.Message}");
+                }
+            }));
         }
     }
 

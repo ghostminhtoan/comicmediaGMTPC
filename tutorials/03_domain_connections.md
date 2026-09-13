@@ -9,26 +9,26 @@ en: Domain Connections & Concurrency
 Để tối ưu hóa tốc độ tải và tránh bị máy chủ website giới hạn IP/Block tạm thời (429 Too Many Requests, Cloudflare 403/503), ứng dụng đề xuất cấu hình Connection (kết nối trang/chương) và Multi Download (số truyện tải cùng lúc) chuẩn xác cho từng domain:
 
 ### 📖 1. Manga
-• **truyenqq** (`truyenqqko.com`): 2 connection, 4 truyện
-• **nettruyenviet10.com**: 2 connection, 2 truyện
-• **nettruyen.tech**: 2 connection, 2 truyện
-• **thuviensach.vn** (`dilib.vn`): 2 connection, 4 truyện
-• **loppytoonn.com**: 4 connection, 4 truyện
-• **mangadex.org**: 2 connection, 2 truyện
+• **truyenqq** (`truyenqqko.com`): 2 kết nối, 4 truyện
+• **nettruyenviet10.com**: 2 kết nối, 2 truyện
+• **nettruyen.tech**: 2 kết nối, 2 truyện
+• **thuviensach.vn** (`dilib.vn`): 2 kết nối, 4 truyện
+• **loppytoonn.com**: 4 kết nối, 4 truyện
+• **mangadex.org**: 2 kết nối, 2 truyện
 
 ### 🔞 2. Hentai
-• **hentaivn** (`vi-hentai.pro`): 2 connection, 2 truyện
-• **damconuong.shop**: 2 connection, 2 truyện
-• **sayhentai** (`sayhentai.cx` / `truyengg`): 2 connection, 2 truyện
-• **hentaiforce** (`hentaiforce.net`): 4 connection, 4 truyện
-• **hitomi.la**: 2 connection, 1 truyện
-• **hentai2read** (`hentai2read.com`): 2 connection, 4 truyện
-• **hentaiera** (`hentaiera.com`): 2 connection, 2 truyện
-• **daomeoden** (`daomeoden.net`): 4 connection, 2 truyện
-• **e-hentai** (`e-hentai.org` / `exhentai.org`): 2 connection, 2 truyện
+• **hentaivn** (`vi-hentai.pro`): 2 kết nối, 2 truyện
+• **damconuong.shop**: 2 kết nối, 2 truyện
+• **sayhentai** (`sayhentai.cx` / `truyengg`): 2 kết nối, 2 truyện
+• **hentaiforce** (`hentaiforce.net`): 4 kết nối, 4 truyện
+• **hitomi.la**: 1 kết nối, 1 truyện
+• **hentai2read** (`hentai2read.com`): 2 kết nối, 4 truyện
+• **hentaiera** (`hentaiera.com`): 2 kết nối, 2 truyện
+• **daomeoden** (`daomeoden.net`): 4 kết nối, 2 truyện
+• **e-hentai** (`e-hentai.org` / `exhentai.org`): 2 kết nối, 2 truyện
 
 ### 📚 3. Novel
-• **hako** (`ln.hako.vn` / `docln.net`): 1 connection, 2 truyện
+• **hako** (`ln.hako.vn` / `docln.net`): 1 kết nối, 2 truyện
 
 ---
 ⚠️ **GHI CHÚ:**
@@ -53,7 +53,7 @@ To optimize download speed and avoid server rate-limits (HTTP 429 / Cloudflare 4
 • **damconuong.shop**: 2 connections, 2 books
 • **sayhentai** (`sayhentai.cx` / `truyengg`): 2 connections, 2 books
 • **hentaiforce** (`hentaiforce.net`): 4 connections, 4 books
-• **hitomi.la**: 2 connections, 1 book
+• **hitomi.la**: 1 connections, 1 book
 • **hentai2read** (`hentai2read.com`): 2 connections, 4 books
 • **hentaiera** (`hentaiera.com`): 2 connections, 2 books
 • **daomeoden** (`daomeoden.net`): 4 connections, 2 books

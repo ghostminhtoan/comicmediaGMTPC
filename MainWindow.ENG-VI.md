@@ -57,6 +57,10 @@ Mục tiêu: tìm chuỗi UI còn lệch giữa ENG và VI trong `MainWindow.*`.
 | `SPLIT BY ALPHABET` | `TÁCH THEO CHỮ CÁI` | `SingleComicFolderToolsView.xaml` | OK |
 | `MERGE BY ALPHABET` | `GỘP THEO CHỮ CÁI` | `SingleComicFolderToolsView.xaml` | OK |
 | `Split / Merge folder` | `Tách / Gộp thư mục` | `MainWindow.WorkspaceLayout.cs` | OK |
+| `Domain Connections & Concurrency` | `Kết nối & Luồng tải Domain` | `tutorials/03_domain_connections.md` / `DomainGuideStartupWindow.xaml` | OK |
+| `Don't show again on startup` | `Không hiển thị lại khi khởi động` | `DomainGuideStartupWindow.xaml` | OK |
+| `Close` | `Đóng` | `DomainGuideStartupWindow.xaml` | OK |
+| `To view this guide later, navigate to Tutorial -> Domain Connections & Concurrency.` | `Nếu muốn xem hướng dẫn thì vào Hướng dẫn -> Kết nối & Luồng tải domain.` | `MainWindow.SystemBootstrap.cs` | OK |
 
 Ghi chú:
 - Bảng này chỉ trace chỗ đang lộ trên UI.
