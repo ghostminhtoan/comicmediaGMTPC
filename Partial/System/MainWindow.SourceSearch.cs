@@ -362,13 +362,13 @@ namespace get_link_manga
 
         private void UpdateSourceSearchLanguage()
         {
-            if (tabSourceSearchRootItem != null) tabSourceSearchRootItem.Header = _isVietnameseUi ? "Tìm kiếm" : "Search";
-            if (txtSourceSearchTitle != null) txtSourceSearchTitle.Text = _isVietnameseUi ? "TÌM TRUYỆN HÀNG LOẠT" : "BATCH SEARCH BOOKS";
-            if (txtSourceSearchBookLabel != null) txtSourceSearchBookLabel.Text = _isVietnameseUi ? "DANH SÁCH TÊN TRUYỆN (MỖI TRUYỆN 1 DÒNG)" : "BOOK LIST (ONE PER LINE)";
-            if (txtSourceSearchDomainLabel != null) txtSourceSearchDomainLabel.Text = _isVietnameseUi ? "CHỌN NGUỒN" : "SELECT DOMAIN";
-            if (txtSourceSearchEngineLabel != null) txtSourceSearchEngineLabel.Text = _isVietnameseUi ? "ENGINE TÌM KIẾM" : "SEARCH ENGINE";
-            if (chkSourceSearchNewWindow != null) chkSourceSearchNewWindow.Content = _isVietnameseUi ? "Mở trong cửa sổ mới" : "Open in new window";
-            if (btnSourceSearch != null) btnSourceSearch.Content = _isVietnameseUi ? "TÌM" : "SEARCH";
+            if (tabSourceSearchRootItem != null) tabSourceSearchRootItem.Header = LanguageHelper.Get("Search", _isVietnameseUi);
+            if (txtSourceSearchTitle != null) txtSourceSearchTitle.Text = LanguageHelper.Get("BATCH SEARCH BOOKS", _isVietnameseUi);
+            if (txtSourceSearchBookLabel != null) txtSourceSearchBookLabel.Text = LanguageHelper.Get("BOOK LIST (ONE PER LINE)", _isVietnameseUi);
+            if (txtSourceSearchDomainLabel != null) txtSourceSearchDomainLabel.Text = LanguageHelper.Get("SELECT DOMAIN", _isVietnameseUi);
+            if (txtSourceSearchEngineLabel != null) txtSourceSearchEngineLabel.Text = LanguageHelper.Get("SEARCH ENGINE", _isVietnameseUi);
+            if (chkSourceSearchNewWindow != null) chkSourceSearchNewWindow.Content = LanguageHelper.Get("Open in new window", _isVietnameseUi);
+            if (btnSourceSearch != null) btnSourceSearch.Content = LanguageHelper.Get("SEARCH", _isVietnameseUi);
             UpdateSourceSearchDomainsText();
         }
 
@@ -388,7 +388,7 @@ namespace get_link_manga
             var selected = GetSelectedSourceSearchDomains();
             if (selected.Count == 0)
             {
-                cmbSourceSearchDomains.Text = _isVietnameseUi ? "Chọn nguồn..." : "Select domains...";
+                cmbSourceSearchDomains.Text = LanguageHelper.Get("Select domains...", _isVietnameseUi);
             }
             else
             {

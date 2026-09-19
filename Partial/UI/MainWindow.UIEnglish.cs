@@ -11,246 +11,11 @@ namespace get_link_manga
 {
     public partial class MainWindow : Window
     {
-        private static readonly Dictionary<string, string> UiTranslations = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["PARAMETERS CONFIG"] = "1. Chọn nguồn và dán link",
-            ["📜 HISTORY"] = "📜 Lịch sử",
-            ["📌 BOOKMARKS"] = "📌 Đánh dấu",
-            ["🏠 HOMEPAGE"] = "🏠 Trang chủ",
-            ["BOOKMARKS"] = "Đánh dấu",
-            ["MANGA DESK"] = "Bàn truyện",
-            ["Source"] = "Nguồn",
-            ["DOWNLOAD MULTIPLE WITH TAG OR ARTIST"] = "Dán link danh sách, tag, thể loại hoặc tác giả",
-            ["DOWNLOAD MULTIPLE WITH TAG OR BOOK OR CHAPTER"] = "Dán link danh sách, tag, truyện hoặc chapter",
-            ["BASE 100% = 1360x768"] = "100% = chuẩn cho 1360x768",
-            ["Ready."] = "Sẵn sàng.",
-            ["Watch manga"] = "Xem manga",
-            ["Watch novel"] = "Xem novel",
-            ["Convert"] = "Chuyển đổi",
-            ["Copy file gif"] = "Copy file gif",
-            ["Rename"] = "Đổi tên",
-            ["Convert Tools"] = "Công cụ Convert",
-            ["Copy GIF Files"] = "Copy file GIF",
-            ["XnConvert Tool"] = "Công cụ XnConvert",
-            ["Root folder path:"] = "Đường dẫn folder tổng:",
-            ["Converted folder path:"] = "Đường dẫn folder đã convert:",
-            ["SCAN GIF"] = "QUÉT GIF",
-            ["COPY PATH"] = "COPY PATH",
-            ["CONVERT XNCONVERT"] = "convert selected checkboxes with xnconvert",
-            ["Install App:"] = "Cài đặt ứng dụng:",
-            ["XnConvertPortable.exe path:"] = "Đường dẫn XnConvertPortable.exe:",
-            ["Download Manga"] = "Tải Manga",
-            ["Download Novel"] = "Tải Novel",
-            ["download novel"] = "Tải Novel",
-            ["Open picture with"] = "Mở bằng",
-            ["Open viewer"] = "Mở trình xem",
-            ["Missing chapters"] = "Chương thiếu",
-            ["Download queue"] = "Hàng chờ tải",
-            ["Watch offline"] = "Đọc offline",
-            ["About"] = "Hướng dẫn",
-            ["Update"] = "Cập nhật",
-            ["Search"] = "Tìm kiếm",
-            ["Word wrap"] = "Xuống dòng",
-            ["BOOKS TEXT SCALE"] = "TỶ LỆ CHỮ TRUYỆN",
-            ["DOWNLOAD ALL"] = "TẢI TẤT CẢ",
-            ["AUTO RETRY UNTIL SETTLED"] = "TỰ THỬ LẠI ĐẾN KHI XONG",
-            ["ERROR LOG"] = "NHẬT KÝ LỖI",
-            ["PANEL 1 - BOOK"] = "PANEL 1 - TRUYỆN",
-            ["PANEL 2 - CHAPTER"] = "PANEL 2 - CHƯƠNG",
-            ["PANEL 3 - PLAIN TEXT"] = "PANEL 3 - VĂN BẢN THÔ",
-            ["PANEL 4 - .MD"] = "PANEL 4 - .MD",
-            ["Single comic"] = "Single comic",
-            ["Multi-comic"] = "Multi-comic",
-            ["TARGET TAG URL"] = "Link mục tiêu",
-            ["REDIRECT DOMAIN"] = "Miền redirect",
-            ["ANALYZE TARGET PAGE"] = "1) Kiểm tra link",
-            ["DELETE COOKIE"] = "Xóa cookie",
-            ["TOTAL PAGES"] = "Tổng số trang tìm thấy",
-            ["FROM PAGE"] = "Lấy từ trang",
-            ["TO PAGE"] = "Đến trang",
-            ["GET LINK"] = "2) Lấy danh sách truyện",
-            ["GET MORE"] = "Lấy thêm trang",
-            ["PASTE DIRECT LINK"] = "Dán link truyện trực tiếp",
-            ["START CRAWLING"] = "Bắt đầu cào",
-            ["CRAWL MORE"] = "Cào thêm",
-            ["SORT OPTION"] = "Tùy chọn sắp xếp",
-            ["Recent"] = "Mới nhất",
-            ["Popular Today"] = "Phổ biến hôm nay",
-            ["Popular Week"] = "Phổ biến tuần này",
-            ["Popular All Time"] = "Phổ biến mọi lúc",
-            ["TARGET PAGE ANALYSIS"] = "Phân tích trang đích",
-            ["Total Pages Found:"] = "Tổng số trang tìm thấy:",
-            ["EXTRACTED GALLERY LINKS"] = "2. Danh sách chờ tải",
-            ["GALLERY DETAILS (TITLE & URL)"] = "Chi tiết truyện (tên & URL)",
-            ["MUST HAVE (+)"] = "BẮT BUỘC CÓ (+)",
-            ["CAN HAVE (OR)"] = "CÓ THỂ CÓ (OR)",
-            ["MUST NOT HAVE (-)"] = "BẮT BUỘC KHÔNG CÓ (-)",
-            ["EXCLUDE (-)"] = "LOẠI TRỪ (-)",
-            ["MATCH MODE:"] = "CHẾ ĐỘ TÌM:",
-            ["Contains"] = "Chứa từ",
-            ["Exact Word"] = "Từ chính xác",
-            ["Substring match (contains keyword anywhere)"] = "Khớp chuỗi con (chứa từ khóa ở bất kỳ đâu)",
-            ["Exact word match (separated by spaces, brackets, or punctuation)"] = "Khớp từ chính xác (phân cách bởi dấu cách, dấu ngoặc hoặc dấu câu)",
-            ["Must contain ALL of these keywords (separated by semicolon, e.g. tags;genre)"] = "Tìm kiếm chứa TẤT CẢ các từ này (ngăn cách bằng dấu chấm phẩy, ví dụ: english;full color)",
-            ["Must contain AT LEAST ONE of these keywords (separated by semicolon)"] = "Tìm kiếm chứa ÍT NHẤT MỘT trong các từ này (ngăn cách bằng dấu chấm phẩy)",
-            ["Must NOT contain any of these keywords (separated by semicolon)"] = "Bắt buộc KHÔNG chứa từ nào trong các từ này (ngăn cách bằng dấu chấm phẩy)",
-            ["Exclude these keywords (separated by semicolon)"] = "Loại trừ các truyện chứa các từ này (ngăn cách bằng dấu chấm phẩy)",
-            ["STATUS"] = "Trạng thái",
-            ["PROCESS"] = "Tiến trình",
-            ["VIEW LINK"] = "Mở nhanh",
-            ["VIEW"] = "Xem",
-            ["BOOK"] = "Truyện",
-            ["TIME"] = "Thời gian",
-            ["COPY LINKS"] = "Sao chép link",
-            ["COPY NAME+LINK"] = "Sao chép tên + link",
-            ["COPY NAME + LINK"] = "Sao chép tên + link",
-            ["COPY BOOK LINKS"] = "Sao chép link truyện",
-            ["COPY BOOKS NAME + LINK"] = "Sao chép tên + link truyện",
-            ["SAVE LIST"] = "Lưu danh sách",
-            ["LOAD LIST"] = "Tải danh sách",
-            ["CLEAR"] = "Xóa",
-            ["CHECK ALL"] = "Tích tất cả",
-            ["UNCHECK ALL"] = "Bỏ tích tất cả",
-            ["REFRESH STATUS"] = "LÀM MỚI TRẠNG THÁI",
-            ["RESCAN MISSING CHAPTER"] = "QUÉT LẠI CHAP THIẾU",
-            ["OPEN CACHE JSON"] = "MỞ CACHE JSON",
-            ["CLEAR CACHE JSON"] = "XÓA CACHE JSON",
-            ["WORD WRAP"] = "Xuống dòng",
-            ["AUTO ZIP CBZ"] = "Tự ZIP CBZ",
-            ["SEARCH"] = "Tìm kiếm",
-            ["FOLDER ACTIONS"] = "Công cụ thư mục",
-            ["CHAPTER SELECTION"] = "Chỉ tải chapter",
-            ["CONNECTION"] = "Kết nối",
-            ["DOWNLOAD MULTIPLE BOOK"] = "Tải cùng lúc",
-            ["THUMB. CACHE CONNECTION"] = "Kết nối tải thumb",
-            ["SORT BY NAME"] = "Sắp xếp theo tên",
-            ["RESTORE ORDER"] = "Trả về thứ tự cũ",
-            ["DUPLICATE NAME"] = "Tên trùng",
-            ["NO LINK (VI-HENTAI)"] = "Không có chapter",
-            ["REVERSE ORDER"] = "Đảo thứ tự",
-            ["CLEAR COMPLETE BOOKS"] = "Ẩn truyện đã xong",
-            ["MERGE MD BOOK"] = "Gộp MD",
-            ["COMIC BOOKS"] = "Truyện tranh",
-            ["BROWSE"] = "Duyệt",
-            ["AUTO SPLIT CHAPTER"] = "TỰ ĐỘNG TÁCH CHƯƠNG",
-            ["APPLY"] = "ÁP DỤNG",
-            ["AUTO MERGE CHAPTER"] = "GỘP TRUYỆN SPLIT",
-            ["Split Chapters to Parallel Tasks"] = "Tách chương thành tác vụ song song",
-            ["OPEN FOLDER"] = "Mở thư mục",
-            ["MERGE"] = "Gộp",
-            ["SPLIT"] = "Tách",
-            ["COMPRESS"] = "Nén",
-            ["EXTRACT"] = "Giải nén",
-            ["START"] = "Tải",
-            ["STOP"] = "Dừng",
-            ["RETRY"] = "Thử lại",
-            ["LOG"] = "Nhật ký",
-            ["CLEAR QUEUE"] = "XÓA HÀNG ĐỢI",
-            ["RESCAN THUMBNAIL"] = "QUÉT LẠI THUMBNAIL",
-            ["COPY..."] = "SAO CHÉP...",
-            ["MERGE BOOKS..."] = "GỘP TRUYỆN...",
-            ["SCAN MISSING..."] = "QUÉT CHƯƠNG THIẾU...",
-            ["Copy Selected Links"] = "Copy link các dòng đang chọn (Copy Selected Links)",
-            ["Copy Book Links"] = "Copy link các truyện đã tích (Copy Book Links)",
-            ["Copy Name + Link"] = "Copy tên + link truyện (Copy Name + Link)",
-            ["Copy Chapters Link"] = "Copy chapters link",
-            ["Merge Novel Book"] = "Gộp Light Novel (Merge Novel Book)",
-            ["Auto Merge Split Chapters"] = "Gộp chương Split (Auto Merge Split Chapters)",
-            ["Rescan Missing Chapter"] = "Quét lại chương thiếu (Rescan Missing Chapter)",
-            ["Pause Scan"] = "Tạm dừng quét chương thiếu (Pause Scan)",
-            ["Open Cache JSON"] = "Mở cache JSON (Open Cache JSON)",
-            ["Clear Cache JSON"] = "Xóa cache JSON (Clear Cache JSON)",
-            ["DOWNLOAD SETTINGS"] = "3. Thiết lập tải",
-            ["QUICK ACTIONS FOR CURRENT LIST"] = "Thao tác nhanh cho danh sách hiện tại",
-            ["Simple flow: choose website, paste link, review list, then download."] = "Cách dùng nhanh: chọn web, dán link, xem danh sách rồi tải.",
-            ["CHOOSE SOURCE"] = "CHỌN NGUỒN",
-            ["PASTE LINK"] = "DÁN LINK",
-            ["DOWNLOAD"] = "TẢI VỀ",
-            ["STEP 1"] = "BƯỚC 1",
-            ["STEP 2"] = "BƯỚC 2",
-            ["STEP 3"] = "BƯỚC 3",
-            ["INTERFACE LANGUAGE"] = "NGÔN NGỮ GIAO DIỆN",
-            ["DISPLAY SCALE"] = "TỶ LỆ HIỂN THỊ",
-            ["100% = baseline cho 1360x768"] = "100% = chuẩn cho 1360x768",
-            ["Review queue, tick what you want, then start download."] = "Kiểm tra danh sách, tích mục muốn tải, rồi bấm tải.",
-            ["Check selected rows"] = "Tích chọn dòng đang bôi đen",
-            ["Uncheck selected rows"] = "Bỏ tích dòng đang bôi đen",
-            ["Invert checked state"] = "Đảo ngược trạng thái tích",
-            ["📌 Bookmark selected row"] = "📌 Đánh dấu dòng đang chọn",
-            ["🌐 Open link in browser"] = "🌐 Mở link trong trình duyệt",
-            ["Copy selected links"] = "Copy link các dòng đang chọn",
-            ["Copy missing chapter"] = "Sao chép chap thiếu",
-            ["Copy all book's missing chapter"] = "Sao chép chap thiếu của mọi truyện",
-            ["Google all book's missing chapter"] = "Google chap thiếu của mọi truyện",
-            ["Chapter / Image"] = "Chapter / Ảnh",
-            ["Delete selected rows"] = "Xóa các dòng đang bôi đen",
-            ["Delete checked rows"] = "Xóa các dòng đã tích",
-            ["Delete unchecked rows"] = "Xóa các dòng không tích",
-            ["Download selected rows"] = "Tải các dòng đang bôi đen",
-            ["Download checked rows"] = "Tải các dòng đã tích",
-            ["Download novel"] = "Tải novel",
-            ["PANEL 1 - BOOK"] = "PANEL 1 - TÊN TRUYỆN",
-            ["PANEL 2 - CHAPTER"] = "PANEL 2 - CHAPTER",
-            ["PANEL 3 - PLAIN TEXT"] = "PANEL 3 - VĂN BẢN THÔ",
-            ["PANEL 4 - .MD"] = "PANEL 4 - .MD",
-            ["Move to top"] = "Đưa lên đầu",
-            ["Move to bottom"] = "Đưa xuống cuối",
-            ["CLEAR TEMP"] = "Xóa temp",
-            ["SPLIT SINGLE COMIC FOLDERS"] = "Tách thư mục truyện đơn",
-            ["CHAP GROUP"] = "Nhóm chap",
-            ["SPLIT FOLDER"] = "Tách thư mục",
-            ["MERGE SINGLE COMIC FOLDERS"] = "Gộp thư mục truyện đơn",
-            ["MERGE ROOT"] = "Thư mục gốc gộp",
-            ["MERGE FOLDER"] = "Gộp thư mục",
-            ["DUPLICATE DETAILS"] = "Chi tiết trùng",
-            ["Ready to analyze."] = "Sẵn sàng phân tích.",
-            ["SHUTDOWN AFTER DONE"] = "TẮT MÁY SAU KHI XONG",
-            ["POWER"] = "TẮT MÁY",
-            ["DOWNLOAD FOLDER TYPE"] = "Kiểu thư mục tải",
-            ["DOWNLOAD PATH"] = "Đường dẫn tải",
-            ["CHECK ERROR"] = "Tích lỗi",
-            ["CLEAR COOKIE"] = "Xóa cookie",
-            ["RESET COOKIE"] = "Đặt lại cookie",
-            ["SHOW FLOAT BUTTON"] = "Hiện nút nổi",
-            ["Hide left panel"] = "Ẩn panel trái",
-            ["Pin window"] = "Ghim cửa sổ",
-            ["Move window"] = "Di chuyển cửa sổ",
-            ["HISTORY"] = "Lịch sử",
-            ["HOME"] = "Trang chủ",
-            ["DAY"] = "NGÀY",
-            ["HOUR"] = "GIỜ",
-            ["MIN"] = "PHÚT",
-            ["SEC"] = "GIÂY",
-            ["LOG"] = "Nhật ký"
-        };
-
-        private static readonly Dictionary<string, string> LegacyVietnameseCleanup = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["Tích chọn dòng đang bôi đen (Check Selected)"] = "Tích chọn dòng đang bôi đen",
-            ["Bỏ tích dòng đang bôi đen (Uncheck Selected)"] = "Bỏ tích dòng đang bôi đen",
-            ["Đảo ngược trạng thái tích (Invert Checked)"] = "Đảo ngược trạng thái tích",
-            ["📌 Bookmark dòng đang chọn"] = "📌 Đánh dấu dòng đang chọn",
-            ["Copy link các dòng đang chọn (Copy Selected Links)"] = "Copy link các dòng đang chọn",
-            ["Copy link các truyện đã tích (Copy Book Links)"] = "Copy link các truyện đã tích",
-            ["Copy tên + link truyện (Copy Name + Link)"] = "Copy tên + link truyện",
-            ["Copy chapters link"] = "Copy link các chapter",
-            ["Gộp Light Novel (Merge Novel Book)"] = "Gộp Light Novel",
-            ["Gộp chương Split (Auto Merge Split Chapters)"] = "Gộp chương Split",
-            ["Xóa các dòng đang bôi đen (Delete Selected)"] = "Xóa các dòng đang bôi đen",
-            ["Xóa các dòng đã tích (Delete Checked)"] = "Xóa các dòng đã tích",
-            ["Xóa các dòng không tích (Delete Unchecked)"] = "Xóa các dòng không tích",
-            ["Quét lại chương thiếu (Rescan Missing Chapter)"] = "Quét lại chương thiếu",
-            ["Tạm dừng quét chương thiếu (Pause Scan)"] = "Tạm dừng quét chương thiếu",
-            ["Mở cache JSON (Open Cache JSON)"] = "Mở cache JSON",
-            ["Xóa cache JSON (Clear Cache JSON)"] = "Xóa cache JSON",
-            ["Tải các dòng đang bôi đen (Download highlighted lines)"] = "Tải các dòng đang bôi đen",
-            ["Tải các dòng đã tích (Download selected lines)"] = "Tải các dòng đã tích"
-        };
-
         internal bool _isVietnameseUi;
 
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            LanguageHelper.Initialize();
             PlaySoundResource("Startup.wav");
             InitializePostDownloadUI();
             _ = HandlePendingFirstRunCleanupAsync();
@@ -762,6 +527,7 @@ namespace get_link_manga
 
         private void ApplyCurrentUiLanguage()
         {
+            LanguageHelper.IsVietnameseUi = _isVietnameseUi;
             Application.Current.Properties["IsVietnameseUi"] = _isVietnameseUi;
 
             if (_isVietnameseUi)
@@ -910,86 +676,99 @@ namespace get_link_manga
                     ? " ↑"
                     : " ⇅";
 
-            btnSortByLatestChapter.Content = _isVietnameseUi
-                ? $"CHƯƠNG MỚI NHẤT{suffix}"
-                : $"LATEST CHAPTER{suffix}";
+            string baseText = LanguageHelper.Get("LATEST CHAPTER", _isVietnameseUi);
+            btnSortByLatestChapter.Content = $"{baseText}{suffix}";
         }
 
         private void ApplyEnglishUiText()
         {
-            Title = "Comic-GMTPC v1.0 - English";
+            ApplyUiLanguageCore(false);
+        }
+
+        private void ApplyUiLanguageCore(bool isVietnamese)
+        {
+            Title = isVietnamese
+                ? LanguageHelper.Get("AppTitle_VI", "Comic-GMTPC v1.0 - Tiếng Việt", isVietnamese)
+                : LanguageHelper.Get("AppTitle_EN", "Comic-GMTPC v1.0 - English", isVietnamese);
 
             if (txtHeaderTitle != null) txtHeaderTitle.Text = string.Empty;
             if (txtHeaderSubtitle != null) txtHeaderSubtitle.Text = string.Empty;
-            if (txtHeaderStepPrimary != null) txtHeaderStepPrimary.Text = "STEP 1";
-            if (txtHeaderStepPrimaryTitle != null) txtHeaderStepPrimaryTitle.Text = "Source";
-            if (txtHeaderStepSecondary != null) txtHeaderStepSecondary.Text = "STEP 2";
-            if (txtHeaderStepSecondaryTitle != null) txtHeaderStepSecondaryTitle.Text = "DOWNLOAD";
+            if (txtHeaderStepPrimary != null) txtHeaderStepPrimary.Text = LanguageHelper.Get("STEP 1", isVietnamese);
+            if (txtHeaderStepPrimaryTitle != null) txtHeaderStepPrimaryTitle.Text = LanguageHelper.Get("Source", isVietnamese);
+            if (txtHeaderStepSecondary != null) txtHeaderStepSecondary.Text = LanguageHelper.Get("STEP 2", isVietnamese);
+            if (txtHeaderStepSecondaryTitle != null) txtHeaderStepSecondaryTitle.Text = LanguageHelper.Get("DOWNLOAD", isVietnamese);
             if (txtLanguageLabel != null) txtLanguageLabel.Text = "ENG";
             if (txtLanguageTarget != null) txtLanguageTarget.Text = "VI";
-            if (txtTotalBooksLabel != null) txtTotalBooksLabel.Text = "Total books: ";
-            if (txtSearchBooksLabel != null) txtSearchBooksLabel.Text = "Search results: ";
-            if (txtBooksCompleteLabel != null) txtBooksCompleteLabel.Text = "Books complete: ";
-            if (txtErrorBooksLabel != null) txtErrorBooksLabel.Text = "Error books: ";
-            if (txtResultsHeader != null) txtResultsHeader.Text = "EXTRACTED GALLERY LINKS";
-            if (btnShutdownMenu != null) btnShutdownMenu.ToolTip = "Finish options";
-            if (txtShutdownPopupHeader != null) txtShutdownPopupHeader.Text = "FINISH OPTIONS";
-            if (chkShutdownAfterCompleted != null) chkShutdownAfterCompleted.Content = "shutdown after completed";
-            if (lblPostDownloadCommand != null) lblPostDownloadCommand.Text = "RUN COMMAND (Win+R style):";
-            if (lblPostDownloadShortcut != null) lblPostDownloadShortcut.Text = "RUN SHORTCUT:";
-            if (btnApplyShortcut != null) btnApplyShortcut.Content = "APPLY";
-            if (btnClearShortcut != null) btnClearShortcut.Content = "CLEAR";
-            if (txtShutdownCountdownLabel != null) txtShutdownCountdownLabel.Text = "shutdown in day:hour:minute:second";
-            if (txtShutdownDaysLabel != null) txtShutdownDaysLabel.Text = "DAY";
-            if (txtShutdownHoursLabel != null) txtShutdownHoursLabel.Text = "HOUR";
-            if (txtShutdownMinutesLabel != null) txtShutdownMinutesLabel.Text = "MIN";
-            if (txtShutdownSecondsLabel != null) txtShutdownSecondsLabel.Text = "SEC";
-            if (txtShutdownPopupHint != null) txtShutdownPopupHint.Text = "0:1:30:0 = 1 hour 30 minutes. Schedule uses Windows shutdown command.";
-            if (btnScheduleShutdownTimer != null) btnScheduleShutdownTimer.Content = "SCHEDULE";
-            if (btnCancelShutdownTimer != null) btnCancelShutdownTimer.Content = "CANCEL";
-            if (btnCloseShutdownPopup != null) btnCloseShutdownPopup.Content = "CLOSE";
+            if (txtTotalBooksLabel != null) txtTotalBooksLabel.Text = LanguageHelper.Get("Total books: ", isVietnamese);
+            if (txtSearchBooksLabel != null) txtSearchBooksLabel.Text = LanguageHelper.Get("Search results: ", isVietnamese);
+            if (txtBooksCompleteLabel != null) txtBooksCompleteLabel.Text = LanguageHelper.Get("Books complete: ", isVietnamese);
+            if (txtErrorBooksLabel != null) txtErrorBooksLabel.Text = LanguageHelper.Get("Error books: ", isVietnamese);
+            if (txtResultsHeader != null) txtResultsHeader.Text = LanguageHelper.Get("EXTRACTED GALLERY LINKS", isVietnamese);
 
-            ApplyUiTextMappings(false);
-            ApplyRenameTabLanguage(false);
-            ApplyResultsGridHeaderLanguage("GALLERY DETAILS", "STATUS", "PROCESS", "VIEW");
-            if (txtAutoZipCbzLabel != null) txtAutoZipCbzLabel.Text = "AUTO ZIP CBZ";
+            if (btnShutdownMenu != null) btnShutdownMenu.ToolTip = LanguageHelper.Get("Finish options", isVietnamese);
+            if (txtShutdownPopupHeader != null) txtShutdownPopupHeader.Text = LanguageHelper.Get("FINISH OPTIONS", isVietnamese);
+            if (chkShutdownAfterCompleted != null) chkShutdownAfterCompleted.Content = LanguageHelper.Get("shutdown after completed", isVietnamese);
+            if (lblPostDownloadCommand != null) lblPostDownloadCommand.Text = LanguageHelper.Get("RUN COMMAND (Win+R style):", isVietnamese);
+            if (lblPostDownloadShortcut != null) lblPostDownloadShortcut.Text = LanguageHelper.Get("RUN SHORTCUT:", isVietnamese);
+            if (btnApplyShortcut != null) btnApplyShortcut.Content = LanguageHelper.Get("APPLY", isVietnamese);
+            if (btnClearShortcut != null) btnClearShortcut.Content = LanguageHelper.Get("CLEAR", isVietnamese);
 
-            if (btnSaveList != null) btnSaveList.Content = "Save default";
-            if (btnLoadList != null) btnLoadList.Content = "Open default";
-            if (btnNewList != null) btnNewList.Content = "New list";
-            if (btnSaveCustomList != null) btnSaveCustomList.Content = "Save as";
-            if (btnLoadCustomList != null) btnLoadCustomList.Content = "Open file";
-            if (btnWebpCodec != null) btnWebpCodec.Content = "WebP Codec";
-            if (btnToolbarSortByName != null) btnToolbarSortByName.Content = "Sort by name";
-            if (btnPopupPreviewToggle != null) btnPopupPreviewToggle.ToolTip = "POPUP PREVIEW";
-            if (chkCompactRows != null) chkCompactRows.ToolTip = "COMPACT ROW";
-            if (tglAutoScrollDownloading != null) tglAutoScrollDownloading.ToolTip = "AUTO SCROLL TO DOWNLOADING";
-            if (lblAutoScrollDownloading != null) lblAutoScrollDownloading.ToolTip = "AUTO SCROLL TO DOWNLOADING";
-            if (tglClearCookieAndRetry != null) tglClearCookieAndRetry.ToolTip = "AUTO DOWNLOAD";
-            if (lblClearCookieAndRetry != null) lblClearCookieAndRetry.Text = "AUTO DOWNLOAD";
-            if (chkHideSettings != null) chkHideSettings.ToolTip = "HIDE SETTINGS";
-            if (btnShowNewWindow != null) btnShowNewWindow.ToolTip = "SHOW ON NEW WINDOW";
-            if (lblShowNewWindow != null) lblShowNewWindow.ToolTip = "SHOW ON NEW WINDOW";
-            if (btnSubPopupPreviewToggle != null) btnSubPopupPreviewToggle.ToolTip = "POPUP PREVIEW";
-            if (chkSubCompactRows != null) chkSubCompactRows.ToolTip = "COMPACT ROW";
-            if (chkSubHideSettings != null) chkSubHideSettings.ToolTip = "HIDE SETTINGS";
-            if (btnSubShowNewWindow != null) btnSubShowNewWindow.ToolTip = "SHOW ON NEW WINDOW";
-            if (btnSubToolbarSortByName != null) btnSubToolbarSortByName.Content = "Sort by name";
-            if (btnSubDuplicateName != null) btnSubDuplicateName.Content = "Duplicate names";
-            if (lblSubAutoDownload != null) lblSubAutoDownload.Text = "AUTO DOWNLOAD";
-            if (tglSubClearCookieAndRetry != null) tglSubClearCookieAndRetry.ToolTip = "AUTO DOWNLOAD";
-            if (tglSubAutoScrollDownloading != null) tglSubAutoScrollDownloading.ToolTip = "AUTO SCROLL TO DOWNLOADING";
-            if (lblSubAutoScrollDownloading != null) lblSubAutoScrollDownloading.ToolTip = "AUTO SCROLL TO DOWNLOADING";
-            if (btnDuplicateName != null) btnDuplicateName.Content = "Duplicate names";
-            // if (btnNoLinkViHentai != null) btnNoLinkViHentai.Content = "No chapters";
-            if (btnReverseOrder != null) btnReverseOrder.Content = "Reverse order";
-            if (btnClearComplete != null) btnClearComplete.Content = "Remove completed";
-            if (btnExtractClearCookie != null) btnExtractClearCookie.Content = "Clear cookie";
-            if (txtWebviewCpuAffinityLabel != null) txtWebviewCpuAffinityLabel.Text = "WEBVIEW CPU LIMIT";
-            if (txtWebviewCpuPriorityLabel != null) txtWebviewCpuPriorityLabel.Text = "WEBVIEW CPU PRIORITY";
+            if (txtShutdownCountdownLabel != null) txtShutdownCountdownLabel.Text = LanguageHelper.Get("shutdown in day:hour:minute:second", isVietnamese);
+            if (txtShutdownDaysLabel != null) txtShutdownDaysLabel.Text = LanguageHelper.Get("DAY", isVietnamese);
+            if (txtShutdownHoursLabel != null) txtShutdownHoursLabel.Text = LanguageHelper.Get("HOUR", isVietnamese);
+            if (txtShutdownMinutesLabel != null) txtShutdownMinutesLabel.Text = LanguageHelper.Get("MIN", isVietnamese);
+            if (txtShutdownSecondsLabel != null) txtShutdownSecondsLabel.Text = LanguageHelper.Get("SEC", isVietnamese);
+            if (txtShutdownPopupHint != null) txtShutdownPopupHint.Text = LanguageHelper.Get("0:1:30:0 = 1 hour 30 minutes. Schedule uses Windows shutdown command.", isVietnamese);
+            if (btnScheduleShutdownTimer != null) btnScheduleShutdownTimer.Content = LanguageHelper.Get("SCHEDULE", isVietnamese);
+            if (btnCancelShutdownTimer != null) btnCancelShutdownTimer.Content = LanguageHelper.Get("CANCEL", isVietnamese);
+            if (btnCloseShutdownPopup != null) btnCloseShutdownPopup.Content = LanguageHelper.Get("CLOSE", isVietnamese);
+
+            ApplyUiTextMappings(isVietnamese);
+            ApplyRenameTabLanguage(isVietnamese);
+            ApplyResultsGridHeaderLanguage(
+                LanguageHelper.Get("GALLERY DETAILS", isVietnamese),
+                LanguageHelper.Get("STATUS", isVietnamese),
+                LanguageHelper.Get("PROCESS", isVietnamese),
+                LanguageHelper.Get("VIEW", isVietnamese));
+            if (txtAutoZipCbzLabel != null) txtAutoZipCbzLabel.Text = LanguageHelper.Get("AUTO ZIP CBZ", isVietnamese);
+
+            if (btnSaveList != null) btnSaveList.Content = LanguageHelper.Get("Save default", isVietnamese);
+            if (btnLoadList != null) btnLoadList.Content = LanguageHelper.Get("Open default", isVietnamese);
+            if (btnNewList != null) btnNewList.Content = LanguageHelper.Get("New list", isVietnamese);
+            if (btnSaveCustomList != null) btnSaveCustomList.Content = LanguageHelper.Get("Save as", isVietnamese);
+            if (btnLoadCustomList != null) btnLoadCustomList.Content = LanguageHelper.Get("Open file", isVietnamese);
+            if (btnWebpCodec != null) btnWebpCodec.Content = LanguageHelper.Get("WebP Codec", isVietnamese);
+            if (btnToolbarSortByName != null) btnToolbarSortByName.Content = LanguageHelper.Get("Sort by name", isVietnamese);
+            if (btnPopupPreviewToggle != null) btnPopupPreviewToggle.ToolTip = LanguageHelper.Get("POPUP PREVIEW", isVietnamese);
+            if (chkCompactRows != null) chkCompactRows.ToolTip = LanguageHelper.Get("COMPACT ROW", isVietnamese);
+            if (tglAutoScrollDownloading != null) tglAutoScrollDownloading.ToolTip = LanguageHelper.Get("AUTO SCROLL TO DOWNLOADING", isVietnamese);
+            if (lblAutoScrollDownloading != null) lblAutoScrollDownloading.ToolTip = LanguageHelper.Get("AUTO SCROLL TO DOWNLOADING", isVietnamese);
+            if (tglClearCookieAndRetry != null) tglClearCookieAndRetry.ToolTip = LanguageHelper.Get("AUTO DOWNLOAD", isVietnamese);
+            if (lblClearCookieAndRetry != null) lblClearCookieAndRetry.Text = LanguageHelper.Get("AUTO DOWNLOAD", isVietnamese);
+            if (chkHideSettings != null) chkHideSettings.ToolTip = LanguageHelper.Get("HIDE SETTINGS", isVietnamese);
+            if (btnShowNewWindow != null) btnShowNewWindow.ToolTip = LanguageHelper.Get("SHOW ON NEW WINDOW", isVietnamese);
+            if (lblShowNewWindow != null) lblShowNewWindow.ToolTip = LanguageHelper.Get("SHOW ON NEW WINDOW", isVietnamese);
+            if (btnSubPopupPreviewToggle != null) btnSubPopupPreviewToggle.ToolTip = LanguageHelper.Get("POPUP PREVIEW", isVietnamese);
+            if (chkSubCompactRows != null) chkSubCompactRows.ToolTip = LanguageHelper.Get("COMPACT ROW", isVietnamese);
+            if (chkSubHideSettings != null) chkSubHideSettings.ToolTip = LanguageHelper.Get("HIDE SETTINGS", isVietnamese);
+            if (btnSubShowNewWindow != null) btnSubShowNewWindow.ToolTip = LanguageHelper.Get("SHOW ON NEW WINDOW", isVietnamese);
+            if (btnSubToolbarSortByName != null) btnSubToolbarSortByName.Content = LanguageHelper.Get("Sort by name", isVietnamese);
+            if (btnSubDuplicateName != null) btnSubDuplicateName.Content = LanguageHelper.Get("Duplicate names", isVietnamese);
+            if (lblSubAutoDownload != null) lblSubAutoDownload.Text = LanguageHelper.Get("AUTO DOWNLOAD", isVietnamese);
+            if (tglSubClearCookieAndRetry != null) tglSubClearCookieAndRetry.ToolTip = LanguageHelper.Get("AUTO DOWNLOAD", isVietnamese);
+            if (tglSubAutoScrollDownloading != null) tglSubAutoScrollDownloading.ToolTip = LanguageHelper.Get("AUTO SCROLL TO DOWNLOADING", isVietnamese);
+            if (lblSubAutoScrollDownloading != null) lblSubAutoScrollDownloading.ToolTip = LanguageHelper.Get("AUTO SCROLL TO DOWNLOADING", isVietnamese);
+            if (btnDuplicateName != null) btnDuplicateName.Content = LanguageHelper.Get("Duplicate names", isVietnamese);
+            // if (btnNoLinkViHentai != null) btnNoLinkViHentai.Content = LanguageHelper.Get("No chapters", isVietnamese);
+            if (btnReverseOrder != null) btnReverseOrder.Content = LanguageHelper.Get("Reverse order", isVietnamese);
+            if (btnClearComplete != null) btnClearComplete.Content = LanguageHelper.Get("Remove completed", isVietnamese);
+            if (btnExtractClearCookie != null) btnExtractClearCookie.Content = LanguageHelper.Get("Clear cookie", isVietnamese);
+            if (btnMergeParallelSplitChapters != null) btnMergeParallelSplitChapters.Content = LanguageHelper.Get("AUTO MERGE SPLIT CHAPTERS", isVietnamese);
+            if (txtWebviewCpuAffinityLabel != null) txtWebviewCpuAffinityLabel.Text = LanguageHelper.Get("WEBVIEW CPU LIMIT", isVietnamese);
+            if (txtWebviewCpuPriorityLabel != null) txtWebviewCpuPriorityLabel.Text = LanguageHelper.Get("WEBVIEW CPU PRIORITY", isVietnamese);
 
             UpdateLatestChapterButtonLabel();
-            singleComicFolderToolsView?.ApplyLanguage(false);
+            singleComicFolderToolsView?.ApplyLanguage(isVietnamese);
         }
 
         internal MessageBoxResult ShowLocalizedMessageBox(
@@ -1109,58 +888,7 @@ namespace get_link_manga
 
         private string TranslateUiText(string currentText, bool vietnamese)
         {
-            string normalizedText = NormalizeMojibakeText(currentText)?.Trim();
-            if (string.IsNullOrWhiteSpace(normalizedText))
-            {
-                return currentText;
-            }
-
-            if (vietnamese)
-            {
-                if (LegacyVietnameseCleanup.TryGetValue(normalizedText, out string cleanedVietnamese))
-                {
-                    return cleanedVietnamese;
-                }
-
-                if (UiTranslations.TryGetValue(normalizedText, out string translatedVietnamese))
-                {
-                    return translatedVietnamese;
-                }
-
-                foreach (KeyValuePair<string, string> pair in UiTranslations)
-                {
-                    if (string.Equals(normalizedText, pair.Value, StringComparison.Ordinal))
-                    {
-                        return pair.Value;
-                    }
-                }
-
-                return normalizedText;
-            }
-
-            foreach (KeyValuePair<string, string> pair in UiTranslations)
-            {
-                if (string.Equals(normalizedText, pair.Key, StringComparison.Ordinal))
-                {
-                    return pair.Key;
-                }
-
-                if (string.Equals(normalizedText, pair.Value, StringComparison.Ordinal))
-                {
-                    return pair.Key;
-                }
-            }
-
-            foreach (KeyValuePair<string, string> pair in LegacyVietnameseCleanup)
-            {
-                if (string.Equals(normalizedText, pair.Key, StringComparison.Ordinal) ||
-                    string.Equals(normalizedText, pair.Value, StringComparison.Ordinal))
-                {
-                    return pair.Value;
-                }
-            }
-
-            return normalizedText;
+            return LanguageHelper.Translate(currentText, vietnamese);
         }
 
         private static string NormalizeMojibakeText(string value)

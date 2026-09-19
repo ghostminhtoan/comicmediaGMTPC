@@ -1162,87 +1162,85 @@ namespace get_link_manga
         {
             if (_downloadMissingChapterTab != null)
             {
-                _downloadMissingChapterTab.Header = _isVietnameseUi ? "Scan chap số nguyên thiếu" : "Scan missing integer chapter";
+                _downloadMissingChapterTab.Header = LanguageHelper.Get("Scan missing integer chapter", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterCheckButton != null)
             {
-                _downloadMissingChapterCheckButton.Content = _isVietnameseUi ? "SCAN CHAP SỐ NGUYÊN THIẾU" : "SCAN MISSING INTEGER CHAPTER";
+                _downloadMissingChapterCheckButton.Content = LanguageHelper.Get("SCAN MISSING INTEGER CHAPTER", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterParallelLabel != null)
             {
-                _downloadMissingChapterParallelLabel.Text = _isVietnameseUi ? "CHECK SONG SONG" : "MULTIPLE CHECK";
+                _downloadMissingChapterParallelLabel.Text = LanguageHelper.Get("MULTIPLE CHECK", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterCpuAffinityLabel != null)
             {
-                _downloadMissingChapterCpuAffinityLabel.Text = _isVietnameseUi ? "GIỚI HẠN CPU" : "CPU AFFINITY";
+                _downloadMissingChapterCpuAffinityLabel.Text = LanguageHelper.Get("CPU AFFINITY", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterCpuPriorityLabel != null)
             {
-                _downloadMissingChapterCpuPriorityLabel.Text = _isVietnameseUi ? "ĐỘ ƯU TIÊN CPU" : "CPU PRIORITY";
+                _downloadMissingChapterCpuPriorityLabel.Text = LanguageHelper.Get("CPU PRIORITY", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterDecimalHeaderText != null)
             {
-                _downloadMissingChapterDecimalHeaderText.Text = _isVietnameseUi ? "Chap thập phân" : "Decimal chapter";
+                _downloadMissingChapterDecimalHeaderText.Text = LanguageHelper.Get("Decimal chapter", _isVietnameseUi);
             }
             UpdateDownloadMissingChapterDecimalWrapToggleVisual();
 
             if (_downloadMissingChapterStopButton != null)
             {
-                _downloadMissingChapterStopButton.Content = _isVietnameseUi ? "STOP" : "STOP";
+                _downloadMissingChapterStopButton.Content = LanguageHelper.Get("STOP", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterRescanButton != null)
             {
-                _downloadMissingChapterRescanButton.Content = _isVietnameseUi ? "SCAN LẠI CHAP SỐ NGUYÊN THIẾU" : "RESCAN MISSING INTEGER CHAPTER";
+                _downloadMissingChapterRescanButton.Content = LanguageHelper.Get("RESCAN MISSING INTEGER CHAPTER", _isVietnameseUi);
             }
 
             UpdateDownloadMissingChapterPauseUi();
 
             if (_downloadMissingChapterOpenCacheButton != null)
             {
-                _downloadMissingChapterOpenCacheButton.Content = _isVietnameseUi ? "MỞ CACHE JSON" : "OPEN CACHE JSON";
+                _downloadMissingChapterOpenCacheButton.Content = LanguageHelper.Get("OPEN CACHE JSON", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterClearCacheButton != null)
             {
-                _downloadMissingChapterClearCacheButton.Content = _isVietnameseUi ? "XÓA CACHE JSON" : "CLEAR CACHE JSON";
+                _downloadMissingChapterClearCacheButton.Content = LanguageHelper.Get("CLEAR CACHE JSON", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterCopyButton != null)
             {
-                _downloadMissingChapterCopyButton.Content = _isVietnameseUi ? "COPY SELECTED CHAP SỐ NGUYÊN THIẾU" : "COPY SELECTED MISSING INTEGER CHAPTER";
+                _downloadMissingChapterCopyButton.Content = LanguageHelper.Get("COPY SELECTED MISSING INTEGER CHAPTER", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterCopyAllButton != null)
             {
-                _downloadMissingChapterCopyAllButton.Content = _isVietnameseUi ? "COPY CHAP SỐ NGUYÊN THIẾU CỦA MỌI TRUYỆN" : "COPY ALL BOOK'S MISSING INTEGER CHAPTER";
+                _downloadMissingChapterCopyAllButton.Content = LanguageHelper.Get("COPY ALL BOOK'S MISSING INTEGER CHAPTER", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterClearButton != null)
             {
-                _downloadMissingChapterClearButton.Content = _isVietnameseUi ? "CLEAR" : "CLEAR";
+                _downloadMissingChapterClearButton.Content = LanguageHelper.Get("CLEAR", _isVietnameseUi);
             }
 
             if (_downloadMissingChapterGrid != null && _downloadMissingChapterGrid.Columns.Count >= 6)
             {
                 _downloadMissingChapterGrid.Columns[0].Header = "#";
-                _downloadMissingChapterGrid.Columns[1].Header = _isVietnameseUi ? "Miền" : "Domain";
-                _downloadMissingChapterGrid.Columns[2].Header = _isVietnameseUi ? "Truyện" : "Book";
-                _downloadMissingChapterGrid.Columns[3].Header = _isVietnameseUi ? "Chương" : "Chapter";
-                _downloadMissingChapterGrid.Columns[4].Header = _isVietnameseUi ? "Chương số nguyên thiếu" : "Missing integer chapter";
+                _downloadMissingChapterGrid.Columns[1].Header = LanguageHelper.Get("Domain", _isVietnameseUi);
+                _downloadMissingChapterGrid.Columns[2].Header = LanguageHelper.Get("Book", _isVietnameseUi);
+                _downloadMissingChapterGrid.Columns[3].Header = LanguageHelper.Get("Chapter", _isVietnameseUi);
+                _downloadMissingChapterGrid.Columns[4].Header = LanguageHelper.Get("Missing integer chapter", _isVietnameseUi);
                 _downloadMissingChapterGrid.ContextMenu = CreateDownloadMissingChapterContextMenu();
             }
 
             if (_downloadMissingChapterStatusText != null && string.IsNullOrWhiteSpace(_downloadMissingChapterStatusText.Text))
             {
-                _downloadMissingChapterStatusText.Text = _isVietnameseUi
-                    ? "Chưa scan chap số nguyên thiếu."
-                    : "Missing integer chapter scan has not run yet.";
+                _downloadMissingChapterStatusText.Text = LanguageHelper.Get("Missing integer chapter scan has not run yet.", _isVietnameseUi);
             }
 
             NormalizeDownloadMissingChapterLanguageRows();

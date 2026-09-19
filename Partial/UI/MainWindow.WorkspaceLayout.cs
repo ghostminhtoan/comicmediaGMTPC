@@ -1807,19 +1807,19 @@ namespace get_link_manga
         {
             if (tabMangaSourceRootItem != null)
             {
-                tabMangaSourceRootItem.Header = _isVietnameseUi ? "Nguồn Manga" : "Manga Source";
+                tabMangaSourceRootItem.Header = LanguageHelper.Get("Manga Source", _isVietnameseUi);
             }
             if (tabLightNovelRootItem != null)
             {
-                tabLightNovelRootItem.Header = _isVietnameseUi ? "Nguồn Novel" : "Novel Source";
+                tabLightNovelRootItem.Header = LanguageHelper.Get("Novel Source", _isVietnameseUi);
             }
             if (tabHentaiSourceRootItem != null)
             {
-                tabHentaiSourceRootItem.Header = _isVietnameseUi ? "Nguồn Hentai" : "Source Hentai";
+                tabHentaiSourceRootItem.Header = LanguageHelper.Get("Source Hentai", _isVietnameseUi);
             }
             if (tabPasswordRootItem != null)
             {
-                tabPasswordRootItem.Header = _isVietnameseUi ? "Mật khẩu" : "Password";
+                tabPasswordRootItem.Header = LanguageHelper.Get("Password", _isVietnameseUi);
             }
             if (tabDownloadRoot != null)
             {
@@ -1829,15 +1829,15 @@ namespace get_link_manga
                     {
                         if (ReferenceEquals(tabItem, _downloadMissingChapterTab))
                         {
-                            tabItem.Header = _isVietnameseUi ? "Scan chap số nguyên thiếu" : "Scan missing integer chapter";
+                            tabItem.Header = LanguageHelper.Get("Scan missing integer chapter", _isVietnameseUi);
                         }
                         else if (tabItem.Content is LightNovelPreviewPanel)
                         {
-                            tabItem.Header = _isVietnameseUi ? "Tải Novel" : "Download Novel";
+                            tabItem.Header = LanguageHelper.Get("Download Novel", _isVietnameseUi);
                         }
                         else if (tabItem.Content is SingleComicFolderToolsView)
                         {
-                            tabItem.Header = _isVietnameseUi ? "Tách / Gộp thư mục" : "Split / Merge folder";
+                            tabItem.Header = LanguageHelper.Get("Split / Merge folder", _isVietnameseUi);
                         }
                         else if (tabItem.Content is AutoSplitLongImagesView)
                         {
@@ -1845,7 +1845,7 @@ namespace get_link_manga
                         }
                         else if (tabDownloadRoot.Items.IndexOf(tabItem) == 0)
                         {
-                            tabItem.Header = _isVietnameseUi ? "Tải Manga" : "Download Manga";
+                            tabItem.Header = LanguageHelper.Get("Download Manga", _isVietnameseUi);
                         }
                     }
                 }
@@ -1853,12 +1853,12 @@ namespace get_link_manga
 
             if (_navigationButtons.Count > 0)
             {
-                _navigationButtons[AppSection.ChooseSource].Content = CreateNavigationButtonContent(_isVietnameseUi ? "Nguồn" : "Source", "Ctrl+Shift+S");
-                _navigationButtons[AppSection.Download].Content = CreateNavigationButtonContent(_isVietnameseUi ? "Tải về" : "Download", "Ctrl+Shift+D");
-                _navigationButtons[AppSection.Watch].Content = CreateNavigationButtonContent(_isVietnameseUi ? "Xem truyện" : "Watch", "Ctrl+Shift+W");
-                _navigationButtons[AppSection.About].Content = CreateNavigationButtonContent(_isVietnameseUi ? "Hướng dẫn" : "Tutorial", "Ctrl+Shift+A");
-                _navigationButtons[AppSection.TraceLog].Content = CreateNavigationButtonContent(_isVietnameseUi ? "Trace Log" : "Trace Log", "Ctrl+Shift+L");
-                _navigationButtons[AppSection.Update].Content = CreateNavigationButtonContent(_isVietnameseUi ? "Cập nhật" : "Update", "Ctrl+Shift+U");
+                _navigationButtons[AppSection.ChooseSource].Content = CreateNavigationButtonContent(LanguageHelper.Get("Source", _isVietnameseUi), "Ctrl+Shift+S");
+                _navigationButtons[AppSection.Download].Content = CreateNavigationButtonContent(LanguageHelper.Get("Download", _isVietnameseUi), "Ctrl+Shift+D");
+                _navigationButtons[AppSection.Watch].Content = CreateNavigationButtonContent(LanguageHelper.Get("Watch", _isVietnameseUi), "Ctrl+Shift+W");
+                _navigationButtons[AppSection.About].Content = CreateNavigationButtonContent(LanguageHelper.Get("Tutorial", _isVietnameseUi), "Ctrl+Shift+A");
+                _navigationButtons[AppSection.TraceLog].Content = CreateNavigationButtonContent(LanguageHelper.Get("Trace Log", _isVietnameseUi), "Ctrl+Shift+L");
+                _navigationButtons[AppSection.Update].Content = CreateNavigationButtonContent(LanguageHelper.Get("Update", _isVietnameseUi), "Ctrl+Shift+U");
             }
 
             if (_showFloatRailButton != null)
@@ -1868,7 +1868,7 @@ namespace get_link_manga
                 _showFloatRailButton.BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xA6, 0x00));
                 _showFloatRailButton.Foreground = fgBrush;
                 _showFloatRailButton.Content = CreateIconContent("M4,5h16a1,1 0 011,1v1a1,1 0 01-1,1H4a1,1 0 01-1-1V6a1,1 0 011-1zm6,6h10a1,1 0 011,1v1a1,1 0 01-1,1H10a1,1 0 01-1-1v-1a1,1 0 011-1zm-4,6h14a1,1 0 011,1v1a1,1 0 01-1,1H6a1,1 0 01-1-1v-1a1,1 0 011-1z", fgBrush);
-                _showFloatRailButton.ToolTip = _isVietnameseUi ? "Nút nổi (Ctrl+Shift+F)" : "Float button (Ctrl+Shift+F)";
+                _showFloatRailButton.ToolTip = LanguageHelper.Get("Float button (Ctrl+Shift+F)", _isVietnameseUi);
             }
 
             if (btnShutdownMenu != null)
@@ -1878,7 +1878,7 @@ namespace get_link_manga
                 btnShutdownMenu.BorderBrush = new SolidColorBrush(Color.FromRgb(0xff, 0x00, 0x7f));
                 btnShutdownMenu.Foreground = fgBrush;
                 btnShutdownMenu.Content = CreateIconContent("M10,2h4v2h-4z M11,4h2v1h-2z M12,5c-4.42,0-8,3.58-8,8s3.58,8,8,8s8-3.58,8-8S16.42,5,12,5z M12,19c-3.31,0-6-2.69-6-6s2.69-6,6-6s6,2.69,6,6S15.31,19,12,19z M10.5,15L8,12.5l1.4-1.4l1.1,1.1l3.6-3.6l1.4,1.4L10.5,15z", fgBrush);
-                btnShutdownMenu.ToolTip = _isVietnameseUi ? "Tùy chọn hoàn thành" : "Finish options";
+                btnShutdownMenu.ToolTip = LanguageHelper.Get("Finish options", _isVietnameseUi);
             }
 
             if (_h2rLogButton != null)

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -283,7 +283,7 @@ namespace get_link_manga
 
         public void ApplyLanguage(bool isVietnamese)
         {
-            Title = isVietnamese ? "LỊCH SỬ, DOWNLOAD BOOKMARKS & COMIC BOOKMARKS" : "HISTORY, DOWNLOAD BOOKMARKS & COMIC BOOKMARKS";
+            Title = LanguageHelper.Get("HISTORY, DOWNLOAD BOOKMARKS & COMIC BOOKMARKS", isVietnamese);
         }
     }
 }

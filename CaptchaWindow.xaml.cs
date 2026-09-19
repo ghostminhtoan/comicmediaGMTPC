@@ -187,27 +187,16 @@ namespace get_link_manga
 
         private string GetCaptchaWindowTitlePrefix()
         {
-            return GetIsVietnameseUiEnabled() ? "Vượt Cloudflare Captcha" : "Cloudflare Captcha";
+            return LanguageHelper.Get("Cloudflare Captcha", GetIsVietnameseUiEnabled());
         }
 
         private void ApplyLanguage(bool isVietnamese)
         {
-            if (isVietnamese)
-            {
-                if (txtCaptchaHeader != null) txtCaptchaHeader.Text = "VƯỢT CLOUDFLARE CAPTCHA";
-                if (txtCaptchaDescription != null) txtCaptchaDescription.Text = "VUI LÒNG HOÀN THÀNH THỬ THÁCH TRONG TRÌNH DUYỆT BÊN DƯỚI. KHI TRANG TẢI XONG, NHẤN 'ĐÃ XONG'";
-                if (btnDeleteCookies != null) btnDeleteCookies.Content = "XÓA COOKIE";
-                if (btnDone != null) btnDone.Content = "ĐÃ XONG CAPTCHA";
-                if (btnCancel != null) btnCancel.Content = "HỦY";
-            }
-            else
-            {
-                if (txtCaptchaHeader != null) txtCaptchaHeader.Text = "CLOUDFLARE CAPTCHA BYPASS";
-                if (txtCaptchaDescription != null) txtCaptchaDescription.Text = "PLEASE COMPLETE THE CHALLENGE IN THE BROWSER BELOW. WHEN THE PAGE FINISHES LOADING, CLICK 'DONE'";
-                if (btnDeleteCookies != null) btnDeleteCookies.Content = "DELETE COOKIES";
-                if (btnDone != null) btnDone.Content = "CAPTCHA DONE";
-                if (btnCancel != null) btnCancel.Content = "CANCEL";
-            }
+            if (txtCaptchaHeader != null) txtCaptchaHeader.Text = LanguageHelper.Get("CLOUDFLARE CAPTCHA BYPASS", isVietnamese);
+            if (txtCaptchaDescription != null) txtCaptchaDescription.Text = LanguageHelper.Get("PLEASE COMPLETE THE CHALLENGE IN THE BROWSER BELOW. WHEN THE PAGE FINISHES LOADING, CLICK 'DONE'", isVietnamese);
+            if (btnDeleteCookies != null) btnDeleteCookies.Content = LanguageHelper.Get("DELETE COOKIES", isVietnamese);
+            if (btnDone != null) btnDone.Content = LanguageHelper.Get("CAPTCHA DONE", isVietnamese);
+            if (btnCancel != null) btnCancel.Content = LanguageHelper.Get("CANCEL", isVietnamese);
         }
 
         private async Task TriggerCaptchaDoneAfterDelayAsync()

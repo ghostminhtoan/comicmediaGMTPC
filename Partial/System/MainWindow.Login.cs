@@ -567,34 +567,34 @@ namespace get_link_manga
         {
             if (txtPasswordManagerTitle != null)
             {
-                txtPasswordManagerTitle.Text = _isVietnameseUi ? "QUẢN LÝ MẬT KHẨU" : "PASSWORD MANAGER";
+                txtPasswordManagerTitle.Text = LanguageHelper.Get("PASSWORD MANAGER", _isVietnameseUi);
             }
 
             if (txtPasswordManagerDomainLabel != null)
             {
-                txtPasswordManagerDomainLabel.Text = _isVietnameseUi ? "MIỀN" : "DOMAIN";
+                txtPasswordManagerDomainLabel.Text = LanguageHelper.Get("DOMAIN", _isVietnameseUi);
             }
 
             if (txtPasswordManagerUsernameLabel != null)
             {
-                txtPasswordManagerUsernameLabel.Text = _isVietnameseUi ? "TÊN ĐĂNG NHẬP" : "USERNAME";
+                txtPasswordManagerUsernameLabel.Text = LanguageHelper.Get("USERNAME", _isVietnameseUi);
             }
 
             if (txtPasswordManagerPasswordLabel != null)
             {
-                txtPasswordManagerPasswordLabel.Text = _isVietnameseUi ? "MẬT KHẨU" : "PASSWORD";
+                txtPasswordManagerPasswordLabel.Text = LanguageHelper.Get("PASSWORD", _isVietnameseUi);
             }
 
             if (txtPasswordManagerHelpText != null)
             {
-                txtPasswordManagerHelpText.Text = _isVietnameseUi
-                    ? "Nút APPLY từng domain sẽ đẩy username/password sang tab source tương ứng, mở login, rồi tab source tự xóa ô login sau khi hoàn tất. Password sẽ autosave vào autosave_password.md."
-                    : "Per-domain APPLY buttons send username/password to the matching source tab, open login, then the source tab clears its login boxes after completion. Password autosaves to autosave_password.md.";
+                txtPasswordManagerHelpText.Text = LanguageHelper.Get(
+                    "Per-domain APPLY buttons send username/password to the matching source tab, open login, then the source tab clears its login boxes after completion. Password autosaves to autosave_password.md.",
+                    _isVietnameseUi);
             }
 
             if (btnPasswordManagerImport != null)
             {
-                btnPasswordManagerImport.Content = _isVietnameseUi ? "IMPORT" : "IMPORT";
+                btnPasswordManagerImport.Content = LanguageHelper.Get("IMPORT", _isVietnameseUi);
             }
 
             if (btnPasswordManagerExport != null)

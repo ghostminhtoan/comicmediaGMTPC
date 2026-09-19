@@ -50,82 +50,70 @@ namespace get_link_manga
         internal void ApplyLanguage(bool isVietnamese)
         {
             if (txtPanel1Header != null)
-                txtPanel1Header.Text = isVietnamese ? "TÁCH / GỘP THƯ MỤC THEO SỐ CHƯƠNG" : "SPLIT / MERGE FOLDERS BY CHAPTER COUNT";
+                txtPanel1Header.Text = LanguageHelper.Get("SPLIT / MERGE FOLDERS BY CHAPTER COUNT", isVietnamese);
 
             if (txtPanel1Desc != null)
-                txtPanel1Desc.Text = isVietnamese
-                    ? "Chia book\\chapter thành folder con theo khoảng chap tròn, hoặc gộp chapter trong các subfolder về folder đã chọn."
-                    : "Split book\\chapters into subfolders by chapter count, or merge chapters back into the selected root folder.";
+                txtPanel1Desc.Text = LanguageHelper.Get("Split book\\chapters into subfolders by chapter count, or merge chapters back into the selected root folder.", isVietnamese);
 
             if (lblPanel1Root != null)
-                lblPanel1Root.Text = isVietnamese ? "THƯ MỤC GỐC" : "ROOT FOLDER";
+                lblPanel1Root.Text = LanguageHelper.Get("ROOT FOLDER", isVietnamese);
 
             if (btnBrowseSplitSingleComicRoot != null)
-                btnBrowseSplitSingleComicRoot.Content = isVietnamese ? "CHỌN" : "BROWSE";
+                btnBrowseSplitSingleComicRoot.Content = LanguageHelper.Get("BROWSE", isVietnamese);
 
             if (lblPanel1Group != null)
-                lblPanel1Group.Text = isVietnamese ? "NHÓM CHAP" : "CHAP GROUP";
+                lblPanel1Group.Text = LanguageHelper.Get("CHAP GROUP", isVietnamese);
 
             if (btnSplitSingleComicFolders != null)
-                btnSplitSingleComicFolders.Content = isVietnamese ? "TÁCH THEO CHAP" : "SPLIT BY CHAPTERS";
+                btnSplitSingleComicFolders.Content = LanguageHelper.Get("SPLIT BY CHAPTERS", isVietnamese);
 
             if (btnMergeSingleComicFolders != null)
-                btnMergeSingleComicFolders.Content = isVietnamese ? "GỘP CHAPTER" : "MERGE CHAPTERS";
+                btnMergeSingleComicFolders.Content = LanguageHelper.Get("MERGE CHAPTERS", isVietnamese);
 
             if (chkMergeRemainderFolder != null)
             {
-                chkMergeRemainderFolder.Content = isVietnamese
-                    ? "Gộp folder thừa vào folder trước đó (Merge remainder into previous folder)"
-                    : "Merge remainder into previous folder";
-                chkMergeRemainderFolder.ToolTip = isVietnamese
-                    ? "Khi nhóm chapter cuối cùng không đủ số lượng chap quy định, tự động gộp vào nhóm liền kề trước đó thay vì tạo folder riêng."
-                    : "When the last chapter group does not have enough chapters, automatically merge it into the previous group.";
+                chkMergeRemainderFolder.Content = LanguageHelper.Get("Merge remainder into previous folder", isVietnamese);
+                chkMergeRemainderFolder.ToolTip = LanguageHelper.Get("When the last chapter group does not have enough chapters, automatically merge it into the previous group.", isVietnamese);
             }
 
             if (txtPanel2Header != null)
-                txtPanel2Header.Text = isVietnamese ? "TÁCH / GỘP THƯ MỤC THEO ALPHABET" : "SPLIT / MERGE FOLDERS BY ALPHABET";
+                txtPanel2Header.Text = LanguageHelper.Get("SPLIT / MERGE FOLDERS BY ALPHABET", isVietnamese);
 
             if (txtPanel2Desc != null)
-                txtPanel2Desc.Text = isVietnamese
-                    ? "Chia các thư mục trong folder đã chọn vào các thư mục con theo chữ cái đầu (A-G, H-P, Q-Z...). Bắt đầu bằng số -> [Number], ngôn ngữ khác Latin -> other language; hoặc gộp tất cả về thư mục gốc."
-                    : "Split folders by initial letters (A-G, H-P, Q-Z...), number -> [Number], non-Latin -> other language; or merge all back to root folder.";
+                txtPanel2Desc.Text = LanguageHelper.Get("Split folders by initial letters (A-G, H-P, Q-Z...), number -> [Number], non-Latin -> other language; or merge all back to root folder.", isVietnamese);
 
             if (lblPanel2Root != null)
-                lblPanel2Root.Text = isVietnamese ? "THƯ MỤC GỐC" : "ROOT FOLDER";
+                lblPanel2Root.Text = LanguageHelper.Get("ROOT FOLDER", isVietnamese);
 
             if (btnBrowseAlphabetSplitRoot != null)
-                btnBrowseAlphabetSplitRoot.Content = isVietnamese ? "CHỌN" : "BROWSE";
+                btnBrowseAlphabetSplitRoot.Content = LanguageHelper.Get("BROWSE", isVietnamese);
 
             if (lblPanel2Ranges != null)
-                lblPanel2Ranges.Text = isVietnamese ? "KHOẢNG CHỮ" : "RANGES";
+                lblPanel2Ranges.Text = LanguageHelper.Get("RANGES", isVietnamese);
 
             if (btnAddAlphabetRange != null)
             {
-                btnAddAlphabetRange.Content = isVietnamese ? "+ THÊM" : "+ ADD";
-                btnAddAlphabetRange.ToolTip = isVietnamese ? "Thêm khoảng chữ cái mới (ví dụ: A-G)" : "Add new range (e.g. A-G)";
+                btnAddAlphabetRange.Content = LanguageHelper.Get("+ ADD", isVietnamese);
+                btnAddAlphabetRange.ToolTip = LanguageHelper.Get("Add new range (e.g. A-G)", isVietnamese);
             }
 
             if (btnResetAlphabetRanges != null)
             {
-                btnResetAlphabetRanges.Content = isVietnamese ? "MẶC ĐỊNH" : "RESET";
-                btnResetAlphabetRanges.ToolTip = isVietnamese ? "Khôi phục mặc định: A-G, H-P, Q-Z" : "Reset default ranges: A-G, H-P, Q-Z";
+                btnResetAlphabetRanges.Content = LanguageHelper.Get("RESET", isVietnamese);
+                btnResetAlphabetRanges.ToolTip = LanguageHelper.Get("Reset default ranges: A-G, H-P, Q-Z", isVietnamese);
             }
 
             if (chkAlphabetIgnoreLeadingTags != null)
             {
-                chkAlphabetIgnoreLeadingTags.Content = isVietnamese
-                    ? "Bỏ qua tag tiền tố [..] hoặc (..) khi lấy chữ cái đầu (Ignore leading bracket tags)"
-                    : "Ignore leading bracket tags like [Artist] Title when extracting initial letter";
-                chkAlphabetIgnoreLeadingTags.ToolTip = isVietnamese
-                    ? "Nếu thư mục có dạng '[Nhóm] Tên' hoặc '(C100) Tên', sẽ lấy chữ cái đầu của Tên thay vì lấy từ trong ngoặc."
-                    : "If folder has format like '[Group] Name' or '(C100) Name', use initial letter of Name instead of tag.";
+                chkAlphabetIgnoreLeadingTags.Content = LanguageHelper.Get("Ignore leading bracket tags like [Artist] Title when extracting initial letter", isVietnamese);
+                chkAlphabetIgnoreLeadingTags.ToolTip = LanguageHelper.Get("If folder has format like '[Group] Name' or '(C100) Name', use initial letter of Name instead of tag.", isVietnamese);
             }
 
             if (btnSplitFoldersByAlphabet != null)
-                btnSplitFoldersByAlphabet.Content = isVietnamese ? "TÁCH THEO CHỮ CÁI" : "SPLIT BY ALPHABET";
+                btnSplitFoldersByAlphabet.Content = LanguageHelper.Get("SPLIT BY ALPHABET", isVietnamese);
 
             if (btnMergeFoldersByAlphabet != null)
-                btnMergeFoldersByAlphabet.Content = isVietnamese ? "GỘP THEO CHỮ CÁI" : "MERGE BY ALPHABET";
+                btnMergeFoldersByAlphabet.Content = LanguageHelper.Get("MERGE BY ALPHABET", isVietnamese);
         }
 
         private string GetAlphabetRangesConfigPath()
