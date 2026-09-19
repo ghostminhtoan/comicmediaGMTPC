@@ -12,11 +12,15 @@ Chuẩn làm việc repo hiện tại. Mục tiêu: sửa đúng chỗ, ít file
 - Giữ `async/await`, tôn trọng `CancellationToken`.
 - Lỗi lẻ download/scan không sập app; log crash `.tmp\crash`, đánh dấu lỗi, tiếp tục batch an toàn.
 - Build sạch `0 error, 0 warning`.
-- Build xong: commit, push `main`, trả commit hash.
-- UI song ngữ: check ENG/VI, trace `MainWindow.ENG-VI.md`.
+- Build xong: tự động commit local, chỉ push GitHub khi user yêu cầu; trả mã hash commit local.
+- UI song ngữ: check ENG/VI, file gốc duy nhất là `languages.md` (phân vùng theo Section).
 - Không revert thay đổi của user nếu không yêu cầu.
 - Xong việc: đánh giá, gợi ý file cần sửa/kiểm tra, rà soát EN/VI.
 - Luôn luôn test build 2 bước: bước 1 là tự tải khởi tạo thư viện, bước 2 là app mở lên, có UI hoàn tất thì mới xem như là build thành công.
+- Luôn xuất 3 dòng trạng thái chuẩn ở cuối câu trả lời:
+  - `commit local: <mã hash>`
+  - `commit github: "không"`
+  - `path exe: <đường dẫn exe>`
 - Luôn đánh giá, cập nhật `workflow.md`.
 - Đánh giá prompt, gợi ý tính năng/file thiết kế mới; cập nhật workflow.md/prompt.md khi cần.
 
@@ -289,26 +293,70 @@ Nguồn sự thật routing: `MainWindow.TabRouting.cs`.
 2. Xác định lane (startup/portable, system/ui, queue/download, domain scraper, novel/reader/watch).
 3. Tìm đúng partial/file nguồn sự thật.
 4. Sửa ít file nhất.
-5. Đụng text UI: cập nhật `MainWindow.ENG-VI.md`.
+5. Đụng text UI: cập nhật `languages.md` đúng section tương ứng.
 6. Build `.\build.bat`.
 7. Còn error/warning: sửa tiếp đến sạch `0 error, 0 warning`.
 8. Kiểm tra `BuildInfo.cs` (auto stamp khi build release).
-9. Commit đúng scope.
-10. Push `origin main`.
+9. Thực hiện quy trình kiểm thử nghiệm thu 2 bước (Mục 11).
+10. Tự động commit local, chỉ push GitHub khi người dùng yêu cầu.
+11. Báo cáo 3 dòng trạng thái chuẩn.
 
-## 11. Quy tắc build/release
+## 11. Quy trình kiểm thử nghiệm thu (Verification & Acceptance Testing)
+
+### 11.1. Kiểm thử biên dịch (Build Verification)
+- **Lệnh thực thi**: `.\build.bat` từ thư mục gốc dự án.
+- **Tiêu chuẩn nghiệm thu**:
+  - Biên dịch Release sạch sẽ đạt đúng `0 Warning(s), 0 Error(s)`.
+  - Tự động cập nhật timestamp trong `BuildInfo.cs`.
+  - Copy đầy đủ các dependency native/managed và tài nguyên (`languages.md`, `regedit`, `tutorials`, `runtimes`, v.v.) vào `bin\Release\` và `release\Comic-GMTPC\`.
+
+### 11.2. Kiểm thử 2 bước khởi chạy (Two-Step Startup Acceptance)
+Quy tắc bắt buộc: App phải vượt qua cả 2 bước khởi động mới được xem là hoàn thành:
+1. **Bước 1 — Tự tải khởi tạo thư viện (Portable Runtime Initialization)**:
+   - Khi thư mục `bin\Release` vừa được dọn dẹp hoặc thiếu runtime trong `bin\`:
+   - Hàm `NeedsInitialization()` nhận diện thiếu thư viện/ringtones.
+   - Ứng dụng tự động hiển thị cửa sổ tải tiến trình `DownloadProgressWindow`, hoàn tất giải nén/tải các runtime cần thiết (`WebView2Loader.dll`, `SQLite.Interop.dll`, `WebDriver.dll`, `ringtones`, v.v.).
+   - Khi tải xong, cửa sổ đóng lại và tiến trình Bước 1 kết thúc an toàn.
+2. **Bước 2 — Khởi chạy giao diện chính (UI Launch & Responding Acceptance)**:
+   - Khi chạy ứng dụng lần thứ hai (thư viện đã có sẵn đầy đủ):
+   - `NeedsInitialization()` trả về `false`, ứng dụng đi thẳng vào luồng chính `MainWindow()`.
+   - Nạp thành công toàn bộ bảng ngôn ngữ từ `languages.md` vào bộ từ điển RAM.
+   - Cửa sổ giao diện chính xuất hiện trên màn hình, không bị treo cứng (hang/freeze), không kẹt vòng lặp vô hạn hay deadlock.
+   - Tiến trình `Comic-GMTPC` đạt trạng thái phản hồi: `Responding == True`.
+   - Tiêu đề cửa sổ phản ánh đúng ngôn ngữ đã chọn: `Comic-GMTPC v1.0 - Tiếng Việt` (hoặc English).
+
+### 11.3. Kiểm thử tính toàn vẹn ngôn ngữ (i18n & Data Integrity)
+- File nguồn sự thật duy nhất là [languages.md](file:///r:/HDD%20R/ZC%20SYMLINK/USERS/source/repos/ghostminhtoan/Comic%20Downloader%20GMTPC/languages.md).
+- Toàn bộ các chuỗi song ngữ phải được phân vùng rõ ràng theo từng Section Markdown (`## <Tên Section>`), mỗi Section có bảng dịch độc lập.
+- Cột 1 là English (mốc/key), cột 2 là Vietnamese.
+- Tuyệt đối không để sót ký tự xuống dòng thô (raw newline) làm vỡ cấu trúc bảng Markdown (phải escape thành `\n`).
+- Bộ nạp `LanguageHelper` phải parse trơn tru mọi bảng con lặp lại header, nạp từ điển RAM trong thời gian cực ngắn (< 15ms) và an toàn tuyệt đối trước ký tự mojibake marker (`\uFFFD`).
+
+### 11.4. Quy tắc dọn dẹp & Báo cáo nghiệm thu
+- Trước khi commit, phải xóa sạch các file tạm sinh ra trong quá trình kiểm thử (như `.tmp\*.ps1`, `.tmp\*.cs`, `.tmp\*.exe`, log tạm).
+- Tự động commit local bằng Conventional Commit, **tuyệt đối KHÔNG push GitHub** trừ khi người dùng có lệnh rõ ràng.
+- Kết thúc câu trả lời luôn luôn xuất 3 dòng trạng thái:
+  ```
+  commit local: <mã hash>
+  commit github: "không"
+  path exe: <đường dẫn exe>
+  ```
+
+## 12. Quy tắc build/release
 - Luôn dùng `.\build.bat`.
 - Script: kill `Comic-GMTPC.exe`, rebuild Release MSBuild, auto stamp `BuildInfo.cs`, publish `release\Comic-GMTPC`, auto mở exe mới.
 - `BuildInfo.cs` đổi sau build release, đưa vào commit cuối cùng.
 - Không chấp nhận warning mới.
 
-## 12. Quy tắc git
+## 13. Quy tắc git
 - Commit theo thay đổi thật, scope nhỏ.
 - Không kéo file test tạm, dump, html debug, log rác vào commit.
 - Branch mặc định: `main`.
-- Xong việc: commit, push `origin main`.
+- Chỉ commit local; khi có yêu cầu push GitHub mới push `origin main`.
 
-## 13. Ghi nhớ thực chiến
+## 14. Ghi nhớ thực chiến
 - Nhiều bug nằm ở state sync giữa: queue item, checkbox, toggle UI, cancellation token, folder type.
 - Lỗi "status đúng nhưng hành vi sai": ưu tiên đọc flow state/cancel trước khi sửa parser.
 - Lỗi "đúng domain này nhưng sai mọi domain khác": ưu tiên đọc flow chung thay vì vá từng tab.
+- Cẩn trọng với vòng lặp xử lý chuỗi: luôn kiểm tra độ dài chuỗi marker (`marker.Length == 0`) để tránh rơi vào vòng lặp vô hạn gây đóng băng UI.
+
