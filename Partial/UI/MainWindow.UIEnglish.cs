@@ -497,6 +497,7 @@ namespace get_link_manga
         private void TglLanguage_Checked(object sender, RoutedEventArgs e)
         {
             if (e.Source != sender) return;
+            if (!IsLoaded) return;
             if (_isVietnameseUi) return;
             _isVietnameseUi = true;
             ApplyCurrentUiLanguage();
@@ -505,6 +506,7 @@ namespace get_link_manga
         private void TglLanguage_Unchecked(object sender, RoutedEventArgs e)
         {
             if (e.Source != sender) return;
+            if (!IsLoaded) return;
             if (!_isVietnameseUi) return;
             _isVietnameseUi = false;
             ApplyCurrentUiLanguage();
@@ -513,6 +515,7 @@ namespace get_link_manga
         private void TabManga_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (e.Source != sender) return;
+            if (!IsLoaded) return;
             if (ReferenceEquals(sender, tabLightNovel) ||
                 (ReferenceEquals(sender, tabDownloadRoot) && IsNovelDownloadTabSelected()))
             {
@@ -922,12 +925,13 @@ namespace get_link_manga
 
         private static bool LooksLikeMojibake(string value)
         {
+            if (string.IsNullOrEmpty(value)) return false;
             return value.IndexOf("Ã", StringComparison.Ordinal) >= 0 ||
                    value.IndexOf("Â", StringComparison.Ordinal) >= 0 ||
                    value.IndexOf("â", StringComparison.Ordinal) >= 0 ||
                    value.IndexOf("ð", StringComparison.Ordinal) >= 0 ||
                    value.IndexOf("ï¿½", StringComparison.Ordinal) >= 0 ||
-                   value.IndexOf("�", StringComparison.Ordinal) >= 0;
+                   value.IndexOf("\uFFFD", StringComparison.Ordinal) >= 0;
         }
 
         private static int CountMojibakeMarkers(string value)
@@ -942,17 +946,23 @@ namespace get_link_manga
                    CountMarker(value, "â") +
                    CountMarker(value, "ð") +
                    CountMarker(value, "ï¿½") +
-                   CountMarker(value, "�");
+                   CountMarker(value, "\uFFFD");
         }
 
         private static int CountMarker(string value, string marker)
         {
+            if (string.IsNullOrEmpty(value) || string.IsNullOrEmpty(marker))
+            {
+                return 0;
+            }
+
             int count = 0;
             int index = 0;
             while ((index = value.IndexOf(marker, index, StringComparison.Ordinal)) >= 0)
             {
                 count++;
                 index += marker.Length;
+                if (marker.Length == 0) break;
             }
 
             return count;

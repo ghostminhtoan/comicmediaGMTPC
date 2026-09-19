@@ -1170,27 +1170,34 @@ namespace get_link_manga
                    CountMarker(value, "â") +
                    CountMarker(value, "ð") +
                    CountMarker(value, "ï¿½") +
-                   CountMarker(value, "�");
+                   CountMarker(value, "\uFFFD");
         }
 
         private static bool LooksMojibake(string value)
         {
+            if (string.IsNullOrEmpty(value)) return false;
             return value.Contains("Ã") ||
                    value.Contains("Â") ||
                    value.Contains("â") ||
                    value.Contains("ð") ||
                    value.Contains("ï¿½") ||
-                   value.Contains("�");
+                   value.Contains("\uFFFD");
         }
 
         private static int CountMarker(string value, string marker)
         {
+            if (string.IsNullOrEmpty(value) || string.IsNullOrEmpty(marker))
+            {
+                return 0;
+            }
+
             int score = 0;
             int index = 0;
             while ((index = value.IndexOf(marker, index, StringComparison.Ordinal)) >= 0)
             {
                 score++;
                 index += marker.Length;
+                if (marker.Length == 0) break;
             }
 
             return score;

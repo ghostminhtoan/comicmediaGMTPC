@@ -24,45 +24,64 @@ namespace get_link_manga
 
         private const int SW_RESTORE = 9;
 
-        protected override void OnStartup(StartupEventArgs e)
+        internal static void StartupTrace(string msg)
         {
-            PortableRuntimeBootstrap.EnsurePortableRuntime();
-            _singleInstanceMutex = new Mutex(true, BuildSingleInstanceMutexName(), out bool createdNew);
-            if (!createdNew)
-            {
-                TryActivateExistingInstance();
-                Shutdown();
-                return;
-            }
-
-            // Tự động kiểm tra và cài đặt Cloudflare Warp nếu chưa có
-            EnsureCloudflareWarpInstalled();
-
-            // Tự động kiểm tra và cài đặt Codec WebP nếu chưa có
-            EnsureWebpCodecInstalled();
-
-            ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, 256);
-            ServicePointManager.Expect100Continue = false;
-            ServicePointManager.UseNagleAlgorithm = false;
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
-
-            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.Default;
-            EnsureHardwareAcceleration();
-
-            PortableArchiveBootstrap.EnsurePortableSevenZip();
-            EnsureLongPathSupport();
             try
             {
-                System.IO.Directory.SetCurrentDirectory(PortablePaths.AppRoot);
+                string p = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".tmp", "startup_trace.log");
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(p));
+                System.IO.File.AppendAllText(p, $"[{DateTime.Now:HH:mm:ss.fff}] {msg}\r\n");
             }
-            catch
-            {
-            }
+            catch {}
+        }
 
-            WireShutdownPersistenceHandlers();
-            base.OnStartup(e);
-            var mainWindow = new MainWindow();
-            mainWindow.Show();
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            try
+            {
+                PortableRuntimeBootstrap.EnsurePortableRuntime();
+
+                _singleInstanceMutex = new Mutex(true, BuildSingleInstanceMutexName(), out bool createdNew);
+                if (!createdNew)
+                {
+                    TryActivateExistingInstance();
+                    Shutdown();
+                    return;
+                }
+
+                EnsureCloudflareWarpInstalled();
+                EnsureWebpCodecInstalled();
+
+                ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, 256);
+                ServicePointManager.Expect100Continue = false;
+                ServicePointManager.UseNagleAlgorithm = false;
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
+
+                System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.Default;
+                EnsureHardwareAcceleration();
+
+                PortableArchiveBootstrap.EnsurePortableSevenZip();
+                EnsureLongPathSupport();
+                try
+                {
+                    System.IO.Directory.SetCurrentDirectory(PortablePaths.AppRoot);
+                }
+                catch
+                {
+                }
+
+                WireShutdownPersistenceHandlers();
+                base.OnStartup(e);
+
+                var mainWindow = new MainWindow();
+                mainWindow.Show();
+            }
+            catch (Exception ex)
+            {
+                StartupTrace("CRASH in OnStartup: " + ex.ToString());
+                MessageBox.Show("Lỗi khởi động / Startup Error:\n" + ex.ToString(), "Comic-GMTPC Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                throw;
+            }
         }
 
         protected override void OnExit(ExitEventArgs e)

@@ -20,7 +20,13 @@ namespace get_link_manga
             lock (_syncLock)
             {
                 if (_initialized) return;
-                LoadLanguageFiles();
+                try
+                {
+                    LoadLanguageFiles();
+                }
+                catch
+                {
+                }
                 _initialized = true;
             }
         }
@@ -387,12 +393,13 @@ namespace get_link_manga
 
         private static bool LooksLikeMojibake(string value)
         {
+            if (string.IsNullOrEmpty(value)) return false;
             return value.IndexOf("Ã", StringComparison.Ordinal) >= 0 ||
                    value.IndexOf("Â", StringComparison.Ordinal) >= 0 ||
                    value.IndexOf("â", StringComparison.Ordinal) >= 0 ||
                    value.IndexOf("ð", StringComparison.Ordinal) >= 0 ||
                    value.IndexOf("ï¿½", StringComparison.Ordinal) >= 0 ||
-                   value.IndexOf("", StringComparison.Ordinal) >= 0;
+                   value.IndexOf("\uFFFD", StringComparison.Ordinal) >= 0;
         }
 
         private static int CountMojibakeMarkers(string value)
@@ -407,17 +414,23 @@ namespace get_link_manga
                    CountMarker(value, "â") +
                    CountMarker(value, "ð") +
                    CountMarker(value, "ï¿½") +
-                   CountMarker(value, "");
+                   CountMarker(value, "\uFFFD");
         }
 
         private static int CountMarker(string value, string marker)
         {
+            if (string.IsNullOrEmpty(value) || string.IsNullOrEmpty(marker))
+            {
+                return 0;
+            }
+
             int count = 0;
             int index = 0;
             while ((index = value.IndexOf(marker, index, StringComparison.Ordinal)) >= 0)
             {
                 count++;
                 index += marker.Length;
+                if (marker.Length == 0) break;
             }
 
             return count;
