@@ -73,7 +73,6 @@ namespace get_link_manga
                 string[] lines = File.ReadAllLines(filePath, Encoding.UTF8);
                 int colEnIndex = 0;
                 int colViIndex = 1;
-                bool headerFound = false;
 
                 foreach (string rawLine in lines)
                 {
@@ -86,29 +85,25 @@ namespace get_link_manga
                     List<string> cells = SplitMarkdownRow(line);
                     if (cells.Count < 2) continue;
 
-                    if (!headerFound)
+                    bool isHeader = false;
+                    for (int i = 0; i < cells.Count; i++)
                     {
-                        bool isHeader = false;
-                        for (int i = 0; i < cells.Count; i++)
+                        string c = cells[i].ToLowerInvariant();
+                        if (c.Contains("english") || c.Contains("eng"))
                         {
-                            string c = cells[i].ToLowerInvariant();
-                            if (c.Contains("english") || c.Contains("eng"))
-                            {
-                                colEnIndex = i;
-                                isHeader = true;
-                            }
-                            else if (c.Contains("vietnamese") || c.Contains("vi"))
-                            {
-                                colViIndex = i;
-                                isHeader = true;
-                            }
+                            colEnIndex = i;
+                            isHeader = true;
                         }
+                        else if (c.Contains("vietnamese") || c.Contains("vi"))
+                        {
+                            colViIndex = i;
+                            isHeader = true;
+                        }
+                    }
 
-                        if (isHeader)
-                        {
-                            headerFound = true;
-                            continue;
-                        }
+                    if (isHeader)
+                    {
+                        continue;
                     }
 
                     // Skip delimiter row | :--- | :--- |
