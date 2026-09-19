@@ -79,9 +79,7 @@ namespace get_link_manga
 
         internal static string LegacyPortableArchivePath => Path.Combine(AppRoot, "Comic-GMTPC.7z");
 
-        internal static string EnglishIniPath => Path.Combine(AppRoot, "english.ini");
-
-        internal static string VietnameseIniPath => Path.Combine(AppRoot, "vietnamese.ini");
+        internal static string LanguagesMdPath => Path.Combine(AppRoot, "languages.md");
 
         internal static string NormalizeDirectoryPath(string path)
         {

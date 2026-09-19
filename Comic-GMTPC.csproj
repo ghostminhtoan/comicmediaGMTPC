@@ -554,10 +554,7 @@
     <Message Text="Published release output to $(ReleasePackageDir)" Importance="High" />
   </Target>
   <ItemGroup>
-    <Content Include="english.ini">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="vietnamese.ini">
+    <Content Include="languages.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="tutorials\*.md">

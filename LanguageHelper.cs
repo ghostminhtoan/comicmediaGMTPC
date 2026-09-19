@@ -39,6 +39,13 @@ namespace get_link_manga
 
         private static void LoadLanguageFiles()
         {
+            string mdPath = ResolveFilePath("languages.md");
+            if (File.Exists(mdPath))
+            {
+                LoadMarkdownTable(mdPath);
+                return;
+            }
+
             string enPath = ResolveFilePath("english.ini");
             string viPath = ResolveFilePath("vietnamese.ini");
 
@@ -51,6 +58,140 @@ namespace get_link_manga
             {
                 LoadIniIntoMap(viPath, _vietnameseMap, _reverseVietnameseToEnglish);
             }
+        }
+
+        private static void LoadMarkdownTable(string filePath)
+        {
+            try
+            {
+                string[] lines = File.ReadAllLines(filePath, Encoding.UTF8);
+                int colEnIndex = 0;
+                int colViIndex = 1;
+                bool headerFound = false;
+
+                foreach (string rawLine in lines)
+                {
+                    string line = rawLine.Trim();
+                    if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("|"))
+                    {
+                        continue;
+                    }
+
+                    List<string> cells = SplitMarkdownRow(line);
+                    if (cells.Count < 2) continue;
+
+                    if (!headerFound)
+                    {
+                        bool isHeader = false;
+                        for (int i = 0; i < cells.Count; i++)
+                        {
+                            string c = cells[i].ToLowerInvariant();
+                            if (c.Contains("english") || c.Contains("eng"))
+                            {
+                                colEnIndex = i;
+                                isHeader = true;
+                            }
+                            else if (c.Contains("vietnamese") || c.Contains("vi"))
+                            {
+                                colViIndex = i;
+                                isHeader = true;
+                            }
+                        }
+
+                        if (isHeader)
+                        {
+                            headerFound = true;
+                            continue;
+                        }
+                    }
+
+                    // Skip delimiter row | :--- | :--- |
+                    if (line.Replace("|", "").Replace("-", "").Replace(":", "").Replace(" ", "").Length == 0)
+                    {
+                        continue;
+                    }
+
+                    string en = colEnIndex < cells.Count ? cells[colEnIndex].Trim() : string.Empty;
+                    string vi = colViIndex < cells.Count ? cells[colViIndex].Trim() : en;
+
+                    if (string.IsNullOrEmpty(en)) continue;
+                    if (string.IsNullOrEmpty(vi)) vi = en;
+
+                    vi = NormalizeMojibakeText(vi);
+
+                    _englishMap[en] = en;
+                    _vietnameseMap[en] = vi;
+
+                    if (en.Equals("AppTitle_EN", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _englishMap["AppTitle_EN"] = vi;
+                    }
+                    else if (en.Equals("AppTitle_VI", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _vietnameseMap["AppTitle_VI"] = vi;
+                    }
+                    else if (en.Equals("AppTitle", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _vietnameseMap["AppTitle"] = vi;
+                    }
+
+                    if (!string.IsNullOrEmpty(vi))
+                    {
+                        _reverseVietnameseToEnglish[vi] = en;
+                    }
+                }
+
+                if (!_englishMap.ContainsKey("AppTitle_EN")) _englishMap["AppTitle_EN"] = "Comic-GMTPC v1.0 - English";
+                if (!_vietnameseMap.ContainsKey("AppTitle_VI")) _vietnameseMap["AppTitle_VI"] = "Comic-GMTPC v1.0 - Tiếng Việt";
+            }
+            catch { }
+        }
+
+        private static List<string> SplitMarkdownRow(string line)
+        {
+            var cells = new List<string>();
+            var sb = new StringBuilder();
+            bool escape = false;
+
+            string content = line.Trim();
+            if (content.StartsWith("|")) content = content.Substring(1);
+            if (content.EndsWith("|") && !content.EndsWith("\\|")) content = content.Substring(0, content.Length - 1);
+
+            for (int i = 0; i < content.Length; i++)
+            {
+                char c = content[i];
+                if (escape)
+                {
+                    if (c == '|') sb.Append('|');
+                    else if (c == 'n') sb.Append('\n');
+                    else if (c == 'r') sb.Append('\r');
+                    else if (c == 't') sb.Append('\t');
+                    else if (c == '\\') sb.Append('\\');
+                    else
+                    {
+                        sb.Append('\\');
+                        sb.Append(c);
+                    }
+                    escape = false;
+                }
+                else if (c == '\\')
+                {
+                    escape = true;
+                }
+                else if (c == '|')
+                {
+                    cells.Add(sb.ToString().Trim());
+                    sb.Clear();
+                }
+                else
+                {
+                    sb.Append(c);
+                }
+            }
+
+            if (escape) sb.Append('\\');
+            cells.Add(sb.ToString().Trim());
+            return cells;
         }
 
         private static string ResolveFilePath(string filename)
