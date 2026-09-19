@@ -956,38 +956,7 @@ namespace get_link_manga
                 item.Name = FormatGalleryTitle(title);
             }
 
-            var chapterLinks = new List<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (Match match in Regex.Matches(html, @"href=[""'](?<link>(?:https?://(?:www\.)?sayhentai\.cx)?/[^/""'#?]+/chuong-[^""'#?]+)[""']", RegexOptions.IgnoreCase))
-            {
-                string link = match.Groups["link"].Value.Trim();
-                string chapterPath = link;
-                if (Uri.TryCreate(link, UriKind.Absolute, out Uri absoluteChapterUri))
-                {
-                    chapterPath = absoluteChapterUri.AbsolutePath;
-                }
-
-                string[] linkSegments = chapterPath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
-                if (string.IsNullOrWhiteSpace(bookSlug) ||
-                    linkSegments.Length < 2 ||
-                    !linkSegments[0].Equals(bookSlug, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (!link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
-                    !link.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                {
-                    link = TruyenggvnBaseUrl + (link.StartsWith("/") ? string.Empty : "/") + link;
-                }
-
-                link = link.TrimEnd('/');
-                if (seen.Add(link))
-                {
-                    chapterLinks.Add(link);
-                }
-            }
+            var chapterLinks = await ExtractTruyenggvnChapterLinksAsync(html, cleanLink, bookSlug, token);
 
             if (chapterLinks.Count == 0)
             {
@@ -1747,6 +1716,113 @@ namespace get_link_manga
             {
                 return null;
             }
+        }
+
+        internal async Task<List<string>> ExtractTruyenggvnChapterLinksAsync(string html, string pageUrl, string bookSlug, CancellationToken token)
+        {
+            var chapterLinks = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void CollectFromHtml(string content)
+            {
+                if (string.IsNullOrWhiteSpace(content)) return;
+
+                foreach (Match match in Regex.Matches(content, @"href=[""'](?<link>(?:https?://(?:www\.)?sayhentai\.cx)?/[^/""'#?]+/chuong-[^""'#?]+)[""']", RegexOptions.IgnoreCase))
+                {
+                    string link = match.Groups["link"].Value.Trim();
+                    string chapterPath = link;
+                    if (Uri.TryCreate(link, UriKind.Absolute, out Uri absoluteChapterUri))
+                    {
+                        chapterPath = absoluteChapterUri.AbsolutePath;
+                    }
+
+                    string[] linkSegments = chapterPath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (!string.IsNullOrWhiteSpace(bookSlug) &&
+                        (linkSegments.Length < 2 || !linkSegments[0].Equals(bookSlug, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+
+                    if (!link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                        !link.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    {
+                        link = TruyenggvnBaseUrl + (link.StartsWith("/") ? string.Empty : "/") + link;
+                    }
+
+                    link = link.TrimEnd('/');
+                    if (seen.Add(link))
+                    {
+                        chapterLinks.Add(link);
+                    }
+                }
+            }
+
+            CollectFromHtml(html);
+
+            // Xử lý nút 'Xem thêm' và endpoint AJAX more-chapters
+            string currentHtml = html;
+            int maxMorePasses = 5;
+            var visitedUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int pass = 0; pass < maxMorePasses; pass++)
+            {
+                string moreUrl = null;
+
+                // 1. Tìm data-ajax-url trong HTML
+                Match ajaxMatch = Regex.Match(currentHtml, @"data-ajax-url=[""'](?<url>[^""']+)[""']", RegexOptions.IgnoreCase);
+                if (ajaxMatch.Success)
+                {
+                    moreUrl = ajaxMatch.Groups["url"].Value.Trim();
+                }
+
+                // 2. Fallback: Nếu có nút chapter-readmore hoặc Xem thêm nhưng không có data-ajax-url, tìm story id
+                if (string.IsNullOrWhiteSpace(moreUrl) &&
+                    (currentHtml.IndexOf("chapter-readmore", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     currentHtml.IndexOf("less-chap", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     currentHtml.IndexOf("c-chapter-readmore", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    Match idMatch = Regex.Match(currentHtml, @"(?:data-story-id|data-id|data-post)=[""'](?<id>\d+)[""']", RegexOptions.IgnoreCase);
+                    if (idMatch.Success)
+                    {
+                        moreUrl = $"https://sayhentai.cx/story/{idMatch.Groups["id"].Value}/more-chapters";
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(moreUrl))
+                {
+                    break;
+                }
+
+                if (!moreUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                    !moreUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    moreUrl = TruyenggvnBaseUrl + (moreUrl.StartsWith("/") ? string.Empty : "/") + moreUrl;
+                }
+
+                if (!visitedUrls.Add(moreUrl))
+                {
+                    break;
+                }
+
+                try
+                {
+                    TruyenggvnLog($"Phát hiện nút 'Xem thêm' sayhentai. Đang lấy thêm chapter từ: {moreUrl}");
+                    currentHtml = await FetchStringAsync(moreUrl, token);
+                    int prevCount = chapterLinks.Count;
+                    CollectFromHtml(currentHtml);
+                    if (chapterLinks.Count == prevCount)
+                    {
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    TruyenggvnLog($"Lỗi khi tải thêm chapter từ '{moreUrl}': {ex.Message}");
+                    break;
+                }
+            }
+
+            return chapterLinks.OrderBy(ParseTruyenggvnChapterNumber).ToList();
         }
     }
 }

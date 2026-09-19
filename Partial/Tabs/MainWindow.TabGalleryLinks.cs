@@ -4670,6 +4670,47 @@ namespace get_link_manga
                         return result;
                     }
                 }
+                else if (IsTruyenggvnUrl(url))
+                {
+                    string normalized = NormalizeTruyenggvnUrl(url);
+                    if (IsTruyenggvnBookPageUrl(normalized))
+                    {
+                        string html = await FetchStringAsync(normalized, token);
+                        string detectedTitle = ExtractTruyenggvnTitleFromHtml(html);
+                        if (!string.IsNullOrWhiteSpace(detectedTitle))
+                        {
+                            string formattedTitle = FormatGalleryTitle(detectedTitle);
+                            if (Dispatcher.CheckAccess())
+                            {
+                                item.Name = formattedTitle;
+                            }
+                            else
+                            {
+                                await Dispatcher.InvokeAsync(() => item.Name = formattedTitle);
+                            }
+                        }
+
+                        var uri = new Uri(normalized);
+                        string[] segments = uri.AbsolutePath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                        string bookSlug = segments.Length > 0 ? Path.GetFileNameWithoutExtension(segments[0]) : string.Empty;
+
+                        List<string> chapterLinks = await ExtractTruyenggvnChapterLinksAsync(html, normalized, bookSlug, token);
+                        if (chapterLinks.Count > 0)
+                        {
+                            List<ReaderChapterItem> result = chapterLinks
+                                .OrderBy(ParseTruyenggvnChapterNumber)
+                                .Select(link => new ReaderChapterItem
+                                {
+                                    Name = BuildDownloadChapterLabel(link),
+                                    FolderPath = link,
+                                    Pages = new List<ReaderPageItem>()
+                                })
+                                .ToList();
+                            _downloadChapterItemCache[url] = CloneReaderChapterItems(result);
+                            return result;
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {

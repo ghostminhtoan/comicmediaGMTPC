@@ -1673,16 +1673,57 @@ namespace get_link_manga
             }
         }
 
-        private static bool IsEnglishOrVietnamese(string text)
+        private static bool IsVietnameseText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            return System.Text.RegularExpressions.Regex.IsMatch(
+                text,
+                @"[àáảãạâầấẩẫậăằắẳẵặèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠÂẦẤẨẪẬĂẰẮẲẴẶÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]");
+        }
+
+        private static bool IsVietnameseDomain(string sourceDomain, string link)
+        {
+            string s = (sourceDomain ?? string.Empty) + " " + (link ?? string.Empty);
+            return System.Text.RegularExpressions.Regex.IsMatch(
+                s,
+                @"(?:sayhentai|truyengg|truyenqq|nettruyen|vi-hentai|daomeoden|damconuong|dilib|thuviensach|hako|docln|truyenvua)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+
+        private static bool HasJapaneseCharacters(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            return System.Text.RegularExpressions.Regex.IsMatch(text, @"[\u3040-\u309F\u30A0-\u30FF]");
+        }
+
+        private static bool HasRomaji(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            return System.Text.RegularExpressions.Regex.IsMatch(text, @"[a-zA-Z]{3,}");
+        }
+
+        private static bool IsEnglishOrVietnameseOrRomaji(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return true;
-            return System.Text.RegularExpressions.Regex.IsMatch(text, @"^[a-zA-Z0-9\s.,!?:;()\[\]{}""''`~@#\$%\^&\*_\+-=\\/\|áàảãạâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđĐ★☆♥♦♣♠✦✧✿❀❁✪✓✔✗✘➔➕➖✖➗]*$");
+            if (IsVietnameseText(text)) return true;
+
+            return System.Text.RegularExpressions.Regex.IsMatch(
+                text,
+                @"^[a-zA-Z0-9\s.,!?:;()\[\]{}""''`~@#\$%\^&\*_\+-=\\/\|áàảãạâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđĐÁÀẢÃẠÂẤẦẨẪẬĂẮẰẲẴẶÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴōūāēīŌŪĀĒĪ★☆♥♦♣♠✦✧✿❀❁✪✓✔✗✘➔➕➖✖➗]*$");
         }
 
         private void TriggerAutoTranslateIfNeeded(string originalName)
         {
             if (_isTranslating || string.IsNullOrWhiteSpace(originalName)) return;
-            if (IsEnglishOrVietnamese(originalName)) return;
+
+            // Không dịch truyện thuộc các domain tiếng Việt
+            if (IsVietnameseDomain(SourceDomain, Link)) return;
+
+            // Không dịch nếu đã là tiếng Việt, tiếng Anh, hoặc Romaji
+            if (IsEnglishOrVietnameseOrRomaji(originalName)) return;
+
+            // Nếu là tiếng Nhật nhưng có kèm Romaji: không dịch
+            if (HasJapaneseCharacters(originalName) && HasRomaji(originalName)) return;
 
             _isTranslating = true;
             System.Threading.Tasks.Task.Run(async () =>
@@ -1726,11 +1767,15 @@ namespace get_link_manga
                     string response = await client.GetStringAsync(url);
                     if (!string.IsNullOrWhiteSpace(response))
                     {
-                        var langMatch = System.Text.RegularExpressions.Regex.Match(response, @",\s*null\s*,\s*""([^""]+)""\s*\]\s*$");
+                        var langMatch = System.Text.RegularExpressions.Regex.Match(response, @"\]\s*,\s*null\s*,\s*""(?<lang>[a-zA-Z\-]+)""");
                         if (langMatch.Success)
                         {
-                            string detectedLang = langMatch.Groups[1].Value.ToLowerInvariant();
+                            string detectedLang = langMatch.Groups["lang"].Value.ToLowerInvariant();
                             if (detectedLang.StartsWith("en") || detectedLang.StartsWith("vi"))
+                            {
+                                return null;
+                            }
+                            if (detectedLang.StartsWith("ja") && HasRomaji(text))
                             {
                                 return null;
                             }
