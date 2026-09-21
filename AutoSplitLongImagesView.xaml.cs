@@ -2,12 +2,14 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace get_link_manga
 {
@@ -34,7 +36,7 @@ namespace get_link_manga
 
         private void InitializeThreadsInfo()
         {
-            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            int maxThreads = CpuTopologyHelper.GetTotalLogicalProcessorCount();
             if (lblSplitThreadsMax != null)
             {
                 lblSplitThreadsMax.Text = $"(1->{maxThreads})";
@@ -146,7 +148,7 @@ namespace get_link_manga
                 return;
             }
 
-            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            int maxThreads = CpuTopologyHelper.GetTotalLogicalProcessorCount();
             if (!int.TryParse(txtSplitThreads.Text, out int splitThreads) || splitThreads < 1 || splitThreads > maxThreads)
             {
                 MessageBox.Show(
@@ -285,7 +287,7 @@ namespace get_link_manga
                 return;
             }
 
-            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            int maxThreads = CpuTopologyHelper.GetTotalLogicalProcessorCount();
             Log(_isVietnamese
                 ? $"Tìm thấy {_totalFiles} ảnh. Bắt đầu kiểm tra và cắt ảnh (> {height}px) với {threads} luồng song song (CPU hỗ trợ 1->{maxThreads} thread)..."
                 : $"Found {_totalFiles} images. Checking and splitting long images (> {height}px) with {threads} threads (CPU supports 1->{maxThreads} threads)...");
@@ -392,7 +394,7 @@ namespace get_link_manga
             if (lblSplitThreads != null)
                 lblSplitThreads.Text = LanguageHelper.Get("Threads:", isVietnamese);
 
-            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            int maxThreads = CpuTopologyHelper.GetTotalLogicalProcessorCount();
             if (lblSplitThreadsMax != null)
             {
                 lblSplitThreadsMax.Text = $"(1->{maxThreads})";
@@ -444,6 +446,95 @@ namespace get_link_manga
                 txtSplitPercent.Text = $"{percent:0.0}% ({_processedFiles} / {_totalFiles} {unit})";
             }
         }
+    }
+
+    /// <summary>
+    /// Lớp hỗ trợ đọc đầy đủ và chính xác tổng số luồng CPU (Logical Processors) của toàn bộ hệ thống máy tính.
+    /// Hỗ trợ hoàn hảo mọi cấu hình: 1 CPU, Dual CPU (Multi-Socket), NUMA nodes bật/tắt,
+    /// 64 luồng, 72 luồng, 128 luồng hoặc tiến trình x86 WoW64 bị hạn chế trong 1 CPU group.
+    /// </summary>
+    public static class CpuTopologyHelper
+    {
+        private static int _cachedTotalLogicalProcessors = 0;
+
+        public static int GetTotalLogicalProcessorCount()
+        {
+            if (_cachedTotalLogicalProcessors > 0)
+            {
+                return _cachedTotalLogicalProcessors;
+            }
+
+            int maxThreads = 0;
+
+            // 1. Đọc trực tiếp từ Registry Kernel Hardware Tree:
+            // HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor chứa các subkey (0..N-1) cho từng logical core
+            // Không bị giới hạn bởi WoW64 32-bit hay NUMA node phân mảnh.
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor"))
+                {
+                    if (key != null && key.SubKeyCount > 0)
+                    {
+                        maxThreads = Math.Max(maxThreads, key.SubKeyCount);
+                    }
+                }
+            }
+            catch { }
+
+            // 2. Win32 API Kernel32 (Multi-Processor Group & Multi-Socket Aware):
+            try
+            {
+                uint allGroupsCount = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+                if (allGroupsCount > 0 && allGroupsCount != uint.MaxValue)
+                {
+                    maxThreads = Math.Max(maxThreads, (int)allGroupsCount);
+                }
+
+                ushort groupCount = GetActiveProcessorGroupCount();
+                if (groupCount > 0)
+                {
+                    int groupSum = 0;
+                    for (ushort g = 0; g < groupCount; g++)
+                    {
+                        uint count = GetActiveProcessorCount(g);
+                        if (count > 0 && count != uint.MaxValue)
+                        {
+                            groupSum += (int)count;
+                        }
+                    }
+                    if (groupSum > 0)
+                    {
+                        maxThreads = Math.Max(maxThreads, groupSum);
+                    }
+                }
+            }
+            catch { }
+
+            // 3. Biến môi trường hệ thống NUMBER_OF_PROCESSORS
+            try
+            {
+                string envNum = Environment.GetEnvironmentVariable("NUMBER_OF_PROCESSORS");
+                if (int.TryParse(envNum, out int envCount) && envCount > 0)
+                {
+                    maxThreads = Math.Max(maxThreads, envCount);
+                }
+            }
+            catch { }
+
+            // 4. Fallback .NET Framework Environment.ProcessorCount
+            maxThreads = Math.Max(maxThreads, Environment.ProcessorCount);
+
+            _cachedTotalLogicalProcessors = Math.Max(1, maxThreads);
+            return _cachedTotalLogicalProcessors;
+        }
+
+        private const ushort ALL_PROCESSOR_GROUPS = 0xFFFF;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern ushort GetActiveProcessorGroupCount();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint GetActiveProcessorCount(ushort groupNumber);
     }
 }
 
