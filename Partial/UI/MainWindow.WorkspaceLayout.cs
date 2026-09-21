@@ -1841,7 +1841,7 @@ namespace get_link_manga
                         }
                         else if (tabItem.Content is AutoSplitLongImagesView)
                         {
-                            tabItem.Header = "split long images";
+                            tabItem.Header = LanguageHelper.Get("split long images", _isVietnameseUi);
                         }
                         else if (tabDownloadRoot.Items.IndexOf(tabItem) == 0)
                         {

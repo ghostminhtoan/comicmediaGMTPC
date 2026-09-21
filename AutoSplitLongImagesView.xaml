@@ -12,26 +12,27 @@
         </ResourceDictionary>
     </UserControl.Resources>
     
-    <Grid Margin="0,10,0,0">
+    <Grid Margin="0,10,0,0" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="12"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
+        <!-- TOP CARD: CONFIGURATION -->
         <Border Grid.Row="0" Style="{StaticResource CyberpunkCard}" Padding="16">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="10"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="14"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0" Text="AUTO SPLIT LONG IMAGES IN FOLDER" Foreground="{StaticResource CyberpunkCyanBrush}" FontSize="15" FontWeight="Bold"/>
+                <TextBlock Name="txtSplitCardHeader" Grid.Row="0" Text="AUTO SPLIT LONG IMAGES IN FOLDER" Foreground="{StaticResource CyberpunkCyanBrush}" FontSize="15" FontWeight="Bold"/>
                 
-                <TextBlock Grid.Row="2"
+                <TextBlock Name="txtSplitCardDesc" Grid.Row="2"
                            Text="Quét toàn bộ ảnh trong thư mục và tự động cắt các ảnh dài thành nhiều phần nhỏ (ví dụ truyện tranh kéo xuống). Các file gốc sẽ bị xóa sau khi cắt thành công."
                            Foreground="{StaticResource CyberpunkMutedTextBrush}"
                            FontSize="11"
@@ -54,35 +55,115 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0" Text="Thư mục quét:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <TextBlock Name="lblSplitFolder" Grid.Column="0" Text="Thư mục quét:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
                     <TextBox Grid.Column="2" Name="txtSplitFolderPath" Height="32" Style="{StaticResource SurfaceTextBox}"/>
 
                     <Button Grid.Column="4" Name="btnBrowseSplitFolder" Content="DUYỆT" Click="BtnBrowseSplitFolder_Click" Style="{StaticResource CyberpunkButtonCyan}" Width="80"/>
 
-                    <TextBlock Grid.Column="6" Text="Height:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <TextBlock Name="lblSplitHeight" Grid.Column="6" Text="Height:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
                     <TextBox Grid.Column="8" Name="txtSplitHeight" Text="5000" Width="60" Height="32" HorizontalContentAlignment="Center" Style="{StaticResource SurfaceTextBox}"/>
 
-                    <TextBlock Grid.Column="10" Text="Quality:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <TextBlock Name="lblSplitQuality" Grid.Column="10" Text="Quality:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
                     <TextBox Grid.Column="12" Name="txtSplitQuality" Text="75" Width="50" Height="32" HorizontalContentAlignment="Center" Style="{StaticResource SurfaceTextBox}"/>
                 </Grid>
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" Style="{StaticResource CyberpunkCard}" Padding="16">
-            <Grid>
+        <!-- BOTTOM CARD: PROCESS & LOGS WITH EXPANDED HEIGHT -->
+        <Border Grid.Row="2" Style="{StaticResource CyberpunkCard}" Padding="16" VerticalAlignment="Stretch" MinHeight="460">
+            <Grid VerticalAlignment="Stretch">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/> <!-- Row 0: Action buttons -->
                     <RowDefinition Height="12"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/> <!-- Row 2: Progress & Timer HUD -->
                     <RowDefinition Height="12"/>
-                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/> <!-- Row 4: Log Header -->
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="*"/>    <!-- Row 6: Log text box -->
                 </Grid.RowDefinitions>
 
-                <Button Grid.Row="0" Name="btnStartSplit" Content="BẮT ĐẦU QUÉT VÀ CẮT ẢNH" Click="BtnStartSplit_Click" Style="{StaticResource CyberpunkButtonCyan}" Height="40" FontWeight="Bold"/>
+                <!-- Row 0: Action buttons -->
+                <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Name="btnStartSplit" Content="BẮT ĐẦU QUÉT VÀ CẮT ẢNH" Click="BtnStartSplit_Click" Style="{StaticResource CyberpunkButtonCyan}" Height="36" FontWeight="Bold" Padding="16,0" MinWidth="210"/>
+                    <Button Name="btnStopSplit" Content="DỪNG LẠI" Click="BtnStopSplit_Click" Style="{StaticResource CyberpunkButtonPink}" Height="36" FontWeight="Bold" Padding="16,0" Margin="10,0,0,0" IsEnabled="False" Width="100"/>
+                    <Button Name="btnClearSplitLog" Content="XÓA NHẬT KÝ" Click="BtnClearSplitLog_Click" Style="{StaticResource CompactCyanButton}" Height="36" Padding="14,0" Margin="10,0,0,0"/>
+                    <Button Name="btnOpenSplitFolder" Content="MỞ THƯ MỤC" Click="BtnOpenSplitFolder_Click" Style="{StaticResource CompactCyanButton}" Height="36" Padding="14,0" Margin="10,0,0,0"/>
+                </WrapPanel>
 
-                <ProgressBar Grid.Row="2" Name="pbSplitProgress" Height="8" Background="#0f141e" Foreground="{StaticResource CyberpunkCyanBrush}" BorderThickness="0" Minimum="0" Maximum="100"/>
-                
-                <TextBox Grid.Row="4" Name="txtSplitLog" Style="{StaticResource SurfaceTextBox}" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" FontFamily="Consolas" FontSize="11"/>
+                <!-- Row 2: Progress, Percentage & Timer HUD -->
+                <Border Grid.Row="2" Background="#0b111a" BorderBrush="{StaticResource CyberpunkBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12,10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/> <!-- Progress bar and percent -->
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="Auto"/> <!-- Timers and stats -->
+                            <RowDefinition Height="6"/>
+                            <RowDefinition Height="Auto"/> <!-- Current file path -->
+                        </Grid.RowDefinitions>
+
+                        <!-- Progress Bar & Percentage Number -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Name="lblProgressTitle" Grid.Column="0" Text="TIẾN ĐỘ:" Foreground="{StaticResource CyberpunkCyanBrush}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            
+                            <ProgressBar Grid.Column="1" Name="pbSplitProgress" Height="14" Background="#060a10" Foreground="{StaticResource CyberpunkCyanBrush}" BorderThickness="1" BorderBrush="#1a2b40" Minimum="0" Maximum="100" VerticalAlignment="Center"/>
+
+                            <TextBlock Grid.Column="2" Name="txtSplitPercent" Text="0.0% (0 / 0 ảnh)" Foreground="{StaticResource CyberpunkCyanBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="130" HorizontalAlignment="Right" TextAlignment="Right"/>
+                        </Grid>
+
+                        <!-- Timers & Stats -->
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Elapsed Time -->
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Name="lblSplitElapsedTitle" Text="Thời gian đã chạy: " Foreground="{StaticResource CyberpunkMutedTextBrush}" FontSize="11"/>
+                                <TextBlock Name="txtSplitElapsed" Text="00:00:00" Foreground="White" FontWeight="Bold" FontSize="11"/>
+                            </StackPanel>
+
+                            <!-- Remaining Time (ETA) -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <TextBlock Name="lblSplitRemainingTitle" Text="Thời gian còn lại: " Foreground="{StaticResource CyberpunkMutedTextBrush}" FontSize="11"/>
+                                <TextBlock Name="txtSplitRemaining" Text="--:--:--" Foreground="{StaticResource CyberpunkYellowBrush}" FontWeight="Bold" FontSize="11"/>
+                            </StackPanel>
+
+                            <!-- Split Count & Errors -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <TextBlock Name="lblSplitProcessedTitle" Text="Đã cắt: " Foreground="{StaticResource CyberpunkMutedTextBrush}" FontSize="11"/>
+                                <TextBlock Name="txtSplitCount" Text="0 ảnh" Foreground="{StaticResource CyberpunkCyanBrush}" FontWeight="Bold" FontSize="11" Margin="0,0,12,0"/>
+                                <TextBlock Name="lblSplitErrorsTitle" Text="Lỗi: " Foreground="{StaticResource CyberpunkMutedTextBrush}" FontSize="11"/>
+                                <TextBlock Name="txtSplitErrors" Text="0" Foreground="{StaticResource CyberpunkPinkBrush}" FontWeight="Bold" FontSize="11"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Current File Path -->
+                        <Grid Grid.Row="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Name="lblSplitCurrentFileTitle" Grid.Column="0" Text="Đang xử lý: " Foreground="{StaticResource CyberpunkMutedTextBrush}" FontSize="10" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Name="txtSplitCurrentFile" Text="Sẵn sàng." Foreground="{StaticResource CyberpunkTextBrush}" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- Row 4: Log Header -->
+                <Grid Grid.Row="4">
+                    <TextBlock Name="lblSplitLogHeader" Text="NHẬT KÝ CHI TIẾT (ĐƯỜNG DẪN PATH &amp; TRẠNG THÁI):" Foreground="{StaticResource CyberpunkCyanBrush}" FontSize="11" FontWeight="Bold"/>
+                </Grid>
+
+                <!-- Row 6: Log text box -->
+                <TextBox Grid.Row="6" Name="txtSplitLog" Style="{StaticResource SurfaceTextBox}" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" FontFamily="Consolas" FontSize="11" MinHeight="260" VerticalAlignment="Stretch"/>
             </Grid>
         </Border>
     </Grid>

@@ -5071,7 +5071,7 @@
                     <local:SingleComicFolderToolsView x:Name="singleComicFolderToolsView"/>
                 </TabItem>
                 <TabItem Header="split long images" Style="{StaticResource CyberpunkTabItem}" Tag="{StaticResource CyberpunkPinkBrush}">
-                    <local:AutoSplitLongImagesView x:Name="autoSplitLongImagesView"/>
+                    <local:AutoSplitLongImagesView x:Name="autoSplitLongImagesView" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"/>
                 </TabItem>
             </TabControl>
             </Border>

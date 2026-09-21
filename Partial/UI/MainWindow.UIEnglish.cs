@@ -772,6 +772,7 @@ namespace get_link_manga
 
             UpdateLatestChapterButtonLabel();
             singleComicFolderToolsView?.ApplyLanguage(isVietnamese);
+            autoSplitLongImagesView?.ApplyLanguage(isVietnamese);
         }
 
         internal MessageBoxResult ShowLocalizedMessageBox(

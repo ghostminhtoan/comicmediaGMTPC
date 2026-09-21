@@ -1,4 +1,4 @@
-﻿# Comic-GMTPC Language Table
+# Comic-GMTPC Language Table
 
 ## 1. Window & Header
 
@@ -640,4 +640,26 @@
 | 📌 Bookmark selected row | 📌 Đánh dấu dòng đang chọn |
 | 📌 BOOKMARKS | 📌 Đánh dấu |
 | 📜 HISTORY | 📜 Lịch sử |
+
+## 13. Auto Split Long Images
+
+| English | Vietnamese |
+| :--- | :--- |
+| AUTO SPLIT LONG IMAGES IN FOLDER | TỰ ĐỘNG CẮT ẢNH DÀI TRONG THƯ MỤC |
+| Scan all images in folder and automatically split long images into smaller slices (e.g. webtoon/long strip manga). Original files are deleted after successful split. | Quét toàn bộ ảnh trong thư mục và tự động cắt các ảnh dài thành nhiều phần nhỏ (ví dụ truyện tranh kéo xuống). Các file gốc sẽ bị xóa sau khi cắt thành công. |
+| Scan folder: | Thư mục quét: |
+| Height: | Chiều cao: |
+| Quality: | Chất lượng: |
+| START SCAN & SPLIT IMAGES | BẮT ĐẦU QUÉT VÀ CẮT ẢNH |
+| STOP | DỪNG LẠI |
+| CLEAR LOG | XÓA NHẬT KÝ |
+| OPEN FOLDER | MỞ THƯ MỤC |
+| PROGRESS: | TIẾN ĐỘ: |
+| Elapsed time: | Thời gian đã chạy: |
+| Remaining time: | Thời gian còn lại: |
+| Split: | Đã cắt: |
+| Errors: | Lỗi: |
+| Current: | Đang xử lý: |
+| DETAILED LOG (FILE PATH & STATUS): | NHẬT KÝ CHI TIẾT (ĐƯỜNG DẪN PATH & TRẠNG THÁI): |
+| split long images | Cắt ảnh dài |
 
