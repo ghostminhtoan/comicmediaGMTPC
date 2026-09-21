@@ -650,6 +650,7 @@
 | Scan folder: | Thư mục quét: |
 | Height: | Chiều cao: |
 | Quality: | Chất lượng: |
+| Threads: | Số luồng: |
 | START SCAN & SPLIT IMAGES | BẮT ĐẦU QUÉT VÀ CẮT ẢNH |
 | STOP | DỪNG LẠI |
 | CLEAR LOG | XÓA NHẬT KÝ |

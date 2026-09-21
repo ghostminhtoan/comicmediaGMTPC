@@ -45,13 +45,19 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="10"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="20"/>
+                        <ColumnDefinition Width="16"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="8"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="20"/>
+                        <ColumnDefinition Width="16"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="6"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
@@ -61,10 +67,14 @@
                     <Button Grid.Column="4" Name="btnBrowseSplitFolder" Content="DUYỆT" Click="BtnBrowseSplitFolder_Click" Style="{StaticResource CyberpunkButtonCyan}" Width="80"/>
 
                     <TextBlock Name="lblSplitHeight" Grid.Column="6" Text="Height:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                    <TextBox Grid.Column="8" Name="txtSplitHeight" Text="5000" Width="60" Height="32" HorizontalContentAlignment="Center" Style="{StaticResource SurfaceTextBox}"/>
+                    <TextBox Grid.Column="8" Name="txtSplitHeight" Text="5000" Width="55" Height="32" HorizontalContentAlignment="Center" Style="{StaticResource SurfaceTextBox}"/>
 
                     <TextBlock Name="lblSplitQuality" Grid.Column="10" Text="Quality:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                    <TextBox Grid.Column="12" Name="txtSplitQuality" Text="75" Width="50" Height="32" HorizontalContentAlignment="Center" Style="{StaticResource SurfaceTextBox}"/>
+                    <TextBox Grid.Column="12" Name="txtSplitQuality" Text="75" Width="45" Height="32" HorizontalContentAlignment="Center" Style="{StaticResource SurfaceTextBox}"/>
+
+                    <TextBlock Name="lblSplitThreads" Grid.Column="14" Text="Threads:" Foreground="{StaticResource CyberpunkTextBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <TextBox Grid.Column="16" Name="txtSplitThreads" Text="2" Width="45" Height="32" HorizontalContentAlignment="Center" Style="{StaticResource SurfaceTextBox}" ToolTip="Số luồng xử lý song song (mặc định là 2)"/>
+                    <TextBlock Name="lblSplitThreadsMax" Grid.Column="18" Text="(1->64)" Foreground="{StaticResource CyberpunkMutedTextBrush}" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold"/>
                 </Grid>
             </Grid>
         </Border>

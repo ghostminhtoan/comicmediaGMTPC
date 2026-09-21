@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -20,11 +21,31 @@ namespace get_link_manga
         private int _splitCount;
         private int _errorCount;
         private bool _isVietnamese = true;
+        private readonly object _logLock = new object();
+        private readonly StringBuilder _pendingLogs = new StringBuilder();
+        private string _lastProcessedFile = "";
 
         public AutoSplitLongImagesView()
         {
             InitializeComponent();
+            InitializeThreadsInfo();
             Loaded += AutoSplitLongImagesView_Loaded;
+        }
+
+        private void InitializeThreadsInfo()
+        {
+            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            if (lblSplitThreadsMax != null)
+            {
+                lblSplitThreadsMax.Text = $"(1->{maxThreads})";
+                lblSplitThreadsMax.ToolTip = _isVietnamese
+                    ? $"Hệ thống có {maxThreads} luồng CPU (Logical Processors). Khuyến nghị chọn từ 1 đến {maxThreads} luồng."
+                    : $"System has {maxThreads} CPU threads. Recommended range: 1 to {maxThreads}.";
+            }
+            if (txtSplitThreads != null && string.IsNullOrWhiteSpace(txtSplitThreads.Text))
+            {
+                txtSplitThreads.Text = Math.Min(2, maxThreads).ToString();
+            }
         }
 
         private void AutoSplitLongImagesView_Loaded(object sender, RoutedEventArgs e)
@@ -75,6 +96,10 @@ namespace get_link_manga
 
         private void BtnClearSplitLog_Click(object sender, RoutedEventArgs e)
         {
+            lock (_logLock)
+            {
+                _pendingLogs.Clear();
+            }
             txtSplitLog.Clear();
         }
 
@@ -121,14 +146,32 @@ namespace get_link_manga
                 return;
             }
 
+            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            if (!int.TryParse(txtSplitThreads.Text, out int splitThreads) || splitThreads < 1 || splitThreads > maxThreads)
+            {
+                MessageBox.Show(
+                    _isVietnamese
+                        ? $"Số luồng không hợp lệ! Vui lòng chọn từ 1->{maxThreads} thread (Hệ thống của bạn có {maxThreads} thread)."
+                        : $"Invalid thread count! Please choose 1->{maxThreads} threads (Your system has {maxThreads} threads).",
+                    _isVietnamese ? "Lỗi cấu hình luồng" : "Thread Configuration Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
             btnStartSplit.IsEnabled = false;
             btnStopSplit.IsEnabled = true;
+            lock (_logLock)
+            {
+                _pendingLogs.Clear();
+            }
             txtSplitLog.Clear();
             pbSplitProgress.Value = 0;
             _splitCount = 0;
             _errorCount = 0;
             _processedFiles = 0;
             _totalFiles = 0;
+            _lastProcessedFile = "";
             txtSplitCount.Text = "0 " + (_isVietnamese ? "ảnh" : "images");
             txtSplitErrors.Text = "0";
             txtSplitPercent.Text = "0.0% (0 / 0)";
@@ -141,14 +184,14 @@ namespace get_link_manga
 
             if (_uiTimer == null)
             {
-                _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
                 _uiTimer.Tick += UiTimer_Tick;
             }
             _uiTimer.Start();
 
             try
             {
-                await Task.Run(() => ProcessFolder(folder, splitHeight, splitQuality, _cts.Token));
+                await Task.Run(() => ProcessFolder(folder, splitHeight, splitQuality, splitThreads, _cts.Token));
                 if (_cts.IsCancellationRequested)
                 {
                     Log(_isVietnamese ? "[Đã hủy] Quá trình cắt ảnh đã dừng theo yêu cầu." : "[Cancelled] Process stopped by user.");
@@ -170,16 +213,36 @@ namespace get_link_manga
             {
                 _uiTimer?.Stop();
                 _stopwatch?.Stop();
+                FlushLogs();
                 btnStartSplit.IsEnabled = true;
                 btnStopSplit.IsEnabled = false;
                 UpdateTimerDisplays();
+                UpdateProgressUi();
                 txtSplitCurrentFile.Text = _isVietnamese ? "Sẵn sàng." : "Ready.";
             }
         }
 
         private void UiTimer_Tick(object sender, EventArgs e)
         {
+            FlushLogs();
             UpdateTimerDisplays();
+            UpdateProgressUi();
+        }
+
+        private void UpdateProgressUi()
+        {
+            if (_totalFiles <= 0) return;
+            int processed = _processedFiles;
+            double percent = Math.Min(100.0, (double)processed / _totalFiles * 100.0);
+            pbSplitProgress.Value = percent;
+            string unit = _isVietnamese ? "ảnh" : "images";
+            txtSplitPercent.Text = $"{percent:0.0}% ({processed} / {_totalFiles} {unit})";
+            txtSplitCount.Text = $"{_splitCount} {unit}";
+            txtSplitErrors.Text = _errorCount.ToString();
+            if (!string.IsNullOrEmpty(_lastProcessedFile))
+            {
+                txtSplitCurrentFile.Text = _lastProcessedFile;
+            }
         }
 
         private void UpdateTimerDisplays()
@@ -188,24 +251,25 @@ namespace get_link_manga
             TimeSpan elapsed = _stopwatch.Elapsed;
             txtSplitElapsed.Text = string.Format("{0:D2}:{1:D2}:{2:D2}", (int)elapsed.TotalHours, elapsed.Minutes, elapsed.Seconds);
 
-            if (_processedFiles == 0)
+            int processed = _processedFiles;
+            if (processed == 0)
             {
                 txtSplitRemaining.Text = _totalFiles > 0 ? (_isVietnamese ? "Đang tính..." : "Calculating...") : "--:--:--";
             }
-            else if (_processedFiles >= _totalFiles && _totalFiles > 0)
+            else if (processed >= _totalFiles && _totalFiles > 0)
             {
                 txtSplitRemaining.Text = "00:00:00";
             }
             else
             {
-                double avgSeconds = elapsed.TotalSeconds / _processedFiles;
-                double remainingSeconds = avgSeconds * (_totalFiles - _processedFiles);
+                double avgSeconds = elapsed.TotalSeconds / processed;
+                double remainingSeconds = avgSeconds * (_totalFiles - processed);
                 TimeSpan remaining = TimeSpan.FromSeconds(Math.Max(0, remainingSeconds));
                 txtSplitRemaining.Text = string.Format("{0:D2}:{1:D2}:{2:D2}", (int)remaining.TotalHours, remaining.Minutes, remaining.Seconds);
             }
         }
 
-        private void ProcessFolder(string folder, int height, int quality, CancellationToken token)
+        private void ProcessFolder(string folder, int height, int quality, int threads, CancellationToken token)
         {
             Log(_isVietnamese ? $"Bắt đầu quét thư mục: {folder}..." : $"Scanning directory: {folder}...");
 
@@ -221,60 +285,86 @@ namespace get_link_manga
                 return;
             }
 
+            int maxThreads = Math.Max(1, Environment.ProcessorCount);
             Log(_isVietnamese
-                ? $"Tìm thấy {_totalFiles} ảnh. Bắt đầu kiểm tra và cắt các ảnh dài (> {height}px)..."
-                : $"Found {_totalFiles} images. Checking and splitting long images (> {height}px)...");
+                ? $"Tìm thấy {_totalFiles} ảnh. Bắt đầu kiểm tra và cắt ảnh (> {height}px) với {threads} luồng song song (CPU hỗ trợ 1->{maxThreads} thread)..."
+                : $"Found {_totalFiles} images. Checking and splitting long images (> {height}px) with {threads} threads (CPU supports 1->{maxThreads} threads)...");
 
-            for (int i = 0; i < files.Count; i++)
+            var parallelOptions = new ParallelOptions
             {
-                token.ThrowIfCancellationRequested();
-                string file = files[i];
-                _processedFiles = i + 1;
+                MaxDegreeOfParallelism = threads,
+                CancellationToken = token
+            };
 
-                Dispatcher.InvokeAsync(() =>
+            try
+            {
+                Parallel.ForEach(files, parallelOptions, (file, state) =>
                 {
-                    txtSplitCurrentFile.Text = file;
-                });
-
-                try
-                {
-                    bool wasSplit = MainWindow.TrySplitImageFile(file, height, quality);
-                    if (wasSplit)
+                    if (token.IsCancellationRequested)
                     {
-                        _splitCount++;
-                        Log($"[Đã cắt] {file}");
+                        state.Stop();
+                        return;
                     }
-                }
-                catch (Exception ex)
-                {
-                    _errorCount++;
-                    Log($"[Lỗi] {file}: {ex.Message}");
-                }
 
-                double percent = (double)_processedFiles / _totalFiles * 100.0;
-                Dispatcher.InvokeAsync(() =>
-                {
-                    pbSplitProgress.Value = percent;
-                    string unit = _isVietnamese ? "ảnh" : "images";
-                    txtSplitPercent.Text = $"{percent:0.0}% ({_processedFiles} / {_totalFiles} {unit})";
-                    txtSplitCount.Text = $"{_splitCount} {unit}";
-                    txtSplitErrors.Text = _errorCount.ToString();
-                    UpdateTimerDisplays();
+                    Interlocked.Exchange(ref _lastProcessedFile, file);
+
+                    try
+                    {
+                        bool wasSplit = MainWindow.TrySplitImageFile(file, height, quality);
+                        if (wasSplit)
+                        {
+                            Interlocked.Increment(ref _splitCount);
+                            Log($"[Đã cắt] {file}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Interlocked.Increment(ref _errorCount);
+                        Log($"[Lỗi] {file}: {ex.Message}");
+                    }
+
+                    Interlocked.Increment(ref _processedFiles);
                 });
             }
+            catch (OperationCanceledException)
+            {
+            }
+
+            FlushLogs();
 
             Log(_isVietnamese
-                ? $"Đã kiểm tra xong {_totalFiles} ảnh. Tổng cộng cắt thành công {_splitCount} ảnh dài. Lỗi: {_errorCount}."
-                : $"Checked {_totalFiles} images. Successfully split {_splitCount} long images. Errors: {_errorCount}.");
+                ? $"Đã kiểm tra xong {_processedFiles}/{_totalFiles} ảnh. Tổng cộng cắt thành công {_splitCount} ảnh dài. Lỗi: {_errorCount}."
+                : $"Checked {_processedFiles}/{_totalFiles} images. Successfully split {_splitCount} long images. Errors: {_errorCount}.");
         }
 
         private void Log(string message)
         {
-            Dispatcher.InvokeAsync(() =>
+            lock (_logLock)
             {
-                txtSplitLog.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
-                txtSplitLog.ScrollToEnd();
-            });
+                _pendingLogs.AppendLine($"[{DateTime.Now:HH:mm:ss}] {message}");
+            }
+        }
+
+        private void FlushLogs()
+        {
+            string toAppend = null;
+            lock (_logLock)
+            {
+                if (_pendingLogs.Length > 0)
+                {
+                    toAppend = _pendingLogs.ToString();
+                    _pendingLogs.Clear();
+                }
+            }
+
+            if (!string.IsNullOrEmpty(toAppend))
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    txtSplitLog.AppendText(toAppend);
+                    txtSplitLog.ScrollToEnd();
+                });
+            }
         }
 
         internal void ApplyLanguage(bool isVietnamese)
@@ -298,6 +388,18 @@ namespace get_link_manga
 
             if (lblSplitQuality != null)
                 lblSplitQuality.Text = LanguageHelper.Get("Quality:", isVietnamese);
+
+            if (lblSplitThreads != null)
+                lblSplitThreads.Text = LanguageHelper.Get("Threads:", isVietnamese);
+
+            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            if (lblSplitThreadsMax != null)
+            {
+                lblSplitThreadsMax.Text = $"(1->{maxThreads})";
+                lblSplitThreadsMax.ToolTip = isVietnamese
+                    ? $"Hệ thống có {maxThreads} luồng CPU (Logical Processors). Khuyến nghị chọn từ 1 đến {maxThreads} luồng."
+                    : $"System has {maxThreads} CPU threads. Recommended range: 1 to {maxThreads}.";
+            }
 
             if (btnStartSplit != null)
                 btnStartSplit.Content = LanguageHelper.Get("START SCAN & SPLIT IMAGES", isVietnamese);
@@ -344,4 +446,5 @@ namespace get_link_manga
         }
     }
 }
+
 
