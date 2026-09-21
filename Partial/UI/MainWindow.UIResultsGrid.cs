@@ -15,6 +15,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace get_link_manga
 {
@@ -393,13 +394,34 @@ namespace get_link_manga
             }
         }
 
+        private DispatcherTimer _filterDebounceTimer;
+
         private void TxtFilter_TextChanged(object sender, TextChangedEventArgs e)
         {
-            ApplyResultsFilter();
+            if (_filterDebounceTimer == null)
+            {
+                _filterDebounceTimer = new DispatcherTimer(DispatcherPriority.Background)
+                {
+                    Interval = TimeSpan.FromMilliseconds(200)
+                };
+                _filterDebounceTimer.Tick += (s, args) =>
+                {
+                    _filterDebounceTimer.Stop();
+                    ApplyResultsFilter();
+                };
+            }
+
+            _filterDebounceTimer.Stop();
+            _filterDebounceTimer.Start();
         }
 
         private void ApplyResultsFilter()
         {
+            if (_filterDebounceTimer != null && _filterDebounceTimer.IsEnabled)
+            {
+                _filterDebounceTimer.Stop();
+            }
+
             ApplyResultsFilter(ResultsView, txtFilter?.Text?.Trim() ?? string.Empty);
             ApplyResultsFilter(CollectionViewSource.GetDefaultView(_lightNovelItems), string.Empty);
             SafeRefreshResultsView();
@@ -1626,10 +1648,17 @@ namespace get_link_manga
             UpdateThumbnailsVirtualizationWindow();
         }
 
+        private long _lastDgResultsScrollTick = 0;
+
         private void DgResults_ScrollChanged(object sender, ScrollChangedEventArgs e)
         {
             if (e.VerticalChange == 0) return;
-            UpdateThumbnailsVirtualizationWindow();
+            long now = Environment.TickCount;
+            if (Math.Abs(now - _lastDgResultsScrollTick) >= 40)
+            {
+                _lastDgResultsScrollTick = now;
+                UpdateThumbnailsVirtualizationWindow();
+            }
         }
 
         private void ResultsThumbnailItems_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
@@ -1968,7 +1997,7 @@ namespace get_link_manga
 
         private void SyncThumbnailSelectionFromResults()
         {
-            if (dgResults == null || lbResultsThumbnail == null)
+            if (!_isResultsThumbnailViewEnabled || dgResults == null || lbResultsThumbnail == null)
             {
                 return;
             }
@@ -2189,6 +2218,8 @@ namespace get_link_manga
             }
         }
 
+        private long _lastThumbScrollTick = 0;
+
         private void ResultsThumbnailScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
         {
             if (!_isResultsThumbnailViewEnabled)
@@ -2206,8 +2237,15 @@ namespace get_link_manga
                 LoadMoreThumbnailResults(ThumbnailLoadMoreRows);
             }
 
-            UpdateThumbnailsVirtualizationWindow();
+            long now = Environment.TickCount;
+            if (Math.Abs(now - _lastThumbScrollTick) >= 40)
+            {
+                _lastThumbScrollTick = now;
+                UpdateThumbnailsVirtualizationWindow();
+            }
         }
+
+        private readonly HashSet<GalleryItem> _activeLoadedThumbnailItems = new HashSet<GalleryItem>();
 
         private void UpdateThumbnailsVirtualizationWindow()
         {
@@ -2221,7 +2259,15 @@ namespace get_link_manga
             {
                 var sortedItems = GetThumbnailSourceItems();
                 int totalCount = sortedItems.Count;
-                if (totalCount == 0) return;
+                if (totalCount == 0)
+                {
+                    foreach (var item in _activeLoadedThumbnailItems)
+                    {
+                        item?.ResetHoverPreviewCache();
+                    }
+                    _activeLoadedThumbnailItems.Clear();
+                    return;
+                }
 
                 int firstVisibleIndex = 0;
                 int lastVisibleIndex = 30; // Mặc định nạp 30 item đầu nếu chưa lấy được ScrollViewer
@@ -2252,25 +2298,37 @@ namespace get_link_manga
                 int minIndex = Math.Max(0, firstVisibleIndex - 30);
                 int maxIndex = Math.Min(totalCount - 1, lastVisibleIndex + 30);
 
-                for (int i = 0; i < totalCount; i++)
+                var currentWindowSet = new HashSet<GalleryItem>();
+
+                for (int i = minIndex; i <= maxIndex; i++)
                 {
                     var item = sortedItems[i];
                     if (item == null) continue;
 
-                    if (i >= minIndex && i <= maxIndex)
+                    currentWindowSet.Add(item);
+
+                    if (item.HoverPreviewThumbnailImageSource == null && item.HasHoverPreviewThumbnailFile)
                     {
-                        if (item.HoverPreviewThumbnailImageSource == null && System.IO.File.Exists(item.HoverPreviewThumbnailLocalPath ?? item.HoverPreviewLocalPath))
+                        var img = item.HoverPreviewThumbnailImageSource;
+                    }
+                }
+
+                // Giải phóng các item trước đó đã nạp nhưng giờ trôi ra ngoài vùng cửa sổ hiển thị
+                foreach (var prevItem in _activeLoadedThumbnailItems)
+                {
+                    if (prevItem != null && !currentWindowSet.Contains(prevItem))
+                    {
+                        if (prevItem.HoverPreviewThumbnailImageSource != null)
                         {
-                            var img = item.HoverPreviewThumbnailImageSource;
+                            prevItem.ResetHoverPreviewCache();
                         }
                     }
-                    else
-                    {
-                        if (item.HoverPreviewThumbnailImageSource != null)
-                        {
-                            item.ResetHoverPreviewCache();
-                        }
-                    }
+                }
+
+                _activeLoadedThumbnailItems.Clear();
+                foreach (var it in currentWindowSet)
+                {
+                    _activeLoadedThumbnailItems.Add(it);
                 }
             }
             catch { }
@@ -3648,7 +3706,7 @@ namespace get_link_manga
 
         private void DgResults_LoadingRow(object sender, DataGridRowEventArgs e)
         {
-            if (e.Row != null)
+            if (e.Row != null && Math.Abs(_booksTextScaleFactor - 1.0) > 0.001)
             {
                 Dispatcher.BeginInvoke(new Action(() =>
                 {

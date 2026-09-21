@@ -24,7 +24,7 @@ namespace get_link_manga
     public partial class MainWindow : Window
     {
         private readonly Dictionary<string, List<ReaderChapterItem>> _downloadChapterItemCache = new Dictionary<string, List<ReaderChapterItem>>(StringComparer.OrdinalIgnoreCase);
-        private readonly ObservableCollection<ReaderChapterIssueItem> _downloadMissingChapterRows = new ObservableCollection<ReaderChapterIssueItem>();
+        private readonly ThrottledObservableCollection<ReaderChapterIssueItem> _downloadMissingChapterRows = new ThrottledObservableCollection<ReaderChapterIssueItem>();
         private TabItem _downloadMissingChapterTab;
         private DataGrid _downloadMissingChapterGrid;
         private TextBlock _downloadMissingChapterStatusText;
@@ -3387,12 +3387,17 @@ namespace get_link_manga
                 return;
             }
 
-            _downloadMissingChapterRows.Clear();
-            foreach (ReaderChapterIssueItem row in orderedRows)
+            for (int i = 0; i < orderedRows.Count; i++)
             {
-                _downloadMissingChapterRows.Add(row);
+                if (orderedRows[i] != null)
+                {
+                    orderedRows[i].RowNumber = i + 1;
+                }
             }
-            ApplyDownloadMissingChapterRowNumbers();
+
+            _downloadMissingChapterRows.Clear();
+            _downloadMissingChapterRows.AddRange(orderedRows);
+            SafeRefreshMissingChaptersView();
         }
 
         private void ApplyDownloadMissingChapterRowNumbers()

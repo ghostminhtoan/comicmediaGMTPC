@@ -91,14 +91,42 @@ namespace get_link_manga
             {
                 if (grdGlobalProgress == null || prgGlobalDownload == null || txtGlobalProgressStats == null) return;
 
-                var items = _scrapedItems.ToList();
-                if (items.Count == 0 || _downloadCts == null)
+                var items = _scrapedItems;
+                if (items == null || items.Count == 0 || _downloadCts == null)
                 {
                     grdGlobalProgress.Visibility = Visibility.Collapsed;
                     return;
                 }
 
-                int totalToDownload = items.Count(item => item.IsChecked);
+                int totalCount = items.Count;
+                int totalToDownload = 0;
+                int completed = 0;
+                double progressSum = 0;
+                long totalSpeed = 0;
+
+                for (int i = 0; i < totalCount; i++)
+                {
+                    var item = items[i];
+                    if (item == null) continue;
+
+                    totalSpeed += item.DownloadSpeedBytesPerSecond;
+
+                    if (item.IsChecked)
+                    {
+                        totalToDownload++;
+                        string status = item.Status;
+                        string pageProg = item.DownloadingPageProgress;
+                        if (string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(pageProg, "Done", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(pageProg, "Complete", StringComparison.OrdinalIgnoreCase))
+                        {
+                            completed++;
+                        }
+
+                        progressSum += item.DownloadProgressPercent;
+                    }
+                }
+
                 if (totalToDownload == 0)
                 {
                     grdGlobalProgress.Visibility = Visibility.Collapsed;
@@ -107,25 +135,8 @@ namespace get_link_manga
 
                 grdGlobalProgress.Visibility = Visibility.Visible;
 
-                int completed = items.Count(item => item.IsChecked &&
-                    (string.Equals(item.Status, "Completed", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(item.DownloadingPageProgress, "Done", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(item.DownloadingPageProgress, "Complete", StringComparison.OrdinalIgnoreCase)));
-
-                double progressSum = 0;
-                foreach (var item in items.Where(i => i.IsChecked))
-                {
-                    progressSum += item.DownloadProgressPercent;
-                }
-
                 double overallPercent = progressSum / totalToDownload;
                 prgGlobalDownload.Value = overallPercent;
-
-                long totalSpeed = 0;
-                foreach (var item in items)
-                {
-                    totalSpeed += item.DownloadSpeedBytesPerSecond;
-                }
 
                 string speedStr = totalSpeed > 0 ? $" | Tốc độ: {GalleryItem.FormatSpeedText(totalSpeed)}" : "";
                 txtGlobalProgressStats.Text = $"{completed}/{totalToDownload} truyện ({overallPercent:F0}%){speedStr}";

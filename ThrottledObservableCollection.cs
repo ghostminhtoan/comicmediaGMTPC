@@ -11,6 +11,7 @@ namespace get_link_manga
     {
         private readonly DispatcherTimer _flushTimer;
         private bool _hasPendingNotifications;
+        private bool _isBatchUpdating;
 
         public ThrottledObservableCollection()
         {
@@ -20,6 +21,18 @@ namespace get_link_manga
                 Interval = TimeSpan.FromMilliseconds(250)
             };
             _flushTimer.Tick += (s, e) => FlushPendingNotifications();
+        }
+
+        public void BeginBatchUpdate()
+        {
+            _isBatchUpdating = true;
+            _flushTimer.Stop();
+        }
+
+        public void EndBatchUpdate()
+        {
+            _isBatchUpdating = false;
+            FlushPendingNotifications();
         }
 
         protected override void OnCollectionChanged(NotifyCollectionChangedEventArgs e)
@@ -53,6 +66,11 @@ namespace get_link_manga
         private void QueueNotification()
         {
             _hasPendingNotifications = true;
+            if (_isBatchUpdating)
+            {
+                return;
+            }
+
             if (!_flushTimer.IsEnabled)
             {
                 _flushTimer.Start();
@@ -66,7 +84,14 @@ namespace get_link_manga
             {
                 Items.Add(item);
             }
-            QueueNotification();
+            if (_isBatchUpdating)
+            {
+                _hasPendingNotifications = true;
+            }
+            else
+            {
+                FlushPendingNotifications();
+            }
         }
 
         internal void RemoveRange(System.Collections.Generic.IEnumerable<T> items)
