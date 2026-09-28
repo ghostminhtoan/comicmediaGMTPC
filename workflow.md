@@ -403,3 +403,13 @@ Quy tắc bắt buộc: App phải vượt qua cả 2 bước khởi động m�
   - Bước 1: `build.bat` biên dịch sạch cả 3 OS (`win-x64`, `linux-x64`, `net10.0-android`) đạt `0 Warning(s), 0 Error(s)`.
   - Bước 2: Chạy kiểm thử exe thực tế `publish\windows\ComicDownloaderGMTPC.Desktop.exe` đạt trạng thái phản hồi `Responding == True`.
 
+### 15.26. Rebuild Hoàn Toàn Chế Độ 2 Ảnh So Sánh Before / After (Dual View) & Loại Bỏ Single/Split View
+- **Kiến trúc Pure Dual View Chuyên Biệt**:
+  - Loại bỏ hoàn toàn chế độ Rèm trượt (Split View) và chế độ Ảnh đơn (Single View), tập trung 100% diện tích hiển thị và tài nguyên vào chế độ đối chiếu 2 ảnh song song Before / After.
+  - Sử dụng mô hình **FirstDual / SecondDual Pattern** trong ViewModel (`FirstDualImage`, `SecondDualImage`, `FirstDualBadgeTitle`, `SecondDualBadgeTitle`, `FirstDualBadgeBg`, `SecondDualBadgeBg`, `FirstDualBorderBrush`, `SecondDualBorderBrush`).
+  - **Nút Đảo Vị Trí Before ⇄ After (`SwapDualOrderCommand`)**: Cho phép người dùng hoán đổi vị trí hiển thị giữa 2 ảnh (Ảnh gốc bên trái hay bên phải, phía trên hay phía dưới) tức thì, màu badge và viền tự động cập nhật đồng bộ.
+  - **Chế độ Immersive Dual Focus Mode (`ToggleImmersiveDualFocusCommand`)**: Ẩn nhanh toàn bộ thanh FastStone Info Bar và Sliders Toolbar, mở rộng tối đa không gian soi ảnh cho màn hình điện thoại Portrait hoặc máy tính Landscape.
+  - **Locked-Step ComicScreen Pan & Zoom Engine**: Đồng bộ tuyệt đối tọa độ cuộn (Offset) và tỷ lệ zoom giữa 2 ScrollViewer (`BeforeScrollViewer` & `AfterScrollViewer`, `ModalBeforeScrollViewer` & `ModalAfterScrollViewer`, `LiveBeforeScrollViewer` & `LiveAfterScrollViewer`) với cử chỉ Double-tap drag zoom 1 ngón, Quick double-tap, vuốt rê 1 ngón, Pinch 2 ngón và cuộn chuột.
+  - Tự động responsive: Landscape (2 cột) và Portrait (2 hàng) mượt mà.
+
+
