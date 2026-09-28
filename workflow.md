@@ -382,6 +382,24 @@ Quy tắc bắt buộc: App phải vượt qua cả 2 bước khởi động m�
     1. Thiết kế lại cụm duyệt ảnh to rõ: `[ ◀ Trước ]`, ô chỉ số trang `[ 1 / 15 ]`, `[ Sau ▶ ]` với chiều cao tối thiểu 32px, phông chữ đậm dễ chạm. Tên file tách riêng có `TextTrimming="CharacterEllipsis"` và `MaxWidth` an toàn, chống 100% hiện tượng tràn màn hình.
     2. Bổ sung **Floating Navigation Buttons (Nút Chuyển Ảnh Nổi)**: 2 nút mũi tên lớn `❮` (mép trái) và `❯` (mép phải) bán trong suốt phủ trực tiếp lên vùng xem ảnh ở cả Live Preview và Toàn màn hình. Người dùng Android chỉ cần chạm vào 2 bên rìa ảnh để lật trang tức thì.
     3. Nâng cấp `LoadFolderImages`: Khi chọn ảnh mẫu trên Android mà quét thư mục không ra file khác do giới hạn quyền của hệ điều hành, hệ thống tự động gán file đã chọn làm trang ảnh 1/1, nạp xem trước ngay lập tức.
+### 15.25. Rebuild Cơ Chế Rèm Trượt (Floating Handle Tabs) & ComicScreen Pan & Zoom Engine (Android & Windows)
+- **Tách biệt tương tác Rèm Trượt (Split View) khỏi mặt ảnh**:
+  - Thiết kế thanh rèm trượt đối chiếu Trước / Sau (`LiveSplitDividerH`, `LiveSplitDividerV`, `ModalSplitDividerH`, `ModalSplitDividerV`, `ComparisonSplitDividerH`, `ComparisonSplitDividerV`) với thuộc tính `ClipToBounds="False"`.
+  - Bổ sung **Floating Handle Tabs (Tay cầm nổi nhô ra ngoài mép ảnh)**:
+    + Rèm dọc (Trái / Phải): Tay cầm mép trên (`Margin="0,-24,0,0"`) và mép dưới (`Margin="0,0,0,-24"`) với icon `◄ ⮂ ►`, cùng viên bi tròn dạ quang trung tâm 32x32px.
+    + Rèm ngang (Trên / Dưới): Tay cầm mép trái (`Margin="-24,0,0,0"`) và mép phải (`Margin="0,0,-24,0"`) với icon `▲ ⬍ ▼`, cùng viên bi tròn dạ quang trung tâm 32x32px.
+  - Sự kiện kéo chia tỷ lệ Before/After (`isDraggingCurtain`) được bắt trực tiếp trên các Divider/Handle nổi này. Khi chạm vuốt vào mặt ảnh thông thường, 100% cử chỉ được giải phóng cho việc Pan & Zoom, không còn xung đột nhầm lẫn thao tác.
+- **ComicScreen Pan & Zoom Gesture Engine (Chuẩn ứng dụng InstSoft ComicScreen)**:
+  - **Double-Tap & Drag 1 ngón (One-finger Double-Tap & Drag to Zoom)**:
+    + Nhấn đúp 1 ngón tay và GIỮ không buông (`timeSinceLastTap <= 350ms`, `distFromLastTap <= 40px`).
+    + Kéo ngón tay lên trên: Phóng to (Zoom In); kéo ngón tay xuống dưới: Thu nhỏ (Zoom Out).
+    + Sử dụng hàm mũ mượt mà `scaleFactor = Math.Pow(1.006, deltaY)` cho độ thu phóng liên tục 120 FPS, triệt tiêu hoàn toàn hiện tượng giật nhảy số.
+    + Căn chỉnh offset viewport tự động theo tọa độ điểm chạm ban đầu để neo đúng tâm zoom trực quan dưới ngón tay người dùng.
+  - **Quick Double-Tap Toggle**: Nhấn đúp nhanh rồi thả tay ngay (<350ms, di chuyển < 6px) để hoán đổi nhanh giữa `2.0x` (phóng to 200% tại điểm chạm) và `Fit` (vừa khung hình).
+  - **Single-finger Pan (Rê ảnh 1:1)**: Vuốt 1 ngón tay tự do để di chuyển góc nhìn mượt mà 2 chiều khi ảnh đang ở trạng thái zoom.
+  - **Pinch-to-Zoom 2 ngón & Pan đồng thời**: Thu phóng và xoay góc nhìn mượt mà theo khoảng cách và trung điểm 2 ngón tay.
+  - **Desktop Mouse Integration**: Hỗ trợ cuộn chuột (Mouse Wheel), kéo rê chuột trái/phải/giữa và double-click chuột.
 - **Nghiệm Thu 2 Bước**:
   - Bước 1: `build.bat` biên dịch sạch cả 3 OS (`win-x64`, `linux-x64`, `net10.0-android`) đạt `0 Warning(s), 0 Error(s)`.
-  - Bước 2: Chạy kiểm thử exe thực tế `release\windows\ComicDownloaderGMTPC.Desktop.exe` đạt `Responding: True`.
+  - Bước 2: Chạy kiểm thử exe thực tế `publish\windows\ComicDownloaderGMTPC.Desktop.exe` đạt trạng thái phản hồi `Responding == True`.
+
