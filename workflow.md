@@ -412,4 +412,15 @@ Quy tắc bắt buộc: App phải vượt qua cả 2 bước khởi động m�
   - **Locked-Step ComicScreen Pan & Zoom Engine**: Đồng bộ tuyệt đối tọa độ cuộn (Offset) và tỷ lệ zoom giữa 2 ScrollViewer (`BeforeScrollViewer` & `AfterScrollViewer`, `ModalBeforeScrollViewer` & `ModalAfterScrollViewer`, `LiveBeforeScrollViewer` & `LiveAfterScrollViewer`) với cử chỉ Double-tap drag zoom 1 ngón, Quick double-tap, vuốt rê 1 ngón, Pinch 2 ngón và cuộn chuột.
   - Tự động responsive: Landscape (2 cột) và Portrait (2 hàng) mượt mà.
 
+### 15.27. Cố Định Kích Thước Khung Ảnh Live Preview Before / After (Android & Windows)
+- **Vấn đề đã giải quyết**:
+  - Khi chưa bật Toàn màn hình (Fullscreen Modal), giao diện chính nằm trong ScrollViewer tổng khiến khung Live Preview (`UniformGrid`) nhận chiều cao vô hạn, làm 2 khung ảnh bị phình to theo pixel thực của ảnh hoặc co giãn bất định, gây khó khăn khi đối chiếu trực quan Before / After trên cả Windows và Android dọc/ngang.
+- **Giải pháp Kiến trúc Khung Cố Định (Fixed-Size Live Frame Architecture)**:
+  1. Cố định chiều cao vùng hiển thị Live Preview bằng thuộc tính `EnhanceLiveFrameHeight` (Mặc định 480px, tối ưu responsive trên Android và Desktop).
+  2. Bổ sung cụm điều khiển chọn nhanh kích thước khung ảnh cố định ngay trên Toolbar: `[📏 Khung: 400px | 480px | 560px | 650px]`, hỗ trợ người dùng tùy biến linh hoạt theo độ phân giải màn hình.
+  3. Khi nạp ảnh mẫu (`LoadSamplePreview`) hoặc ấn nút `⛶ Fit`, hệ thống tự động tính toán hệ số Zoom dựa trên `EnhanceLiveFrameHeight` và `EnhanceImagePixelHeight`, đảm bảo ảnh nằm gọn gàng bên trong khung cố định ngay từ đầu.
+  4. Hai khung ảnh Trước / Sau duy trì tỷ lệ và kích thước cố định đồng bộ 100%, cho phép người dùng thực hiện Pan & Zoom bên trong khung ổn định y hệt như sau khi Fullscreen.
+
+
+
 
