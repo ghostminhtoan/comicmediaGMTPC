@@ -6217,21 +6217,10 @@ namespace get_link_manga
                 {
                     if (string.IsNullOrWhiteSpace(pageHtml)) return 0;
                     int count = 0;
-                    var matches = Regex.Matches(pageHtml, @"<a[^>]+href=['""](?<url>(?:https?:)?(?://(?:e-hentai|exhentai)\.org)?/s/[a-zA-Z0-9]+/(?<gid>\d+)-(?<page>\d+))['""][^>]*>", RegexOptions.IgnoreCase);
+                    var matches = Regex.Matches(pageHtml, @"<a[^>]+href=['""](?<url>https?://(?:e-hentai|exhentai)\.org/s/[a-zA-Z0-9]+/(?<gid>\d+)-(?<page>\d+))['""][^>]*>", RegexOptions.IgnoreCase);
                     foreach (Match m in matches)
                     {
                         string rUrl = m.Groups["url"].Value;
-                        if (!rUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (rUrl.StartsWith("//"))
-                            {
-                                rUrl = "https:" + rUrl;
-                            }
-                            else
-                            {
-                                rUrl = "https://e-hentai.org" + (rUrl.StartsWith("/") ? "" : "/") + rUrl;
-                            }
-                        }
                         if (int.TryParse(m.Groups["page"].Value, out int pNum))
                         {
                             readerUrlByPage[pNum] = rUrl;
@@ -6869,7 +6858,7 @@ namespace get_link_manga
         private string ExtractEHentaiNlParam(string readerHtml)
         {
             if (string.IsNullOrWhiteSpace(readerHtml)) return null;
-            var match = Regex.Match(readerHtml, @"nl\(['""]?(?<nl>[^'"")\s]+)['""]?\)", RegexOptions.IgnoreCase);
+            var match = Regex.Match(readerHtml, @"nl\(['""](?<nl>[^'""]+)['""]\)", RegexOptions.IgnoreCase);
             if (match.Success)
             {
                 return match.Groups["nl"].Value;
@@ -6881,8 +6870,8 @@ namespace get_link_manga
         {
             if (string.IsNullOrWhiteSpace(readerHtml)) return null;
 
-            // 1. Extract direct image URL from <img id="img" src="..."> or <img src="..." id="img">
-            var imgTagMatch = Regex.Match(readerHtml, @"<img[^>]+id=['""]?img['""]?[^>]*>", RegexOptions.IgnoreCase);
+            // 1. Extract direct image URL from <img id="img" src="...">
+            var imgTagMatch = Regex.Match(readerHtml, @"<img[^>]+id=""img""[^>]*>", RegexOptions.IgnoreCase);
             if (imgTagMatch.Success)
             {
                 string tag = imgTagMatch.Value;
@@ -6891,12 +6880,6 @@ namespace get_link_manga
                 {
                     return srcMatch.Groups["url"].Value;
                 }
-            }
-
-            var reverseImgMatch = Regex.Match(readerHtml, @"<img[^>]+src=['""](?<url>[^'""]+?)['""][^>]+id=['""]?img['""]?", RegexOptions.IgnoreCase);
-            if (reverseImgMatch.Success)
-            {
-                return reverseImgMatch.Groups["url"].Value;
             }
 
             // 2. Extract from any <img> tag with src containing hath.network or ehgt.org or .jpg/.png/.webp
