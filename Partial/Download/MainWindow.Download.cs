@@ -978,7 +978,7 @@ namespace get_link_manga
                         {
                             try { File.Delete(cbzPath); } catch {}
                         }
-                        System.IO.Compression.ZipFile.CreateFromDirectory(targetFolder, cbzPath);
+                        System.IO.Compression.ZipFile.CreateFromDirectory(targetFolder, cbzPath, System.IO.Compression.CompressionLevel.Fastest, false);
                         Log($"[AutoZip] Đã nén thành công file CBZ: {cbzPath}");
                         try
                         {
