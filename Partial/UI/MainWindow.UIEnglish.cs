@@ -691,8 +691,8 @@ namespace get_link_manga
         private void ApplyUiLanguageCore(bool isVietnamese)
         {
             Title = isVietnamese
-                ? LanguageHelper.Get("AppTitle_VI", "Comic-GMTPC v1.0 - Tiếng Việt", isVietnamese)
-                : LanguageHelper.Get("AppTitle_EN", "Comic-GMTPC v1.0 - English", isVietnamese);
+                ? LanguageHelper.Get("AppTitle_VI", "Comic Downloader GMTPC WPF v1.0 - Tiếng Việt", isVietnamese)
+                : LanguageHelper.Get("AppTitle_EN", "Comic Downloader GMTPC WPF v1.0 - English", isVietnamese);
 
             if (txtHeaderTitle != null) txtHeaderTitle.Text = string.Empty;
             if (txtHeaderSubtitle != null) txtHeaderSubtitle.Text = string.Empty;

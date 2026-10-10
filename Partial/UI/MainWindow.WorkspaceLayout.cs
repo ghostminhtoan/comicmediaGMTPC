@@ -541,7 +541,7 @@ namespace get_link_manga
 
             _brandTitleText = new TextBlock
             {
-                Text = "COMIC DOWNLOADER GMTPC",
+                Text = "COMIC DOWNLOADER GMTPC WPF",
                 Foreground = (Brush)TryFindResource("CyberpunkTextBrush"),
                 FontSize = 13,
                 FontWeight = FontWeights.Bold,
@@ -1891,7 +1891,7 @@ namespace get_link_manga
 
             if (_brandTitleText != null)
             {
-                _brandTitleText.Text = "COMIC DOWNLOADER GMTPC";
+                _brandTitleText.Text = "COMIC DOWNLOADER GMTPC WPF";
             }
 
 
