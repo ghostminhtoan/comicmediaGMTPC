@@ -1108,6 +1108,7 @@ namespace get_link_manga
                 WriteTempProgressLog(tempFolder, item, "Done", imageUrls.Count, imageUrls.Count, $"{imageUrls.Count}/{imageUrls.Count} pages", "Download completed");
                 MoveTempFolderToTarget(tempFolder, finalTargetFolder, SuicaodexSiteFolder);
                 bool isValid = ValidateDownloadedFiles(finalTargetFolder, imageUrls.Count, queueItem ?? item, chapterTitle, chapterUrl: chapterUrl);
+                UnregisterTempFolder(tempFolder);
                 SuicaodexLog($"Tải thành công: {safeBook} - {safeChapter} ({imageUrls.Count} trang)");
                 return isValid;
             }
