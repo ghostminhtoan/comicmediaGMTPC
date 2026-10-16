@@ -3078,6 +3078,12 @@ namespace get_link_manga
                 return;
             }
 
+            if (IsSuicaodexUrl(item.Link))
+            {
+                await DownloadSuicaodexGalleryAsync(item, rootFolder, token, queueItem, chapterFilter);
+                return;
+            }
+
             if (IsHakoUrl(item.Link))
             {
                 await DownloadHakoNovelAsync(item, rootFolder, token, queueItem, chapterFilter);

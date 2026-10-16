@@ -488,6 +488,15 @@ namespace get_link_manga
                 if (txtLoppyTagUrl != null) txtLoppyTagUrl.Text = url;
                 BtnLoppyAnalyze_Click(this, new RoutedEventArgs());
             }
+            else if (lowerUrl.Contains("suicaodex.com"))
+            {
+                if (allowUiJump)
+                {
+                    SelectMangaTabByHeader("suicaodex.com");
+                }
+                if (txtSuicaodexTagUrl != null) txtSuicaodexTagUrl.Text = url;
+                BtnSuicaodexAnalyze_Click(this, new RoutedEventArgs());
+            }
             else if (lowerUrl.Contains("vi-hentai") || lowerUrl.Contains("vihentai"))
             {
                 if (allowUiJump)
@@ -791,6 +800,16 @@ namespace get_link_manga
                     SelectMangaTabByHeader("mangadex.org");
                 }
                 await ImportMangadexDirectLinksAsync(new List<string> { url }, showMessageBox: showMessageBox);
+                return true;
+            }
+
+            if (lowerUrl.Contains("suicaodex.com") || lowerUrl.Contains("www.suicaodex.com"))
+            {
+                if (allowUiJump)
+                {
+                    SelectMangaTabByHeader("suicaodex.com");
+                }
+                await ImportSuicaodexDirectLinksAsync(new List<string> { url }, showMessageBox: showMessageBox);
                 return true;
             }
 

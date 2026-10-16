@@ -469,6 +469,9 @@ namespace get_link_manga
                     return "https://thuviensach.vn/";
                 case "loppytoonn.com":
                     return "https://loppytoonn.com/";
+                case "suicaodex":
+                case "suicaodex.com":
+                    return "https://suicaodex.com/";
                 case "hako":
                     return "https://ln.hako.vn/";
                 case "vihentai":
@@ -509,6 +512,9 @@ namespace get_link_manga
                     return "https://thuviensach.vn/truyen-tranh/shounen/";
                 case "loppytoonn.com":
                     return "https://loppytoonn.com/the-loai/lang-man";
+                case "suicaodex":
+                case "suicaodex.com":
+                    return "https://suicaodex.com/tag/01a0de90-31e4-7083-b4f7-fad23df13d9d/comedy";
                 case "daomeoden":
                     return "https://daomeoden.net/the-loai/romance.html";
                 case "vihentai":
@@ -553,6 +559,9 @@ namespace get_link_manga
                     return txtDilibTagUrl;
                 case "loppytoonn.com":
                     return txtLoppyTagUrl;
+                case "suicaodex":
+                case "suicaodex.com":
+                    return txtSuicaodexTagUrl;
                 case "daomeoden":
                     return txtDaomeodenTagUrl;
                 case "vihentai":
