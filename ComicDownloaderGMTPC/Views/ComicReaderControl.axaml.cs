@@ -1079,6 +1079,7 @@ public partial class ComicReaderControl : UserControl
             configToggleBtn.IsVisible = true;
         }
 
+        UpdateSpeedDisplayAndButtons();
         UpdateAutoScrollVisualState(0, 0);
         _autoScrollLoopTimer.Start();
     }
@@ -1114,6 +1115,7 @@ public partial class ComicReaderControl : UserControl
     #region [SEC-READER-AUTOSCROLL-SETTINGS]
     private static double _autoScrollButtonSize = 48.0;
     private static double _autoScrollButtonOpacity = 0.65;
+    private static double _autoScrollSpeedMultiplier = 1.0;
     private static readonly string AutoScrollSettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ComicDownloaderGMTPC",
@@ -1135,6 +1137,10 @@ public partial class ComicReaderControl : UserControl
                 {
                     _autoScrollButtonOpacity = Math.Clamp(o, 0.2, 1.0);
                 }
+                if (doc.RootElement.TryGetProperty("speed", out var spProp) && spProp.TryGetDouble(out var sp))
+                {
+                    _autoScrollSpeedMultiplier = Math.Clamp(Math.Round(sp * 5.0) / 5.0, 0.6, 4.0);
+                }
             }
         }
         catch { }
@@ -1149,7 +1155,7 @@ public partial class ComicReaderControl : UserControl
             {
                 Directory.CreateDirectory(dir);
             }
-            var json = $"{{\"size\":{_autoScrollButtonSize:F1},\"opacity\":{_autoScrollButtonOpacity:F2}}}";
+            var json = $"{{\"size\":{_autoScrollButtonSize:F1},\"opacity\":{_autoScrollButtonOpacity:F2},\"speed\":{_autoScrollSpeedMultiplier:F1}}}";
             File.WriteAllText(AutoScrollSettingsPath, json);
         }
         catch { }
@@ -1180,6 +1186,29 @@ public partial class ComicReaderControl : UserControl
         UpdatePillState(this.FindControl<Button>("BtnScrollOp50"), Math.Abs(_autoScrollButtonOpacity - 0.50) < 0.10);
         UpdatePillState(this.FindControl<Button>("BtnScrollOp75"), Math.Abs(_autoScrollButtonOpacity - 0.75) < 0.10);
         UpdatePillState(this.FindControl<Button>("BtnScrollOp100"), Math.Abs(_autoScrollButtonOpacity - 1.00) < 0.10);
+
+        UpdateSpeedDisplayAndButtons();
+    }
+
+    private void UpdateSpeedDisplayAndButtons()
+    {
+        var txt = this.FindControl<TextBlock>("TxtScrollSpeedVal");
+        if (txt != null)
+        {
+            txt.Text = $"{_autoScrollSpeedMultiplier:F1}x";
+        }
+
+        var slider = this.FindControl<Slider>("SliderScrollSpeed");
+        if (slider != null && Math.Abs(slider.Value - _autoScrollSpeedMultiplier) > 0.05)
+        {
+            slider.Value = _autoScrollSpeedMultiplier;
+        }
+
+        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset06"), Math.Abs(_autoScrollSpeedMultiplier - 0.6) < 0.05);
+        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset10"), Math.Abs(_autoScrollSpeedMultiplier - 1.0) < 0.05);
+        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset18"), Math.Abs(_autoScrollSpeedMultiplier - 1.8) < 0.05);
+        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset28"), Math.Abs(_autoScrollSpeedMultiplier - 2.8) < 0.05);
+        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset40"), Math.Abs(_autoScrollSpeedMultiplier - 4.0) < 0.05);
     }
 
     private static void UpdatePillState(Button? btn, bool isSelected)
@@ -1209,6 +1238,7 @@ public partial class ComicReaderControl : UserControl
             {
                 _autoScrollFadeTimer.Stop();
                 UpdateConfigButtonsHighlight();
+                AttachSliderScrollSpeedEventOnce();
             }
         }
     }
@@ -1219,6 +1249,91 @@ public partial class ComicReaderControl : UserControl
         if (configPanel != null)
         {
             configPanel.IsVisible = false;
+        }
+    }
+
+    private void OnOpenAutoScrollConfigFromMoreMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is ComicReaderViewModel vm)
+        {
+            vm.ActivePopup = string.Empty;
+        }
+
+        var configPanel = this.FindControl<Border>("AutoScrollConfigPanel");
+        if (configPanel != null)
+        {
+            configPanel.IsVisible = true;
+            UpdateConfigButtonsHighlight();
+            AttachSliderScrollSpeedEventOnce();
+        }
+
+        // Hiển thị preview nút cuộn ở rìa phải để thấy trực tiếp thay đổi
+        var canvas = this.FindControl<Canvas>("AutoScrollCanvas");
+        var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
+        if (canvas != null && border != null)
+        {
+            ApplyAutoScrollAppearance();
+            double halfH = border.Height > 0 ? border.Height / 2.0 : 24.0;
+            double marginR = 12.0;
+            double left = Math.Max(0, Bounds.Width - border.Width - marginR);
+            double top = Math.Clamp(Bounds.Height / 2.0 - halfH, 60.0, Math.Max(60.0, Bounds.Height - border.Height - 60.0));
+            Canvas.SetLeft(border, left);
+            Canvas.SetTop(border, top);
+            canvas.IsVisible = true;
+            UpdateAutoScrollVisualState(0, 0);
+        }
+    }
+
+    private bool _isSliderScrollSpeedEventAttached = false;
+    private void AttachSliderScrollSpeedEventOnce()
+    {
+        if (_isSliderScrollSpeedEventAttached) return;
+        var slider = this.FindControl<Slider>("SliderScrollSpeed");
+        if (slider != null)
+        {
+            _isSliderScrollSpeedEventAttached = true;
+            slider.PropertyChanged += (s, e) =>
+            {
+                if (e.Property == Slider.ValueProperty && slider.Value is double val)
+                {
+                    double snapped = Math.Clamp(Math.Round(val * 5.0) / 5.0, 0.6, 4.0);
+                    if (Math.Abs(_autoScrollSpeedMultiplier - snapped) > 0.05)
+                    {
+                        _autoScrollSpeedMultiplier = snapped;
+                        SaveAutoScrollSettings();
+                        UpdateSpeedDisplayAndButtons();
+                    }
+                }
+            };
+        }
+    }
+
+    private void OnScrollSpeedMinusClick(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollSpeed(_autoScrollSpeedMultiplier - 0.2);
+    }
+
+    private void OnScrollSpeedPlusClick(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollSpeed(_autoScrollSpeedMultiplier + 0.2);
+    }
+
+    private void OnSpeedPresetClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string s && double.TryParse(s, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double val))
+        {
+            SetAutoScrollSpeed(val);
+        }
+    }
+
+    private void SetAutoScrollSpeed(double speed)
+    {
+        _autoScrollSpeedMultiplier = Math.Clamp(Math.Round(speed * 5.0) / 5.0, 0.6, 4.0);
+        SaveAutoScrollSettings();
+        UpdateSpeedDisplayAndButtons();
+        if (DataContext is ComicReaderViewModel vm)
+        {
+            vm.ShowTransientToast($"⚡ Tốc độ cuộn: {_autoScrollSpeedMultiplier:F1}x");
         }
     }
 
@@ -1317,8 +1432,8 @@ public partial class ComicReaderControl : UserControl
                 if (vertUp != null) vertUp.IsVisible = true;
                 if (vertDown != null) vertDown.IsVisible = false;
 
-                double speed = (dy + DeadZone) * 0.35;
-                _autoScrollVy = Math.Clamp(speed, -60.0, 0.0);
+                double speed = (dy + DeadZone) * 0.35 * _autoScrollSpeedMultiplier;
+                _autoScrollVy = Math.Clamp(speed, -60.0 * _autoScrollSpeedMultiplier, 0.0);
             }
             else // dy > DeadZone
             {
@@ -1327,8 +1442,8 @@ public partial class ComicReaderControl : UserControl
                 if (vertUp != null) vertUp.IsVisible = false;
                 if (vertDown != null) vertDown.IsVisible = true;
 
-                double speed = (dy - DeadZone) * 0.35;
-                _autoScrollVy = Math.Clamp(speed, 0.0, 60.0);
+                double speed = (dy - DeadZone) * 0.35 * _autoScrollSpeedMultiplier;
+                _autoScrollVy = Math.Clamp(speed, 0.0, 60.0 * _autoScrollSpeedMultiplier);
             }
             _autoScrollVx = 0;
         }
@@ -1353,8 +1468,8 @@ public partial class ComicReaderControl : UserControl
                 if (horizRight != null) horizRight.IsVisible = true;
                 if (horizLeft != null) horizLeft.IsVisible = false;
 
-                double speed = (dx - DeadZone) * 0.35;
-                _autoScrollVx = Math.Clamp(speed, 0.0, 60.0);
+                double speed = (dx - DeadZone) * 0.35 * _autoScrollSpeedMultiplier;
+                _autoScrollVx = Math.Clamp(speed, 0.0, 60.0 * _autoScrollSpeedMultiplier);
             }
             else // dx < -DeadZone
             {
@@ -1363,8 +1478,8 @@ public partial class ComicReaderControl : UserControl
                 if (horizRight != null) horizRight.IsVisible = false;
                 if (horizLeft != null) horizLeft.IsVisible = true;
 
-                double speed = (dx + DeadZone) * 0.35;
-                _autoScrollVx = Math.Clamp(speed, -60.0, 0.0);
+                double speed = (dx + DeadZone) * 0.35 * _autoScrollSpeedMultiplier;
+                _autoScrollVx = Math.Clamp(speed, -60.0 * _autoScrollSpeedMultiplier, 0.0);
             }
             _autoScrollVy = 0;
         }

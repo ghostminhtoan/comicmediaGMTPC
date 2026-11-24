@@ -100,7 +100,7 @@
 #region [SEC-READER-VIEW]        : Điều khiển giao diện hiển thị ảnh đọc truyện (Webtoon / Dual page)
 #region [SEC-READER-NAVIGATION]  : Chuyển trang, nhảy chap, phím mũi tên / cuộn chuột
 #region [SEC-READER-PROGRESS]    : Ghi nhận và lưu lịch sử đọc vào ReadProgressStore (tránh mất trang khi đóng app)
-#region [SEC-READER-AUTOSCROLL-SETTINGS] : Cài đặt kích thước (Size) và độ trong suốt (Opacity) cho nút cuộn tự động
+#region [SEC-READER-AUTOSCROLL-SETTINGS] : Cài đặt kích thước (Size), độ trong suốt (Opacity) và tốc độ cuộn (Speed 0.6x - 4.0x) cho nút cuộn tự động
 ```
 
 ---

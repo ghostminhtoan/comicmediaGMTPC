@@ -720,8 +720,8 @@
                 BoxShadow="0 6 24 0 #90000000"
                 Padding="12,10"
                 ZIndex="2150"
-                MinWidth="220">
-            <StackPanel Spacing="8">
+                MinWidth="250">
+            <StackPanel Spacing="9">
                 <Grid ColumnDefinitions="*, Auto">
                     <TextBlock Text="⚙ Cài đặt Nút Cuộn"
                                Foreground="#38BDF8" FontSize="12.5" FontWeight="Bold"
@@ -765,6 +765,48 @@
                         <Button x:Name="BtnScrollOp100" Click="OnScrollOp100Click"
                                 Content="100%" Padding="2,4" HorizontalContentAlignment="Center" Margin="1"
                                 CornerRadius="6" FontSize="10.5" />
+                    </UniformGrid>
+                </StackPanel>
+
+                <!-- Hàng 3: Tốc độ cuộn (Speed từ 0.6x đến 4.0x, nấc 0.2) -->
+                <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <TextBlock Text="Tốc độ cuộn (Speed):" Foreground="#CBD5E1" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TxtScrollSpeedVal" Grid.Column="1" Text="1.0x" Foreground="#38BDF8" FontSize="11.5" FontWeight="Bold" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="6">
+                        <Button x:Name="BtnScrollSpeedMinus" Click="OnScrollSpeedMinusClick"
+                                Content="−" Width="28" Height="28" Padding="0" CornerRadius="6"
+                                Background="#1E293B" Foreground="#E2E8F0" FontSize="14" FontWeight="Bold"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                        <Slider x:Name="SliderScrollSpeed" Grid.Column="1"
+                                Minimum="0.6" Maximum="4.0"
+                                Value="1.0"
+                                SmallChange="0.2" LargeChange="0.2"
+                                IsSnapToTickEnabled="True" TickFrequency="0.2"
+                                VerticalAlignment="Center" />
+                        <Button x:Name="BtnScrollSpeedPlus" Click="OnScrollSpeedPlusClick"
+                                Content="+" Width="28" Height="28" Padding="0" CornerRadius="6"
+                                Background="#1E293B" Foreground="#E2E8F0" FontSize="14" FontWeight="Bold"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                    </Grid>
+                    <!-- Các nấc chọn nhanh -->
+                    <UniformGrid Columns="5" Margin="0,1,0,0">
+                        <Button x:Name="BtnSpeedPreset06" Click="OnSpeedPresetClick" Tag="0.6"
+                                Content="0.6x" Padding="2,3" HorizontalContentAlignment="Center" Margin="1"
+                                CornerRadius="5" FontSize="10" />
+                        <Button x:Name="BtnSpeedPreset10" Click="OnSpeedPresetClick" Tag="1.0"
+                                Content="1.0x" Padding="2,3" HorizontalContentAlignment="Center" Margin="1"
+                                CornerRadius="5" FontSize="10" />
+                        <Button x:Name="BtnSpeedPreset18" Click="OnSpeedPresetClick" Tag="1.8"
+                                Content="1.8x" Padding="2,3" HorizontalContentAlignment="Center" Margin="1"
+                                CornerRadius="5" FontSize="10" />
+                        <Button x:Name="BtnSpeedPreset28" Click="OnSpeedPresetClick" Tag="2.8"
+                                Content="2.8x" Padding="2,3" HorizontalContentAlignment="Center" Margin="1"
+                                CornerRadius="5" FontSize="10" />
+                        <Button x:Name="BtnSpeedPreset40" Click="OnSpeedPresetClick" Tag="4.0"
+                                Content="4.0x" Padding="2,3" HorizontalContentAlignment="Center" Margin="1"
+                                CornerRadius="5" FontSize="10" />
                     </UniformGrid>
                 </StackPanel>
             </StackPanel>
@@ -2145,6 +2187,15 @@
                                 Background="#1E293B" Foreground="#E2E8F0"
                                 Padding="8,6" CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
                             <TextBlock Text="🔍 Double tap zoom..." FontSize="11.5" />
+                        </Button>
+
+                        <Button Click="OnOpenAutoScrollConfigFromMoreMenuClick"
+                                Background="#1E293B" Foreground="#E2E8F0"
+                                Padding="8,6" CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="📜" FontSize="12" />
+                                <TextBlock Text="Cài đặt nút cuộn (Scroll)..." FontSize="11.5" />
+                            </StackPanel>
                         </Button>
 
                         <Border Height="1" Background="#334155" Margin="0,2" />
