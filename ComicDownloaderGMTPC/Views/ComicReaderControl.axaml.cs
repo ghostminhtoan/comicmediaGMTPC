@@ -463,7 +463,7 @@ public partial class ComicReaderControl : UserControl
         // Áp dụng hệ số làm mượt Damped Pinch Scale (hàm mũ 0.45):
         // Giảm tốc độ phóng to / thu nhỏ quá mức, mang lại cảm giác zoom đầm chắc, kiểm soát vi điểm giống ComicScreen
         double rawScale = currentDist / _pinchStartDistance;
-        double dampedScale = Math.Pow(rawScale, 0.45);
+        double dampedScale = Math.Pow(rawScale, 0.7);
         double newZoom = Math.Clamp(Math.Round(_pinchStartZoom * dampedScale, 3), 0.4, 4.0);
 
         // Cập nhật mức Zoom (kích hoạt ApplyFitModeLayout tính lại DisplayWidth / DisplayHeight cho mọi trang)
@@ -1136,7 +1136,7 @@ public partial class ComicReaderControl : UserControl
                 }
                 if (doc.RootElement.TryGetProperty("speed", out var spProp) && spProp.TryGetDouble(out var sp))
                 {
-                    _autoScrollSpeedMultiplier = Math.Clamp(Math.Round(sp * 5.0) / 5.0, 0.6, 4.0);
+                    _autoScrollSpeedMultiplier = Math.Clamp(Math.Round(sp * 5.0) / 5.0, 0.2, 4.0);
                 }
             }
         }
@@ -1201,10 +1201,10 @@ public partial class ComicReaderControl : UserControl
             slider.Value = _autoScrollSpeedMultiplier;
         }
 
+        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset02"), Math.Abs(_autoScrollSpeedMultiplier - 0.2) < 0.05);
         UpdatePillState(this.FindControl<Button>("BtnSpeedPreset06"), Math.Abs(_autoScrollSpeedMultiplier - 0.6) < 0.05);
         UpdatePillState(this.FindControl<Button>("BtnSpeedPreset10"), Math.Abs(_autoScrollSpeedMultiplier - 1.0) < 0.05);
-        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset18"), Math.Abs(_autoScrollSpeedMultiplier - 1.8) < 0.05);
-        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset28"), Math.Abs(_autoScrollSpeedMultiplier - 2.8) < 0.05);
+        UpdatePillState(this.FindControl<Button>("BtnSpeedPreset20"), Math.Abs(_autoScrollSpeedMultiplier - 2.0) < 0.05);
         UpdatePillState(this.FindControl<Button>("BtnSpeedPreset40"), Math.Abs(_autoScrollSpeedMultiplier - 4.0) < 0.05);
     }
 
@@ -1293,7 +1293,7 @@ public partial class ComicReaderControl : UserControl
             {
                 if (e.Property == Slider.ValueProperty && slider.Value is double val)
                 {
-                    double snapped = Math.Clamp(Math.Round(val * 5.0) / 5.0, 0.6, 4.0);
+                    double snapped = Math.Clamp(Math.Round(val * 5.0) / 5.0, 0.2, 4.0);
                     if (Math.Abs(_autoScrollSpeedMultiplier - snapped) > 0.05)
                     {
                         _autoScrollSpeedMultiplier = snapped;
@@ -1325,7 +1325,7 @@ public partial class ComicReaderControl : UserControl
 
     private void SetAutoScrollSpeed(double speed)
     {
-        _autoScrollSpeedMultiplier = Math.Clamp(Math.Round(speed * 5.0) / 5.0, 0.6, 4.0);
+        _autoScrollSpeedMultiplier = Math.Clamp(Math.Round(speed * 5.0) / 5.0, 0.2, 4.0);
         SaveAutoScrollSettings();
         UpdateSpeedDisplayAndButtons();
         if (DataContext is ComicReaderViewModel vm)
@@ -1422,25 +1422,34 @@ public partial class ComicReaderControl : UserControl
                 if (vertDown != null) vertDown.IsVisible = false;
                 _autoScrollVy = 0;
             }
-            else if (dy < -DeadZone)
+            else
             {
-                // (2) Swipe / Kéo lên: Chỉ hiển thị mũi tên lên
-                if (vertBoth != null) vertBoth.IsVisible = false;
-                if (vertUp != null) vertUp.IsVisible = true;
-                if (vertDown != null) vertDown.IsVisible = false;
+                // Tốc độ đồng nhất đối xứng 100% giữa 2 chiều lên & xuống
+                double delta = Math.Abs(dy) - DeadZone;
+                double speed = Math.Clamp(delta * 0.35 * _autoScrollSpeedMultiplier, 0.0, 60.0 * _autoScrollSpeedMultiplier);
 
-                double speed = (dy + DeadZone) * 0.35 * _autoScrollSpeedMultiplier;
-                _autoScrollVy = Math.Clamp(speed, -60.0 * _autoScrollSpeedMultiplier, 0.0);
-            }
-            else // dy > DeadZone
-            {
-                // (3) Swipe / Kéo xuống: Chỉ hiển thị mũi tên xuống
-                if (vertBoth != null) vertBoth.IsVisible = false;
-                if (vertUp != null) vertUp.IsVisible = false;
-                if (vertDown != null) vertDown.IsVisible = true;
+                // Trên cảm ứng / Android: Vuốt lên (dy < -DeadZone) là cuộn xuống; Vuốt xuống là cuộn lên.
+                // Trên Desktop chuột giữa: Kéo chuột xuống (dy > DeadZone) là cuộn xuống; Đẩy lên là cuộn lên.
+                bool isTouchDrag = OperatingSystem.IsAndroid() || _isAutoScrollInteracting;
+                bool isSwipeUp = dy < -DeadZone;
+                bool isScrollDown = isTouchDrag ? isSwipeUp : !isSwipeUp;
 
-                double speed = (dy - DeadZone) * 0.35 * _autoScrollSpeedMultiplier;
-                _autoScrollVy = Math.Clamp(speed, 0.0, 60.0 * _autoScrollSpeedMultiplier);
+                if (isScrollDown)
+                {
+                    // Cuộn xuống (Scroll Down, tăng Offset.Y): Chỉ mũi tên xuống sáng
+                    if (vertBoth != null) vertBoth.IsVisible = false;
+                    if (vertUp != null) vertUp.IsVisible = false;
+                    if (vertDown != null) vertDown.IsVisible = true;
+                    _autoScrollVy = speed;
+                }
+                else
+                {
+                    // Cuộn lên (Scroll Up, giảm Offset.Y): Chỉ mũi tên lên sáng
+                    if (vertBoth != null) vertBoth.IsVisible = false;
+                    if (vertUp != null) vertUp.IsVisible = true;
+                    if (vertDown != null) vertDown.IsVisible = false;
+                    _autoScrollVy = -speed;
+                }
             }
             _autoScrollVx = 0;
         }
@@ -1458,25 +1467,58 @@ public partial class ComicReaderControl : UserControl
                 if (horizLeft != null) horizLeft.IsVisible = false;
                 _autoScrollVx = 0;
             }
-            else if (dx > DeadZone)
+            else
             {
-                // (2) Swipe qua phải: Mũi tên phải
-                if (horizBoth != null) horizBoth.IsVisible = false;
-                if (horizRight != null) horizRight.IsVisible = true;
-                if (horizLeft != null) horizLeft.IsVisible = false;
+                double delta = Math.Abs(dx) - DeadZone;
+                double speed = Math.Clamp(delta * 0.35 * _autoScrollSpeedMultiplier, 0.0, 60.0 * _autoScrollSpeedMultiplier);
 
-                double speed = (dx - DeadZone) * 0.35 * _autoScrollSpeedMultiplier;
-                _autoScrollVx = Math.Clamp(speed, 0.0, 60.0 * _autoScrollSpeedMultiplier);
-            }
-            else // dx < -DeadZone
-            {
-                // (3) Swipe qua trái: Mũi tên trái
-                if (horizBoth != null) horizBoth.IsVisible = false;
-                if (horizRight != null) horizRight.IsVisible = false;
-                if (horizLeft != null) horizLeft.IsVisible = true;
+                bool isTouchDrag = OperatingSystem.IsAndroid() || _isAutoScrollInteracting;
+                bool isSwipeLeft = dx < -DeadZone;
 
-                double speed = (dx + DeadZone) * 0.35 * _autoScrollSpeedMultiplier;
-                _autoScrollVx = Math.Clamp(speed, -60.0 * _autoScrollSpeedMultiplier, 0.0);
+                if (!vm.IsRightToLeft)
+                {
+                    // CHẾ ĐỘ LTR ("Đọc cuộn trái sang phải"):
+                    // Quẹt sang trái (Touch) hoặc kéo chuột sang phải -> Cuộn phải (tăng Offset.X)
+                    bool isScrollRight = isTouchDrag ? isSwipeLeft : !isSwipeLeft;
+                    if (isScrollRight)
+                    {
+                        if (horizBoth != null) horizBoth.IsVisible = false;
+                        if (horizRight != null) horizRight.IsVisible = true;
+                        if (horizLeft != null) horizLeft.IsVisible = false;
+                        _autoScrollVx = speed;
+                    }
+                    else
+                    {
+                        if (horizBoth != null) horizBoth.IsVisible = false;
+                        if (horizRight != null) horizRight.IsVisible = false;
+                        if (horizLeft != null) horizLeft.IsVisible = true;
+                        _autoScrollVx = -speed;
+                    }
+                }
+                else
+                {
+                    // CHẾ ĐỘ RTL ("Đọc cuộn phải sang trái", Manga):
+                    // Chiều đọc ngược lại:
+                    // Quẹt sang phải (Touch) -> Tiến tới trang sau (Offset.X giảm về 0, trang cuộn sang trái)
+                    // Quẹt sang trái (Touch) -> Lùi lại trang trước (Offset.X tăng về maxX, trang cuộn sang phải)
+                    bool isAdvanceRtl = isTouchDrag ? !isSwipeLeft : isSwipeLeft;
+                    if (isAdvanceRtl)
+                    {
+                        // Tiến tới: Mũi tên trái sáng, Offset.X giảm
+                        if (horizBoth != null) horizBoth.IsVisible = false;
+                        if (horizRight != null) horizRight.IsVisible = false;
+                        if (horizLeft != null) horizLeft.IsVisible = true;
+                        _autoScrollVx = -speed;
+                    }
+                    else
+                    {
+                        // Lùi lại: Mũi tên phải sáng, Offset.X tăng
+                        if (horizBoth != null) horizBoth.IsVisible = false;
+                        if (horizRight != null) horizRight.IsVisible = true;
+                        if (horizLeft != null) horizLeft.IsVisible = false;
+                        _autoScrollVx = speed;
+                    }
+                }
             }
             _autoScrollVy = 0;
         }
@@ -1498,10 +1540,8 @@ public partial class ComicReaderControl : UserControl
 
         if (_autoScrollVx != 0)
         {
-            double effectiveVx = (DataContext is ComicReaderViewModel vm && vm.IsHorizontalScrollMode && vm.IsRightToLeft)
-                ? -_autoScrollVx
-                : _autoScrollVx;
-            newX = Math.Clamp(sv.Offset.X + effectiveVx, 0, maxX);
+            // _autoScrollVx đã phản ánh trực tiếp hướng biến thiên vật lý của sv.Offset.X
+            newX = Math.Clamp(sv.Offset.X + _autoScrollVx, 0, maxX);
         }
         if (_autoScrollVy != 0)
         {
@@ -2571,6 +2611,7 @@ public partial class ComicReaderControl : UserControl
             return;
         }
 
+        Point pressPtInit = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
 
         // 2. Hỗ trợ Single Middle Click (Chuột giữa) trên Windows / Desktop để bật chế độ AutoScroll
@@ -3208,40 +3249,23 @@ public partial class ComicReaderControl : UserControl
         double newZoom = vm.ZoomLevel;
         double ratio = (oldZoom > 0.05) ? (newZoom / oldZoom) : 1.0;
 
-        double viewW = Math.Max(1.0, Bounds.Width);
-        double viewH = Math.Max(1.0, Bounds.Height);
-        double normX = Math.Clamp(releasePoint.X / viewW, 0.0, 1.0);
-        double normY = Math.Clamp(releasePoint.Y / viewH, 0.0, 1.0);
-
         if (vm.IsScrollMode && !vm.IsHorizontalScrollMode)
         {
             // Chế độ Cuộn dọc (Vertical Scroll):
-            double targetOffsetY = Math.Max(0, (oldOffset.Y + touchInLb.Y) * ratio - touchInLb.Y);
+            double targetOffsetY;
             double targetOffsetX;
 
             if (newZoom > 1.05)
             {
-                // Neo lề thông minh (Smart Edge Anchor):
-                // Chạm gần mép trái (<= 35%): neo sát mép trái (offset = 0) để 100% thấy trọn vẹn chữ ở lề trái
-                if (normX < 0.35)
-                {
-                    targetOffsetX = 0;
-                }
-                // Chạm gần mép phải (>= 65%): neo sát mép phải để 100% thấy trọn vẹn chữ ở lề phải
-                else if (normX > 0.65)
-                {
-                    targetOffsetX = double.MaxValue;
-                }
-                // Chạm ở khu vực giữa: neo chuẩn theo tâm điểm chạm
-                else
-                {
-                    targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
-                }
+                // Neo chính xác tuyệt đối theo tâm điểm double-tap của người dùng:
+                targetOffsetY = Math.Max(0, (oldOffset.Y + touchInLb.Y) * ratio - touchInLb.Y);
+                targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
             }
             else
             {
                 // Khi Zoom Out về 100%: căn giữa khít màn hình
                 targetOffsetX = 0;
+                targetOffsetY = Math.Max(0, (oldOffset.Y + touchInLb.Y) * ratio - touchInLb.Y);
             }
 
             int targetPageIndex = savedPageIndex;
@@ -3266,35 +3290,16 @@ public partial class ComicReaderControl : UserControl
         {
             // Chế độ Cuộn ngang (Horizontal Scroll):
             double targetOffsetX;
+            double targetOffsetY;
+
             if (newZoom > 1.05)
             {
-                if (vm.IsRightToLeft)
-                {
-                    if (normX > 0.65) targetOffsetX = 0;
-                    else if (normX < 0.35) targetOffsetX = double.MaxValue;
-                    else targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
-                }
-                else
-                {
-                    if (normX < 0.35) targetOffsetX = 0;
-                    else if (normX > 0.65) targetOffsetX = double.MaxValue;
-                    else targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
-                }
+                targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
+                targetOffsetY = Math.Max(0, (oldOffset.Y + touchInLb.Y) * ratio - touchInLb.Y);
             }
             else
             {
                 targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
-            }
-
-            double targetOffsetY;
-            if (newZoom > 1.05)
-            {
-                if (normY < 0.35) targetOffsetY = 0;
-                else if (normY > 0.65) targetOffsetY = double.MaxValue;
-                else targetOffsetY = Math.Max(0, (oldOffset.Y + touchInLb.Y) * ratio - touchInLb.Y);
-            }
-            else
-            {
                 targetOffsetY = 0;
             }
 
@@ -3323,13 +3328,8 @@ public partial class ComicReaderControl : UserControl
             double targetY;
             if (newZoom > 1.05)
             {
-                if (normX < 0.35) targetX = 0;
-                else if (normX > 0.65) targetX = double.MaxValue;
-                else targetX = (oldOffset.X + releasePoint.X) * ratio - releasePoint.X;
-
-                if (normY < 0.35) targetY = 0;
-                else if (normY > 0.65) targetY = double.MaxValue;
-                else targetY = (oldOffset.Y + releasePoint.Y) * ratio - releasePoint.Y;
+                targetX = Math.Max(0, (oldOffset.X + releasePoint.X) * ratio - releasePoint.X);
+                targetY = Math.Max(0, (oldOffset.Y + releasePoint.Y) * ratio - releasePoint.Y);
             }
             else
             {
