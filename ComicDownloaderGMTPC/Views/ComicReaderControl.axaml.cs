@@ -2552,11 +2552,11 @@ public partial class ComicReaderControl : UserControl
                     e.Pointer.Capture(viewport);
                 }
 
-                // Tự động ẩn thanh overlay nếu đang hiện khi người dùng bắt đầu cuộn trang
-                if (vm.IsOverlayVisible && !vm.HasActivePopup)
-                {
-                    vm.IsOverlayVisible = false;
-                }
+                // Không tự động ẩn thanh overlay khi cuộn trang: Phải đợi người dùng bấm vào lại mới ẩn
+                // if (vm.IsOverlayVisible && !vm.HasActivePopup)
+                // {
+                //     vm.IsOverlayVisible = false;
+                // }
             }
             else
             {

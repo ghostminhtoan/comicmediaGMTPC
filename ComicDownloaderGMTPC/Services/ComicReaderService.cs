@@ -1,4 +1,4 @@
-﻿// ====================================================================================================
+// ====================================================================================================
 
 // FILE SUMMARY: ComicReaderService.cs
 
@@ -227,6 +227,16 @@ public sealed class ComicReaderService
     /// </summary>
 
     public static Action<int>? AndroidSetOrientationMode { get; set; }
+
+
+
+    /// <summary>
+
+    /// Delegate buộc dừng (Force Stop / Kill Process) hoàn toàn ứng dụng trên Android.
+
+    /// </summary>
+
+    public static Action? NativeForceKillApp { get; set; }
 
 
 

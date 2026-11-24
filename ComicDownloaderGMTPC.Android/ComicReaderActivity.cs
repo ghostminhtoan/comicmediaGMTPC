@@ -191,6 +191,18 @@ public class ComicReaderActivity : AvaloniaActivity
             catch { return 1024; }
         };
 
+        ComicReaderService.NativeForceKillApp = () =>
+        {
+            RunOnUiThread(() =>
+            {
+                try { FloatingBubbleManager.HideBubble(); } catch { }
+                try { ComicBackgroundService.Stop(this); } catch { }
+                try { FinishAffinity(); } catch { }
+                try { global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()); } catch { }
+                try { Java.Lang.JavaSystem.Exit(0); } catch { }
+            });
+        };
+
         _wakeLockInactivityTimer.AutoReset = false;
         _wakeLockInactivityTimer.Elapsed += (_, _) =>
         {
@@ -685,8 +697,22 @@ public class ComicReaderActivity : AvaloniaActivity
 
     private void OnActivityBackRequested(object? sender, AndroidBackRequestedEventArgs e)
     {
-        if (_subscribedVm != null && _subscribedVm.HandleBackNavigation())
+        if (_subscribedVm != null)
         {
+            if (_subscribedVm.IsExitConfirmOpen)
+            {
+                _subscribedVm.IsExitConfirmOpen = false;
+                e.Handled = true;
+                return;
+            }
+
+            if (_subscribedVm.HandleBackNavigation())
+            {
+                e.Handled = true;
+                return;
+            }
+
+            _subscribedVm.IsExitConfirmOpen = true;
             e.Handled = true;
             return;
         }
@@ -698,8 +724,20 @@ public class ComicReaderActivity : AvaloniaActivity
 #pragma warning disable CA1422
     public override void OnBackPressed()
     {
-        if (_subscribedVm != null && _subscribedVm.HandleBackNavigation())
+        if (_subscribedVm != null)
         {
+            if (_subscribedVm.IsExitConfirmOpen)
+            {
+                _subscribedVm.IsExitConfirmOpen = false;
+                return;
+            }
+
+            if (_subscribedVm.HandleBackNavigation())
+            {
+                return;
+            }
+
+            _subscribedVm.IsExitConfirmOpen = true;
             return;
         }
 
@@ -711,8 +749,20 @@ public class ComicReaderActivity : AvaloniaActivity
     {
         if (keyCode == Keycode.Back && e?.Action == KeyEventActions.Down)
         {
-            if (_subscribedVm != null && _subscribedVm.HandleBackNavigation())
+            if (_subscribedVm != null)
             {
+                if (_subscribedVm.IsExitConfirmOpen)
+                {
+                    _subscribedVm.IsExitConfirmOpen = false;
+                    return true;
+                }
+
+                if (_subscribedVm.HandleBackNavigation())
+                {
+                    return true;
+                }
+
+                _subscribedVm.IsExitConfirmOpen = true;
                 return true;
             }
 

@@ -930,6 +930,30 @@ public class MainActivity : AvaloniaMainActivity
 
 
 
+        ComicDownloaderGMTPC.Services.ComicReaderService.NativeForceKillApp = () =>
+
+        {
+
+            RunOnUiThread(() =>
+
+            {
+
+                FloatingBubbleManager.HideBubble();
+
+                ComicBackgroundService.Stop(this);
+
+                FinishAffinity();
+
+                global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid());
+
+                Java.Lang.JavaSystem.Exit(0);
+
+            });
+
+        };
+
+
+
 
 
 
@@ -2679,7 +2703,7 @@ public class MainActivity : AvaloniaMainActivity
 
     public override void OnBackPressed()
     {
-        // Khi người dùng bấm phím Back: Nếu Sidebar Drawer đang mở thì đóng lại, ngược lại mở popup confirm thoát
+        // Khi người dùng bấm phím Back: Nếu Inline Reader đang mở -> ưu tiên xử lý Reader Back/Exit
         RunOnUiThread(() =>
         {
             try
@@ -2687,6 +2711,24 @@ public class MainActivity : AvaloniaMainActivity
                 var vm = App.SharedMainViewModel;
                 if (vm != null)
                 {
+                    if (vm.LibraryVm?.IsInlineReaderVisible == true && vm.LibraryVm.InlineReaderVm != null)
+                    {
+                        var readerVm = vm.LibraryVm.InlineReaderVm;
+                        if (readerVm.IsExitConfirmOpen)
+                        {
+                            readerVm.IsExitConfirmOpen = false;
+                            return;
+                        }
+
+                        if (readerVm.HandleBackNavigation())
+                        {
+                            return;
+                        }
+
+                        readerVm.IsExitConfirmOpen = true;
+                        return;
+                    }
+
                     if (vm.IsMobileSidebarVisible)
                     {
                         vm.IsSidebarVisible = false;

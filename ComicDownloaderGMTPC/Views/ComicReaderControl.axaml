@@ -3020,6 +3020,85 @@
                 </Border>
             </Border>
 
+        <!-- MODAL POPUP XÁC NHẬN THOÁT TRÌNH ĐỌC TRUYỆN TRÊN ANDROID (3 OPTION) -->
+        <Border IsVisible="{Binding IsExitConfirmOpen}"
+                Background="#B0050A15"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                ZIndex="9999">
+            <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="1.5"
+                    CornerRadius="16" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    MinWidth="300" MaxWidth="380" Margin="16"
+                    BoxShadow="0 16 40 0 #A0000000">
+                <StackPanel Spacing="16">
+                    <!-- Header Dialog -->
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                        <Border Background="#1E293B" CornerRadius="10" Width="38" Height="38">
+                            <TextBlock Text="📖" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="TÙY CHỌN THOÁT" FontWeight="Bold" FontSize="15" Foreground="#F3F4F6" />
+                            <TextBlock Text="Chọn thao tác bạn muốn thực hiện:" FontSize="11" Foreground="#94A3B8" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Border Height="1" Background="#1E293B" HorizontalAlignment="Stretch" />
+
+                    <!-- Danh sách 3 Lựa chọn chính -->
+                    <StackPanel Spacing="10">
+                        <!-- Option 1: Thoát về thư viện -->
+                        <Button Command="{Binding ExitToLibraryCommand}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="1.2"
+                                CornerRadius="10" Padding="12,10" Cursor="Hand">
+                            <Grid ColumnDefinitions="Auto, *">
+                                <TextBlock Grid.Column="0" Text="📚" FontSize="18" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="Thoát về thư viện" FontSize="12.5" FontWeight="Bold" Foreground="#60A5FA" />
+                                    <TextBlock Text="Đóng trình đọc và quay về danh sách Thư viện" FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <!-- Option 2: Thoát đọc truyện -->
+                        <Button Command="{Binding ExitReaderOnlyCommand}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Background="#1E293B" BorderBrush="#64748B" BorderThickness="1.2"
+                                CornerRadius="10" Padding="12,10" Cursor="Hand">
+                            <Grid ColumnDefinitions="Auto, *">
+                                <TextBlock Grid.Column="0" Text="🚪" FontSize="18" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="Thoát đọc truyện" FontSize="12.5" FontWeight="Bold" Foreground="#F1F5F9" />
+                                    <TextBlock Text="Đóng trình đọc, tiếp tục các tác vụ khác trong app" FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <!-- Option 3: Thoát cả đọc truyện và tải truyện (Force stop) -->
+                        <Button Command="{Binding ExitAllAndForceStopCommand}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Background="#3B1115" BorderBrush="#EF4444" BorderThickness="1.2"
+                                CornerRadius="10" Padding="12,10" Cursor="Hand">
+                            <Grid ColumnDefinitions="Auto, *">
+                                <TextBlock Grid.Column="0" Text="🛑" FontSize="18" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="Thoát cả đọc truyện và tải truyện" FontSize="12.5" FontWeight="Bold" Foreground="#F87171" />
+                                    <TextBlock Text="Dừng toàn bộ và buộc dừng (Force stop) ứng dụng" FontSize="10" Foreground="#FCA5A5" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Nút Hủy / Tiếp tục đọc -->
+                    <Button Command="{Binding CancelExitConfirmCommand}"
+                            Content="Tiếp tục đọc"
+                            FontSize="12" FontWeight="SemiBold"
+                            Foreground="#94A3B8" Background="Transparent"
+                            BorderThickness="0"
+                            HorizontalAlignment="Center" Cursor="Hand" />
+                </StackPanel>
+            </Border>
+        </Border>
+
     </Grid>
 </UserControl>
 

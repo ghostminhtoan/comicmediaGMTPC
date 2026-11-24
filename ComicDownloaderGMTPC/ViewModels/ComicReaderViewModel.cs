@@ -836,6 +836,18 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     {
 
+        if (IsExitConfirmOpen)
+
+        {
+
+            IsExitConfirmOpen = false;
+
+            return true;
+
+        }
+
+
+
         if (IsListeningForShortcutKey)
 
         {
@@ -4890,6 +4902,12 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
 
+    [ObservableProperty]
+
+    private bool _isExitConfirmOpen = false;
+
+
+
     public static event Action<bool>? AndroidOverlayVisibilityChanged;
 
 
@@ -4916,29 +4934,6 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
 
-        private DispatcherTimer? _hudAutoHideTimer;
-
-    private void ResetHudAutoHideTimer()
-    {
-        if (_hudAutoHideTimer == null)
-        {
-            _hudAutoHideTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-            _hudAutoHideTimer.Tick += (s, e) =>
-            {
-                _hudAutoHideTimer?.Stop();
-                if (IsOverlayVisible && !HasActivePopup && !IsMarginEditorOpen)
-                {
-                    IsOverlayVisible = false;
-                }
-            };
-        }
-        _hudAutoHideTimer.Stop();
-        if (IsOverlayVisible && !HasActivePopup)
-        {
-            _hudAutoHideTimer.Start();
-        }
-    }
-
     partial void OnIsOverlayVisibleChanged(bool value)
 
     {
@@ -4951,8 +4946,8 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         }
 
+        // Khi tap vào giữa: không tự động ẩn status bar/overlay mà đợi người dùng bấm vào lại mới ẩn
         AndroidOverlayVisibilityChanged?.Invoke(value);
-        if (value) ResetHudAutoHideTimer(); else _hudAutoHideTimer?.Stop();
 
     }
 
@@ -6913,11 +6908,95 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     [RelayCommand]
-
-    public void CloseReader()
-
+    public void CancelExitConfirm()
     {
+        IsExitConfirmOpen = false;
+    }
 
+    [RelayCommand]
+    public void ExitToLibrary()
+    {
+        IsExitConfirmOpen = false;
+        try
+        {
+            SaveCurrentReadingSession();
+        }
+        catch { }
+
+        try
+        {
+            if (App.SharedMainViewModel != null)
+            {
+                App.SharedMainViewModel.SelectedRootTabIndex = 3;
+            }
+        }
+        catch { }
+
+        PerformCloseReaderInternal();
+    }
+
+    [RelayCommand]
+    public void ExitReaderOnly()
+    {
+        IsExitConfirmOpen = false;
+        try
+        {
+            SaveCurrentReadingSession();
+        }
+        catch { }
+
+        PerformCloseReaderInternal();
+    }
+
+    [RelayCommand]
+    public void ExitAllAndForceStop()
+    {
+        IsExitConfirmOpen = false;
+        try
+        {
+            SaveCurrentReadingSession();
+        }
+        catch { }
+
+        try
+        {
+            App.SharedMainViewModel?.ForceExitApp();
+        }
+        catch { }
+
+        try
+        {
+            BackgroundExecutionService.Instance.ForceExit();
+        }
+        catch { }
+
+        try
+        {
+            ComicReaderService.NativeForceKillApp?.Invoke();
+        }
+        catch { }
+
+        try
+        {
+            Environment.Exit(0);
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    public void CloseReader()
+    {
+        if (OperatingSystem.IsAndroid())
+        {
+            IsExitConfirmOpen = true;
+            return;
+        }
+
+        PerformCloseReaderInternal();
+    }
+
+    public void PerformCloseReaderInternal()
+    {
         if (_isClosing) return;
 
         _isClosing = true;
