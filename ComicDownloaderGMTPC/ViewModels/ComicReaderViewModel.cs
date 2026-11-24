@@ -3438,19 +3438,16 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     private void ApplyPageSpacingToAllItems()
-
     {
-
         var margin = CalculateCurrentPageItemMargin();
-
+        if (Pages.Count > 0 && Pages[0].PageMargin == margin) return;
         foreach (var page in Pages)
-
         {
-
-            page.PageMargin = margin;
-
+            if (page.PageMargin != margin)
+            {
+                page.PageMargin = margin;
+            }
         }
-
     }
 
 
