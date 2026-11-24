@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ComicDownloaderGMTPC.Models;
@@ -841,16 +843,21 @@ public partial class ComicReaderControl : UserControl
 
         _autoScrollFadeTimer = new DispatcherTimer(DispatcherPriority.Normal)
         {
-            Interval = TimeSpan.FromSeconds(1.5) // Tự động đóng sau 1.5s nếu nhấc tay không chạm tiếp
+            Interval = TimeSpan.FromSeconds(2.5) // Tự động đóng sau 2.5s nếu nhấc tay không chạm tiếp
         };
         _autoScrollFadeTimer.Tick += (s, e) =>
         {
             _autoScrollFadeTimer.Stop();
+            var configPanel = this.FindControl<Border>("AutoScrollConfigPanel");
+            if (configPanel != null && configPanel.IsVisible) return; // Đang mở bảng tùy chỉnh thì không ẩn
+
             if (_isAutoScrollActive && !_isAutoScrollInteracting && (OperatingSystem.IsAndroid() || e is not null))
             {
                 DeactivateAutoScrollHelper();
             }
         };
+
+        LoadAutoScrollSettings();
 
         DataContextChanged += OnReaderDataContextChanged;
 
@@ -1052,13 +1059,24 @@ public partial class ComicReaderControl : UserControl
         var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
         if (canvas != null && border != null)
         {
-            double halfW = border.Width > 0 ? border.Width / 2.0 : 32.0;
-            double halfH = border.Height > 0 ? border.Height / 2.0 : 32.0;
-            double left = Math.Clamp(anchorPoint.X - halfW, 0, Math.Max(0, Bounds.Width - border.Width));
-            double top = Math.Clamp(anchorPoint.Y - halfH, 0, Math.Max(0, Bounds.Height - border.Height));
+            border.Width = _autoScrollButtonSize;
+            border.Height = _autoScrollButtonSize;
+            border.Opacity = _autoScrollButtonOpacity;
+
+            double halfH = _autoScrollButtonSize / 2.0;
+            // Đặt nút scroll ở sát rìa phải (Right Edge) để không bị bàn tay che khuất
+            double marginR = 12.0;
+            double left = Math.Max(0, Bounds.Width - border.Width - marginR);
+            double top = Math.Clamp(anchorPoint.Y - halfH, 60.0, Math.Max(60.0, Bounds.Height - border.Height - 60.0));
             Canvas.SetLeft(border, left);
             Canvas.SetTop(border, top);
             canvas.IsVisible = true;
+        }
+
+        var configToggleBtn = this.FindControl<Button>("AutoScrollConfigToggleBtn");
+        if (configToggleBtn != null)
+        {
+            configToggleBtn.IsVisible = true;
         }
 
         UpdateAutoScrollVisualState(0, 0);
@@ -1080,7 +1098,189 @@ public partial class ComicReaderControl : UserControl
         {
             canvas.IsVisible = false;
         }
+
+        var configToggleBtn = this.FindControl<Button>("AutoScrollConfigToggleBtn");
+        if (configToggleBtn != null)
+        {
+            configToggleBtn.IsVisible = false;
+        }
+        var configPanel = this.FindControl<Border>("AutoScrollConfigPanel");
+        if (configPanel != null)
+        {
+            configPanel.IsVisible = false;
+        }
     }
+
+    #region [SEC-READER-AUTOSCROLL-SETTINGS]
+    private static double _autoScrollButtonSize = 48.0;
+    private static double _autoScrollButtonOpacity = 0.65;
+    private static readonly string AutoScrollSettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ComicDownloaderGMTPC",
+        "autoscroll_settings.json");
+
+    private static void LoadAutoScrollSettings()
+    {
+        try
+        {
+            if (File.Exists(AutoScrollSettingsPath))
+            {
+                var json = File.ReadAllText(AutoScrollSettingsPath);
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("size", out var sProp) && sProp.TryGetDouble(out var s))
+                {
+                    _autoScrollButtonSize = Math.Clamp(s, 30.0, 80.0);
+                }
+                if (doc.RootElement.TryGetProperty("opacity", out var oProp) && oProp.TryGetDouble(out var o))
+                {
+                    _autoScrollButtonOpacity = Math.Clamp(o, 0.2, 1.0);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private static void SaveAutoScrollSettings()
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(AutoScrollSettingsPath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            var json = $"{{\"size\":{_autoScrollButtonSize:F1},\"opacity\":{_autoScrollButtonOpacity:F2}}}";
+            File.WriteAllText(AutoScrollSettingsPath, json);
+        }
+        catch { }
+    }
+
+    private void ApplyAutoScrollAppearance()
+    {
+        var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
+        if (border != null)
+        {
+            border.Width = _autoScrollButtonSize;
+            border.Height = _autoScrollButtonSize;
+            border.Opacity = _autoScrollButtonOpacity;
+
+            double marginR = 12.0;
+            double left = Math.Max(0, Bounds.Width - border.Width - marginR);
+            Canvas.SetLeft(border, left);
+        }
+    }
+
+    private void UpdateConfigButtonsHighlight()
+    {
+        UpdatePillState(this.FindControl<Button>("BtnScrollSizeSmall"), _autoScrollButtonSize <= 38.0);
+        UpdatePillState(this.FindControl<Button>("BtnScrollSizeMedium"), _autoScrollButtonSize > 38.0 && _autoScrollButtonSize <= 52.0);
+        UpdatePillState(this.FindControl<Button>("BtnScrollSizeLarge"), _autoScrollButtonSize > 52.0);
+
+        UpdatePillState(this.FindControl<Button>("BtnScrollOp30"), Math.Abs(_autoScrollButtonOpacity - 0.30) < 0.10);
+        UpdatePillState(this.FindControl<Button>("BtnScrollOp50"), Math.Abs(_autoScrollButtonOpacity - 0.50) < 0.10);
+        UpdatePillState(this.FindControl<Button>("BtnScrollOp75"), Math.Abs(_autoScrollButtonOpacity - 0.75) < 0.10);
+        UpdatePillState(this.FindControl<Button>("BtnScrollOp100"), Math.Abs(_autoScrollButtonOpacity - 1.00) < 0.10);
+    }
+
+    private static void UpdatePillState(Button? btn, bool isSelected)
+    {
+        if (btn == null) return;
+        if (isSelected)
+        {
+            btn.Background = new SolidColorBrush(Color.Parse("#38BDF8"));
+            btn.Foreground = new SolidColorBrush(Color.Parse("#0F172A"));
+            btn.FontWeight = FontWeight.Bold;
+        }
+        else
+        {
+            btn.Background = new SolidColorBrush(Color.Parse("#1E293B"));
+            btn.Foreground = new SolidColorBrush(Color.Parse("#CBD5E1"));
+            btn.FontWeight = FontWeight.Normal;
+        }
+    }
+
+    private void OnToggleAutoScrollConfigClick(object? sender, RoutedEventArgs e)
+    {
+        var configPanel = this.FindControl<Border>("AutoScrollConfigPanel");
+        if (configPanel != null)
+        {
+            configPanel.IsVisible = !configPanel.IsVisible;
+            if (configPanel.IsVisible)
+            {
+                _autoScrollFadeTimer.Stop();
+                UpdateConfigButtonsHighlight();
+            }
+        }
+    }
+
+    private void OnCloseAutoScrollConfigClick(object? sender, RoutedEventArgs e)
+    {
+        var configPanel = this.FindControl<Border>("AutoScrollConfigPanel");
+        if (configPanel != null)
+        {
+            configPanel.IsVisible = false;
+        }
+    }
+
+    private void OnScrollSizeSmallClick(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollSize(36.0, "Nhỏ (36px)");
+    }
+
+    private void OnScrollSizeMediumClick(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollSize(48.0, "Vừa (48px)");
+    }
+
+    private void OnScrollSizeLargeClick(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollSize(60.0, "Lớn (60px)");
+    }
+
+    private void SetAutoScrollSize(double size, string label)
+    {
+        _autoScrollButtonSize = size;
+        SaveAutoScrollSettings();
+        ApplyAutoScrollAppearance();
+        UpdateConfigButtonsHighlight();
+        if (DataContext is ComicReaderViewModel vm)
+        {
+            vm.ShowTransientToast($"📐 Kích thước nút cuộn: {label}");
+        }
+    }
+
+    private void OnScrollOp30Click(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollOpacity(0.30, "30%");
+    }
+
+    private void OnScrollOp50Click(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollOpacity(0.50, "50%");
+    }
+
+    private void OnScrollOp75Click(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollOpacity(0.75, "75%");
+    }
+
+    private void OnScrollOp100Click(object? sender, RoutedEventArgs e)
+    {
+        SetAutoScrollOpacity(1.00, "100%");
+    }
+
+    private void SetAutoScrollOpacity(double opacity, string label)
+    {
+        _autoScrollButtonOpacity = opacity;
+        SaveAutoScrollSettings();
+        ApplyAutoScrollAppearance();
+        UpdateConfigButtonsHighlight();
+        if (DataContext is ComicReaderViewModel vm)
+        {
+            vm.ShowTransientToast($"👁 Độ trong suốt nút cuộn: {label}");
+        }
+    }
+    #endregion
 
     private void UpdateAutoScrollVisualState(double dx, double dy)
     {
