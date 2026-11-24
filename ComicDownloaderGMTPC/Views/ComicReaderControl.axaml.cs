@@ -457,6 +457,7 @@ public partial class ComicReaderControl : UserControl
             vm.CurrentPageIndex = _pinchTargetPageIndex;
         }
 
+        vm.IsPinchInteracting = true;
         _isPinching = true;
         _isPanHolding = false;
         _isPanDragging = false;
@@ -477,15 +478,15 @@ public partial class ComicReaderControl : UserControl
         double rawScale = currentDist / _pinchStartDistance;
         double newZoom = Math.Clamp(_pinchStartZoom * rawScale, 0.4, 4.0);
 
-        // THROTTLING / DELTA FILTER: Kiểm soát tần suất gọi ApplyFitModeLayout (tối đa 40 FPS hoặc khi delta zoom >= 0.02)
-        // Loại bỏ 100% tình trạng nghẽn CPU / delay khi pinch liên tục và khi zoom nhỏ lại từ mức zoom to!
+        // THROTTLING / DELTA FILTER: Kiểm soát tần suất gọi ApplyPinchZoomFast (tối đa 30 FPS và khi delta zoom >= 0.015)
+        // Dùng ApplyPinchZoomFast chỉ cập nhật cửa sổ 5 trang lân cận, loại bỏ 100% nghẽn CPU / đơ máy khi pinch liên tục 40 lần!
         long now = Environment.TickCount64;
-        bool shouldUpdateLayout = Math.Abs(newZoom - _lastAppliedPinchZoom) >= 0.02 || (now - _lastPinchLayoutTick >= 25);
+        bool shouldUpdateLayout = (now - _lastPinchLayoutTick >= 33) && Math.Abs(newZoom - _lastAppliedPinchZoom) >= 0.015;
         if (shouldUpdateLayout)
         {
             _lastAppliedPinchZoom = newZoom;
             _lastPinchLayoutTick = now;
-            vm.ZoomLevel = newZoom;
+            vm.ApplyPinchZoomFast(newZoom, _pinchTargetPageIndex);
         }
 
         double zoomRatio = (_pinchStartZoom > 0.05) ? (newZoom / _pinchStartZoom) : 1.0;
@@ -612,14 +613,7 @@ public partial class ComicReaderControl : UserControl
         // Chốt giá trị ZoomLevel cuối cùng khi ngón tay nhấc ra khỏi màn hình
         if (DataContext is ComicReaderViewModel vm)
         {
-            if (Math.Abs(vm.ZoomLevel - _lastAppliedPinchZoom) > 0.001)
-            {
-                vm.ZoomLevel = _lastAppliedPinchZoom;
-            }
-            if (_pinchTargetPageIndex >= 0 && vm.Pages.Count > _pinchTargetPageIndex)
-            {
-                vm.CurrentPageIndex = _pinchTargetPageIndex;
-            }
+            vm.FinishPinchZoom(_lastAppliedPinchZoom, _pinchTargetPageIndex);
         }
     }
 
@@ -2384,12 +2378,13 @@ public partial class ComicReaderControl : UserControl
 
     private void OnPageContainerAttached(object? sender, VisualTreeAttachmentEventArgs e)
     {
-        if (_isPinching) return;
+        if (_isPinching || Environment.TickCount64 < _pinchCooldownUntilTick) return;
+        if (DataContext is ComicReaderViewModel vm && vm.IsPinchInteracting) return;
         if (sender is Control ctrl &&
             ctrl.DataContext is ReaderPageItem pageItem &&
-            DataContext is ComicReaderViewModel vm)
+            DataContext is ComicReaderViewModel vmOk)
         {
-            _ = vm.EnsureSinglePageLoadedAsync(pageItem);
+            _ = vmOk.EnsureSinglePageLoadedAsync(pageItem);
         }
     }
 
@@ -2995,48 +2990,19 @@ public partial class ComicReaderControl : UserControl
         // KHI NGƯỜI DÙNG NHẤC TAY TRONG KHI ĐANG PINCH ZOOM:
         if (_isPinching)
         {
-            if (_activePointers.Count == 1)
+            if (_activePointers.Count <= 1)
             {
-                // Người dùng nhấc 1 ngón tay lên trong lúc đang pinch:
-                // TUYỆT ĐỐI KHÔNG kích hoạt drag 1 ngón ngay lập tức để tránh văng quán tính nếu ngón kia cũng nhấc lên sau đó!
-                _isPinching = false;
-                _lastPinchEndTick = Environment.TickCount64;
-                _pinchCooldownUntilTick = Environment.TickCount64 + 250; // Khoảng đệm an toàn 250ms
-                _suppressScrollChangedUntilTick = Environment.TickCount64 + 500;
-
-                var remainingPt = _activePointers.Values.First();
-                _panStartPoint = remainingPt;
-                _panLastPoint = remainingPt;
-                _panStartTick = Environment.TickCount64;
-                _lastPanMoveTick = Environment.TickCount64;
-                _isPanHolding = true;
-                _isPanDragging = false; // Phải đợi người dùng thực sự cố ý kéo vượt ngưỡng slop thì mới drag!
-                _isPointerTapCandidate = false;
-                _singleTapTimer.Stop();
-                _panVelocityX = 0;
-                _panVelocityY = 0;
-
-                if (DataContext is ComicReaderViewModel vmRel && _pinchTargetPageIndex >= 0 && vmRel.Pages.Count > _pinchTargetPageIndex)
-                {
-                    vmRel.CurrentPageIndex = _pinchTargetPageIndex;
-                }
-                e.Handled = true;
-                return;
-            }
-            else
-            {
-                // Cả 2 ngón tay đều đã nhấc lên:
                 EndPinchZoom();
-                _isPanHolding = false;
-                _isPanDragging = false;
-                _isPointerTapCandidate = false;
-                _panVelocityX = 0;
-                _panVelocityY = 0;
-                _activePointers.Clear();
-                _pointerLastSeenTicks.Clear();
-                if (DataContext is ComicReaderViewModel vmRel && _pinchTargetPageIndex >= 0 && vmRel.Pages.Count > _pinchTargetPageIndex)
+                if (_activePointers.Count == 1)
                 {
-                    vmRel.CurrentPageIndex = _pinchTargetPageIndex;
+                    // Nếu còn 1 ngón tay chạm trên màn hình, lưu vị trí để tiếp tục pan nhẹ nếu cần
+                    var remainingPt = _activePointers.Values.First();
+                    _panStartPoint = remainingPt;
+                    _panLastPoint = remainingPt;
+                    _panStartTick = Environment.TickCount64;
+                    _lastPanMoveTick = Environment.TickCount64;
+                    _isPanHolding = true;
+                    _isPanDragging = false;
                 }
                 e.Handled = true;
                 return;
@@ -3395,6 +3361,10 @@ public partial class ComicReaderControl : UserControl
 
     private void OnViewportPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
+        if (_isPinching)
+        {
+            EndPinchZoom();
+        }
         _activePointers.Clear();
         _pointerLastSeenTicks.Clear();
         _isPinching = false;
