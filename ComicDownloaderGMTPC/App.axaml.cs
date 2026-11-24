@@ -70,9 +70,6 @@ public partial class App : Application
             TextEditingProtectionService.RegisterGlobalTextBoxProtection();
         }
         catch { }
-#if DEBUG
-        this.AttachDeveloperTools();
-#endif
     }
 
     public override void OnFrameworkInitializationCompleted()

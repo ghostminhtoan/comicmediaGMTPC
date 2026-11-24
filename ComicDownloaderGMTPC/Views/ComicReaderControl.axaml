@@ -3043,7 +3043,7 @@
 
                     <Border Height="1" Background="#1E293B" HorizontalAlignment="Stretch" />
 
-                    <!-- Danh sách 3 Lựa chọn chính -->
+                    <!-- Danh sách 2 Lựa chọn chính -->
                     <StackPanel Spacing="10">
                         <!-- Option 1: Thoát về thư viện -->
                         <Button Command="{Binding ExitToLibraryCommand}"
@@ -3059,21 +3059,7 @@
                             </Grid>
                         </Button>
 
-                        <!-- Option 2: Thoát đọc truyện -->
-                        <Button Command="{Binding ExitReaderOnlyCommand}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                Background="#1E293B" BorderBrush="#64748B" BorderThickness="1.2"
-                                CornerRadius="10" Padding="12,10" Cursor="Hand">
-                            <Grid ColumnDefinitions="Auto, *">
-                                <TextBlock Grid.Column="0" Text="🚪" FontSize="18" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="Thoát đọc truyện" FontSize="12.5" FontWeight="Bold" Foreground="#F1F5F9" />
-                                    <TextBlock Text="Đóng trình đọc, tiếp tục các tác vụ khác trong app" FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-
-                        <!-- Option 3: Thoát cả đọc truyện và tải truyện (Force stop) -->
+                        <!-- Option 2: Thoát cả đọc truyện và tải truyện (Force stop) -->
                         <Button Command="{Binding ExitAllAndForceStopCommand}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                 Background="#3B1115" BorderBrush="#EF4444" BorderThickness="1.2"

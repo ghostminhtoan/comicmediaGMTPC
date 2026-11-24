@@ -193,14 +193,11 @@ public class ComicReaderActivity : AvaloniaActivity
 
         ComicReaderService.NativeForceKillApp = () =>
         {
-            RunOnUiThread(() =>
-            {
-                try { FloatingBubbleManager.HideBubble(); } catch { }
-                try { ComicBackgroundService.Stop(this); } catch { }
-                try { FinishAffinity(); } catch { }
-                try { global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()); } catch { }
-                try { Java.Lang.JavaSystem.Exit(0); } catch { }
-            });
+            try { FloatingBubbleManager.HideBubble(); } catch { }
+            try { ComicBackgroundService.Stop(this); } catch { }
+            try { FinishAffinity(); } catch { }
+            try { global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()); } catch { }
+            try { Java.Lang.JavaSystem.Exit(0); } catch { }
         };
 
         _wakeLockInactivityTimer.AutoReset = false;
@@ -235,6 +232,7 @@ public class ComicReaderActivity : AvaloniaActivity
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
+        _isClosingTask = false;
         Intent = intent;
         BindOrRestoreReaderSession(intent);
         ApplyImmersiveFullScreen(_subscribedVm?.IsFullScreen ?? true);
@@ -243,6 +241,7 @@ public class ComicReaderActivity : AvaloniaActivity
     protected override void OnResume()
     {
         base.OnResume();
+        _isClosingTask = false;
         CurrentInstance = this;
         AndroidStorageHelper.WakeUpStorage(this);
         ComicReaderService.AndroidSetOrientationMode = ApplyOrientationMode;
@@ -329,6 +328,7 @@ public class ComicReaderActivity : AvaloniaActivity
 
     private void BindOrRestoreReaderSession(Intent? intent)
     {
+        _isClosingTask = false;
         var activeVm = ComicReaderService.Instance.ActiveExternalReaderViewModel;
 
         // 1. Nếu mở từ bên trong app (đã gán ViewModel sẵn)

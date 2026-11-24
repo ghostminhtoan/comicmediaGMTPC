@@ -896,7 +896,8 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
 
-        if (IsOverlayVisible)
+        // Trên Android: không nuốt nút Back bằng việc ẩn status bar để nút Back luôn mở dialog thoát
+        if (!OperatingSystem.IsAndroid() && IsOverlayVisible)
 
         {
 
@@ -6923,25 +6924,16 @@ public partial class ComicReaderViewModel : ViewModelBase
         }
         catch { }
 
+        // Báo cho MainActivity tự động chuyển sang tab Thư viện khi Reader Activity đóng an toàn
+        ComicReaderService.Instance.ShouldNavigateToLibraryOnClose = true;
+
+        // Nếu là Inline Reader (chạy cùng một Activity với MainViewModel)
         try
         {
-            if (App.SharedMainViewModel != null)
+            if (App.SharedMainViewModel != null && !ComicReaderService.IsAndroidSeparateReaderSupported)
             {
                 App.SharedMainViewModel.SelectedRootTabIndex = 3;
             }
-        }
-        catch { }
-
-        PerformCloseReaderInternal();
-    }
-
-    [RelayCommand]
-    public void ExitReaderOnly()
-    {
-        IsExitConfirmOpen = false;
-        try
-        {
-            SaveCurrentReadingSession();
         }
         catch { }
 
@@ -6958,9 +6950,10 @@ public partial class ComicReaderViewModel : ViewModelBase
         }
         catch { }
 
+        // Buộc dừng ứng dụng siêu tốc lập tức (Force Stop)
         try
         {
-            App.SharedMainViewModel?.ForceExitApp();
+            ComicReaderService.NativeForceKillApp?.Invoke();
         }
         catch { }
 
@@ -6970,17 +6963,24 @@ public partial class ComicReaderViewModel : ViewModelBase
         }
         catch { }
 
+        #if ANDROID
         try
         {
-            ComicReaderService.NativeForceKillApp?.Invoke();
+            global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid());
         }
         catch { }
-
+        try
+        {
+            Java.Lang.JavaSystem.Exit(0);
+        }
+        catch { }
+        #else
         try
         {
             Environment.Exit(0);
         }
         catch { }
+        #endif
     }
 
     [RelayCommand]
@@ -7141,13 +7141,23 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     {
 
-        foreach (var p in Pages)
+        try
 
         {
 
-            p.Unload();
+            var pagesCopy = Pages.ToList();
+
+            foreach (var p in pagesCopy)
+
+            {
+
+                try { p.Unload(); } catch { }
+
+            }
 
         }
+
+        catch { }
 
     }
 

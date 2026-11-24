@@ -934,21 +934,15 @@ public class MainActivity : AvaloniaMainActivity
 
         {
 
-            RunOnUiThread(() =>
+            try { FloatingBubbleManager.HideBubble(); } catch { }
 
-            {
+            try { ComicBackgroundService.Stop(this); } catch { }
 
-                FloatingBubbleManager.HideBubble();
+            try { FinishAffinity(); } catch { }
 
-                ComicBackgroundService.Stop(this);
+            try { global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()); } catch { }
 
-                FinishAffinity();
-
-                global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid());
-
-                Java.Lang.JavaSystem.Exit(0);
-
-            });
+            try { Java.Lang.JavaSystem.Exit(0); } catch { }
 
         };
 

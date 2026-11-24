@@ -282,6 +282,16 @@ public sealed class ComicReaderService
 
 
 
+    /// <summary>
+
+    /// Cờ đánh dấu cần điều hướng ứng dụng chính về tab Thư viện khi Reader Activity đóng.
+
+    /// </summary>
+
+    public bool ShouldNavigateToLibraryOnClose { get; set; } = false;
+
+
+
     public ReaderVisualEffectSettings ActiveEffectSettings { get; set; } = new();
 
 

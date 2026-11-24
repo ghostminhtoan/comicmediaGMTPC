@@ -731,9 +731,21 @@ public partial class LibraryViewModel : ViewModelBase
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
-                    comic?.RefreshReadStatus();
-                    ApplyFilter();
-                    _ = LoadHistoryItemsAsync();
+                    try
+                    {
+                        if (ComicReaderService.Instance.ShouldNavigateToLibraryOnClose)
+                        {
+                            ComicReaderService.Instance.ShouldNavigateToLibraryOnClose = false;
+                            if (App.SharedMainViewModel != null)
+                            {
+                                App.SharedMainViewModel.SelectedRootTabIndex = 3;
+                            }
+                        }
+                        comic?.RefreshReadStatus();
+                        ApplyFilter();
+                        _ = LoadHistoryItemsAsync();
+                    }
+                    catch { }
                 });
             };
             ComicReaderService.AndroidLaunchSeparateReaderTask.Invoke(readerVm);
@@ -778,9 +790,21 @@ public partial class LibraryViewModel : ViewModelBase
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
-                    comic?.RefreshReadStatus();
-                    ApplyFilter();
-                    _ = LoadHistoryItemsAsync();
+                    try
+                    {
+                        if (ComicReaderService.Instance.ShouldNavigateToLibraryOnClose)
+                        {
+                            ComicReaderService.Instance.ShouldNavigateToLibraryOnClose = false;
+                            if (App.SharedMainViewModel != null)
+                            {
+                                App.SharedMainViewModel.SelectedRootTabIndex = 3;
+                            }
+                        }
+                        comic?.RefreshReadStatus();
+                        ApplyFilter();
+                        _ = LoadHistoryItemsAsync();
+                    }
+                    catch { }
                 });
             };
             try
