@@ -44,9 +44,6 @@ public partial class ComicReaderControl : UserControl
     private double _kineticVelocityX;
     private double _kineticVelocityY;
     private readonly DispatcherTimer _kineticTimer;
-    private bool _isEdgeBrightnessDragging;
-    private double _edgeBrightnessStartY;
-    private double _edgeBrightnessStartPercent;
     private readonly System.Diagnostics.Stopwatch _kineticStopwatch = new();
 
 
@@ -2574,14 +2571,6 @@ public partial class ComicReaderControl : UserControl
             return;
         }
 
-        Point pressPtInit = e.GetPosition(this);
-        if (DataContext is ComicReaderViewModel vmEb && pressPtInit.X <= Math.Min(50.0, Bounds.Width * 0.07))
-        {
-            _isEdgeBrightnessDragging = true;
-            _edgeBrightnessStartY = pressPtInit.Y;
-            _edgeBrightnessStartPercent = vmEb.SystemBrightnessPercent;
-        }
-
         var props = e.GetCurrentPoint(this).Properties;
 
         // 2. Hỗ trợ Single Middle Click (Chuột giữa) trên Windows / Desktop để bật chế độ AutoScroll
@@ -2746,16 +2735,6 @@ public partial class ComicReaderControl : UserControl
             double dx = currentPoint.X - _autoScrollAnchor.X;
             double dy = currentPoint.Y - _autoScrollAnchor.Y;
             UpdateAutoScrollVisualState(dx, dy);
-            e.Handled = true;
-            return;
-        }
-
-        if (_isEdgeBrightnessDragging && DataContext is ComicReaderViewModel vmEbMove)
-        {
-            double dy = _edgeBrightnessStartY - currentPoint.Y;
-            double newPercent = Math.Clamp(_edgeBrightnessStartPercent + (dy / 3.0), 2.0, 100.0);
-            vmEbMove.SystemBrightnessPercent = newPercent;
-            vmEbMove.ShowTransientToast($"🔆 Độ sáng: {Math.Round(newPercent)}%");
             e.Handled = true;
             return;
         }
@@ -3037,7 +3016,6 @@ public partial class ComicReaderControl : UserControl
             return;
         }
 
-        _isEdgeBrightnessDragging = false;
         _cumulativeOverscrollX = 0;
         _cumulativeOverscrollY = 0;
 
