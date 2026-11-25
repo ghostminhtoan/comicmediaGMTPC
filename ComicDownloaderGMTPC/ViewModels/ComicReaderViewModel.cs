@@ -2814,10 +2814,6 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
 
-    private DispatcherTimer? _autoScrollTimer;
-
-
-
     [ObservableProperty]
 
     [NotifyPropertyChangedFor(nameof(AutoScrollButtonText))]
@@ -2837,12 +2833,6 @@ public partial class ComicReaderViewModel : ViewModelBase
     public string AutoScrollButtonText => IsAutoScrolling ? "⏸ Dừng Cuộn" : "▶ Tự Cuộn";
 
     public string AutoScrollButtonBg => IsAutoScrolling ? "#DC2626" : "#1E293B";
-
-
-
-    public event Action<double>? AutoScrollStepRequested;
-
-
 
     [RelayCommand]
 
@@ -2887,43 +2877,19 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     public void StartAutoScroll()
-
     {
-
-        if (_autoScrollTimer == null)
-
+        if (!IsScrollMode)
         {
-
-            _autoScrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
-
-            _autoScrollTimer.Tick += (s, e) =>
-
-            {
-
-                if (!IsAutoScrolling || !IsScrollMode) return;
-
-                AutoScrollStepRequested?.Invoke(AutoScrollSpeed);
-
-            };
-
+            IsScrollMode = true;
+            PageScrollingMode = IsRightToLeft ? 2 : 5;
+            UpdateCurrentFlipPages();
         }
-
         IsAutoScrolling = true;
-
-        _autoScrollTimer.Start();
-
     }
 
-
-
     public void StopAutoScroll()
-
     {
-
         IsAutoScrolling = false;
-
-        _autoScrollTimer?.Stop();
-
     }
 
 

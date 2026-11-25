@@ -85,6 +85,14 @@ public partial class ComicReaderControl : UserControl
     private double _autoScrollVy = 0.0;
     private bool _isAutoScrollInteracting = false;
 
+    // Hệ thống Tự cuộn 60-120 FPS Siêu Mượt (Ultra-Smooth Auto-Scroll Render Engine):
+    private readonly DispatcherTimer _autoScrollRenderTimer;
+    private readonly System.Diagnostics.Stopwatch _autoScrollStopwatch = new();
+    private readonly System.Diagnostics.Stopwatch _autoScrollHelperStopwatch = new();
+    private double _subpixelScrollOffsetY;
+    private double _subpixelScrollOffsetX;
+    private long _lastAutoScrollPageUpdateTick;
+
     // Theo dõi con trỏ đa điểm chạm (Multi-touch Tracking) cho Pinch-to-zoom chuẩn ComicScreen / MX Player
     // Theo dõi con trỏ đa điểm chạm (Multi-touch Tracking) cho Pinch-to-zoom chuẩn ComicScreen / MX Player
     private readonly System.Collections.Generic.Dictionary<int, Point> _activePointers = new();
@@ -1037,6 +1045,12 @@ public partial class ComicReaderControl : UserControl
         };
         _autoScrollLoopTimer.Tick += OnAutoScrollLoopTick;
 
+        _autoScrollRenderTimer = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(8) // 100-120 FPS render clock đón VSync mượt mà
+        };
+        _autoScrollRenderTimer.Tick += OnAutoScrollRenderTick;
+
         _autoScrollFadeTimer = new DispatcherTimer(DispatcherPriority.Normal)
         {
             Interval = TimeSpan.FromSeconds(2.5) // Tự động đóng sau 2.5s nếu nhấc tay không chạm tiếp
@@ -1191,6 +1205,7 @@ public partial class ComicReaderControl : UserControl
         ResetIsolatedZoom(false);
         StopKineticScroll();
         DeactivateAutoScrollHelper();
+        StopSmoothAutoScroll();
     }
 
     public ListBox? GetActiveReaderListBox()
@@ -1265,7 +1280,9 @@ public partial class ComicReaderControl : UserControl
         _autoScrollAnchor = anchorPoint;
         _autoScrollVx = 0;
         _autoScrollVy = 0;
+        _autoScrollHelperStopwatch.Restart();
         _autoScrollFadeTimer.Stop();
+        SetReaderInterpolationMode(Avalonia.Media.Imaging.BitmapInterpolationMode.MediumQuality);
 
         var canvas = this.FindControl<Canvas>("AutoScrollCanvas");
         var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
@@ -1302,9 +1319,11 @@ public partial class ComicReaderControl : UserControl
         _isAutoScrollInteracting = false;
         _autoScrollVx = 0;
         _autoScrollVy = 0;
+        _autoScrollHelperStopwatch.Reset();
         _holdScrollTimer.Stop();
         _autoScrollLoopTimer.Stop();
         _autoScrollFadeTimer.Stop();
+        SetReaderInterpolationMode(Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
 
         var canvas = this.FindControl<Canvas>("AutoScrollCanvas");
         if (canvas != null)
@@ -1747,23 +1766,147 @@ public partial class ComicReaderControl : UserControl
         var sv = GetReaderScrollViewer();
         if (sv == null) return;
 
+        double dt = Math.Clamp(_autoScrollHelperStopwatch.Elapsed.TotalSeconds, 0.001, 0.035);
+        _autoScrollHelperStopwatch.Restart();
+
         double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
         double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
 
         double newX = sv.Offset.X;
         double newY = sv.Offset.Y;
 
+        double stepFactor = dt * 60.0;
         if (_autoScrollVx != 0)
         {
-            // _autoScrollVx đã phản ánh trực tiếp hướng biến thiên vật lý của sv.Offset.X
-            newX = Math.Clamp(sv.Offset.X + _autoScrollVx, 0, maxX);
+            newX = Math.Clamp(sv.Offset.X + _autoScrollVx * stepFactor, 0, maxX);
         }
         if (_autoScrollVy != 0)
         {
-            newY = Math.Clamp(sv.Offset.Y + _autoScrollVy, 0, maxY);
+            newY = Math.Clamp(sv.Offset.Y + _autoScrollVy * stepFactor, 0, maxY);
         }
 
+        _isProgrammaticScroll = true;
         sv.Offset = new Vector(newX, newY);
+        _isProgrammaticScroll = false;
+        _lastUserScrollInputTick = Environment.TickCount64;
+    }
+
+    // =========================================================================
+    // HỆ THỐNG TỰ ĐỘNG CUỘN 60-120 FPS ULTRA-SMOOTH (RẢNH TAY - HANDS-FREE)
+    // Tự động tính toán theo Delta-Time (Stopwatch), chống giật chữ, bảo vệ mắt tuyệt đối!
+    // =========================================================================
+    public void StartSmoothAutoScroll()
+    {
+        StopKineticScroll();
+        var sv = GetReaderScrollViewer();
+        if (sv != null)
+        {
+            _subpixelScrollOffsetY = sv.Offset.Y;
+            _subpixelScrollOffsetX = sv.Offset.X;
+        }
+        SetReaderInterpolationMode(Avalonia.Media.Imaging.BitmapInterpolationMode.MediumQuality);
+        _lastAutoScrollPageUpdateTick = Environment.TickCount64;
+        _autoScrollStopwatch.Restart();
+        _autoScrollRenderTimer.Start();
+    }
+
+    public void StopSmoothAutoScroll()
+    {
+        _autoScrollRenderTimer.Stop();
+        _autoScrollStopwatch.Reset();
+        SetReaderInterpolationMode(Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
+    }
+
+    private void OnAutoScrollRenderTick(object? sender, EventArgs e)
+    {
+        if (DataContext is not ComicReaderViewModel vm || !vm.IsAutoScrolling || !vm.IsScrollMode)
+        {
+            StopSmoothAutoScroll();
+            return;
+        }
+
+        var sv = GetReaderScrollViewer();
+        if (sv == null) return;
+
+        double dt = Math.Clamp(_autoScrollStopwatch.Elapsed.TotalSeconds, 0.001, 0.040);
+        _autoScrollStopwatch.Restart();
+
+        // Vận tốc cuộn pixel/giây: Tốc độ 1.0x tương đương 45 px/s (rất êm dịu, không giật rung chữ)
+        double pixelsPerSec = vm.AutoScrollSpeed * 45.0;
+        double step = pixelsPerSec * dt;
+
+        if (!vm.IsHorizontalScrollMode)
+        {
+            // A. CHẾ ĐỘ CUỘN DỌC (VERTICAL SCROLL - WEBTOON)
+            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+            if (maxY <= 0) return;
+
+            // Đồng bộ lại nếu lệch quá nhiều do người dùng cuộn tay
+            if (Math.Abs(sv.Offset.Y - _subpixelScrollOffsetY) > 30.0)
+            {
+                _subpixelScrollOffsetY = sv.Offset.Y;
+            }
+
+            _subpixelScrollOffsetY += step;
+            if (_subpixelScrollOffsetY >= maxY)
+            {
+                _subpixelScrollOffsetY = maxY;
+                _isProgrammaticScroll = true;
+                sv.Offset = new Vector(sv.Offset.X, maxY);
+                _isProgrammaticScroll = false;
+
+                if (vm.IsContinuousChaptersMode && vm.CanGoNextChapter)
+                {
+                    vm.NextChapter();
+                    _subpixelScrollOffsetY = 0;
+                }
+                else
+                {
+                    vm.StopAutoScroll();
+                }
+                return;
+            }
+
+            _isProgrammaticScroll = true;
+            sv.Offset = new Vector(sv.Offset.X, _subpixelScrollOffsetY);
+            _isProgrammaticScroll = false;
+        }
+        else
+        {
+            // B. CHẾ ĐỘ CUỘN NGANG (HORIZONTAL SCROLL LTR / RTL)
+            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+            if (maxX <= 0) return;
+
+            if (Math.Abs(sv.Offset.X - _subpixelScrollOffsetX) > 30.0)
+            {
+                _subpixelScrollOffsetX = sv.Offset.X;
+            }
+
+            double dir = vm.IsRightToLeft ? -1.0 : 1.0;
+            _subpixelScrollOffsetX += step * dir;
+
+            double clampedX = Math.Clamp(_subpixelScrollOffsetX, 0, maxX);
+            _subpixelScrollOffsetX = clampedX;
+
+            if ((dir > 0 && clampedX >= maxX) || (dir < 0 && clampedX <= 0))
+            {
+                if (vm.IsContinuousChaptersMode && vm.CanGoNextChapter)
+                {
+                    vm.NextChapter();
+                    _subpixelScrollOffsetX = vm.IsRightToLeft ? maxX : 0;
+                }
+                else
+                {
+                    vm.StopAutoScroll();
+                }
+                return;
+            }
+
+            _isProgrammaticScroll = true;
+            sv.Offset = new Vector(clampedX, sv.Offset.Y);
+            _isProgrammaticScroll = false;
+        }
+
         _lastUserScrollInputTick = Environment.TickCount64;
     }
 
@@ -2006,8 +2149,8 @@ public partial class ComicReaderControl : UserControl
     {
         if (_subscribedVm != null)
         {
+            StopSmoothAutoScroll();
             _subscribedVm.ScrollToPageRequested -= OnVmScrollToPageRequested;
-            _subscribedVm.AutoScrollStepRequested -= OnVmAutoScrollStepRequested;
             _subscribedVm.PageButtonAreaScrollRequested -= OnVmPageButtonAreaScrollRequested;
             _subscribedVm.RefreshScrubberRequested -= OnVmRefreshScrubberRequested;
             _subscribedVm.PropertyChanged -= OnVmPropertyChanged;
@@ -2018,10 +2161,13 @@ public partial class ComicReaderControl : UserControl
         {
             _subscribedVm = vm;
             vm.ScrollToPageRequested += OnVmScrollToPageRequested;
-            vm.AutoScrollStepRequested += OnVmAutoScrollStepRequested;
             vm.PageButtonAreaScrollRequested += OnVmPageButtonAreaScrollRequested;
             vm.RefreshScrubberRequested += OnVmRefreshScrubberRequested;
             vm.PropertyChanged += OnVmPropertyChanged;
+            if (vm.IsAutoScrolling)
+            {
+                StartSmoothAutoScroll();
+            }
             if (Bounds.Width > 0 && Bounds.Height > 0)
             {
                 vm.UpdateViewportDimensions(Bounds.Width, Bounds.Height);
@@ -2072,7 +2218,15 @@ public partial class ComicReaderControl : UserControl
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ComicReaderViewModel.CurrentPageIndex) ||
+        if (e.PropertyName == nameof(ComicReaderViewModel.IsAutoScrolling))
+        {
+            if (DataContext is ComicReaderViewModel vmAuto)
+            {
+                if (vmAuto.IsAutoScrolling) StartSmoothAutoScroll();
+                else StopSmoothAutoScroll();
+            }
+        }
+        else if (e.PropertyName == nameof(ComicReaderViewModel.CurrentPageIndex) ||
             e.PropertyName == nameof(ComicReaderViewModel.TotalPages) ||
             e.PropertyName == nameof(ComicReaderViewModel.MaxPageIndex))
         {
@@ -2455,24 +2609,6 @@ public partial class ComicReaderControl : UserControl
         }
     }
 
-    private void OnVmAutoScrollStepRequested(double delta)
-    {
-        StopKineticScroll();
-        var scrollViewer = GetReaderScrollViewer();
-        if (scrollViewer != null)
-        {
-            if (DataContext is ComicReaderViewModel vm && vm.IsHorizontalScrollMode)
-            {
-                double dir = vm.IsRightToLeft ? -1.0 : 1.0;
-                scrollViewer.Offset = new Vector(scrollViewer.Offset.X + delta * dir, scrollViewer.Offset.Y);
-            }
-            else
-            {
-                scrollViewer.Offset = new Vector(scrollViewer.Offset.X, scrollViewer.Offset.Y + delta);
-            }
-        }
-    }
-
     private void OnVmScrollToPageRequested(int pageIndex)
     {
         StopKineticScroll();
@@ -2654,6 +2790,14 @@ public partial class ComicReaderControl : UserControl
         if (_isUserDraggingScrubber || _isDoubleTapZooming)
         {
             return;
+        }
+
+        // TỐI ƯU HÓA 60-120 FPS KHI ĐANG TỰ CUỘN (AUTO-SCROLL):
+        // Khi đang tự cuộn mượt mà theo VSync render loop, chỉ cập nhật trang hiện tại mỗi 300ms thay vì duyệt visual tree 60 lần/giây
+        if (vm.IsAutoScrolling || _isAutoScrollActive)
+        {
+            if (now - _lastAutoScrollPageUpdateTick < 300) return;
+            _lastAutoScrollPageUpdateTick = now;
         }
 
         bool isTargetingNonZeroPage = _targetRequestedPageIndex.HasValue && _targetRequestedPageIndex.Value > 0 && (now - _lastTargetRequestedTick < 3000);
