@@ -97,7 +97,7 @@ public partial class ReaderPageItem : ObservableObject
             case ImageFitMode.FitWidth:
                 DisplayWidth = Math.Round(vw * effectiveZoom);
                 DisplayHeight = Math.Max(1, Math.Round(DisplayWidth * ah / aw));
-                ImageStretch = Stretch.Fill;
+                ImageStretch = Stretch.Uniform;
                 break;
 
             case ImageFitMode.FitHeight:

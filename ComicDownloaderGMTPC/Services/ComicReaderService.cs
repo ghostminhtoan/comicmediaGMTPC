@@ -760,100 +760,81 @@ public sealed class ComicReaderService
 
                     progress?.Report((15, "Đang quét danh sách tệp nén RAR..."));
 
-                    if (chapter.ArchiveEntryNames != null && chapter.ArchiveEntryNames.Count > 0)
-
+                    int defaultW = 900;
+                    int defaultH = 1350;
+                    try
                     {
-
-                        int total = chapter.ArchiveEntryNames.Count;
-
-                        for (int i = 0; i < total; i++)
-
+                        string sampleEntry = (chapter.ArchiveEntryNames != null && chapter.ArchiveEntryNames.Count > 0)
+                            ? chapter.ArchiveEntryNames[0]
+                            : (RarArchivePool.Instance.GetImageEntriesInfo(chapter.LocalPath).FirstOrDefault().FullName);
+                        if (!string.IsNullOrEmpty(sampleEntry))
                         {
-
-                            if (ct.IsCancellationRequested) break;
-
-                            string entryFullName = chapter.ArchiveEntryNames[i];
-
-                            pages.Add(new ReaderPageItem
-
+                            var sBytes = RarArchivePool.Instance.ReadEntryBytes(chapter.LocalPath, sampleEntry);
+                            if (sBytes != null && sBytes.Length > 0)
                             {
-
-                                Index = i,
-
-                                Title = Path.GetFileName(entryFullName.Replace('\\', '/')),
-
-                                SourcePath = chapter.LocalPath,
-
-                                ArchiveEntryFullName = entryFullName,
-
-                                IsRarEntry = true
-
-                            });
-
-
-
-                            if ((i + 1) % Math.Max(1, total / 20) == 0 || i + 1 == total)
-
-                            {
-
-                                double pct = 20 + (75.0 * (i + 1) / total);
-
-                                progress?.Report((pct, $"Đang chuẩn bị trang {i + 1}/{total} ({pct:F0}%)..."));
-
+                                using var sMs = new MemoryStream(sBytes, writable: false);
+                                using var codec = SKCodec.Create(sMs);
+                                if (codec != null && codec.Info.Width > 0 && codec.Info.Height > 0)
+                                {
+                                    defaultW = codec.Info.Width;
+                                    defaultH = codec.Info.Height;
+                                }
                             }
-
                         }
-
                     }
+                    catch { }
 
-                    else
-
+                    if (chapter.ArchiveEntryNames != null && chapter.ArchiveEntryNames.Count > 0)
                     {
-
-                        var imageEntries = RarArchivePool.Instance.GetImageEntriesInfo(chapter.LocalPath);
-
-                        int total = imageEntries.Count;
-
+                        int total = chapter.ArchiveEntryNames.Count;
                         for (int i = 0; i < total; i++)
-
                         {
-
                             if (ct.IsCancellationRequested) break;
-
-                            var (fullName, name, length) = imageEntries[i];
-
-                            pages.Add(new ReaderPageItem
-
+                            string entryFullName = chapter.ArchiveEntryNames[i];
+                            var item = new ReaderPageItem
                             {
-
                                 Index = i,
-
-                                Title = name,
-
+                                Title = Path.GetFileName(entryFullName.Replace('\\', '/')),
                                 SourcePath = chapter.LocalPath,
-
-                                ArchiveEntryFullName = fullName,
-
-                                IsRarEntry = true,
-
-                                FileSizeBytes = length
-
-                            });
-
-
+                                ArchiveEntryFullName = entryFullName,
+                                IsRarEntry = true
+                            };
+                            item.SetKnownDimensionsFast(defaultW, defaultH);
+                            pages.Add(item);
 
                             if ((i + 1) % Math.Max(1, total / 20) == 0 || i + 1 == total)
-
                             {
-
                                 double pct = 20 + (75.0 * (i + 1) / total);
-
                                 progress?.Report((pct, $"Đang chuẩn bị trang {i + 1}/{total} ({pct:F0}%)..."));
-
                             }
-
                         }
+                    }
+                    else
+                    {
+                        var imageEntries = RarArchivePool.Instance.GetImageEntriesInfo(chapter.LocalPath);
+                        int total = imageEntries.Count;
+                        for (int i = 0; i < total; i++)
+                        {
+                            if (ct.IsCancellationRequested) break;
+                            var (fullName, name, length) = imageEntries[i];
+                            var item = new ReaderPageItem
+                            {
+                                Index = i,
+                                Title = name,
+                                SourcePath = chapter.LocalPath,
+                                ArchiveEntryFullName = fullName,
+                                IsRarEntry = true,
+                                FileSizeBytes = length
+                            };
+                            item.SetKnownDimensionsFast(defaultW, defaultH);
+                            pages.Add(item);
 
+                            if ((i + 1) % Math.Max(1, total / 20) == 0 || i + 1 == total)
+                            {
+                                double pct = 20 + (75.0 * (i + 1) / total);
+                                progress?.Report((pct, $"Đang chuẩn bị trang {i + 1}/{total} ({pct:F0}%)..."));
+                            }
+                        }
                     }
 
                 }
@@ -868,96 +849,79 @@ public sealed class ComicReaderService
 
                     progress?.Report((15, "Đang quét danh sách tệp nén ZIP/CBZ..."));
 
-                    if (chapter.ArchiveEntryNames != null && chapter.ArchiveEntryNames.Count > 0)
-
+                    int defaultW = 900;
+                    int defaultH = 1350;
+                    try
                     {
-
-                        int total = chapter.ArchiveEntryNames.Count;
-
-                        for (int i = 0; i < total; i++)
-
+                        string sampleEntry = (chapter.ArchiveEntryNames != null && chapter.ArchiveEntryNames.Count > 0)
+                            ? chapter.ArchiveEntryNames[0]
+                            : (ZipArchivePool.Instance.GetImageEntriesInfo(chapter.LocalPath).FirstOrDefault().FullName);
+                        if (!string.IsNullOrEmpty(sampleEntry))
                         {
-
-                            if (ct.IsCancellationRequested) break;
-
-                            string entryFullName = chapter.ArchiveEntryNames[i];
-
-                            pages.Add(new ReaderPageItem
-
+                            var sBytes = ZipArchivePool.Instance.ReadEntryBytes(chapter.LocalPath, sampleEntry);
+                            if (sBytes != null && sBytes.Length > 0)
                             {
-
-                                Index = i,
-
-                                Title = Path.GetFileName(entryFullName.Replace('\\', '/')),
-
-                                SourcePath = chapter.LocalPath,
-
-                                ArchiveEntryFullName = entryFullName
-
-                            });
-
-
-
-                            if ((i + 1) % Math.Max(1, total / 20) == 0 || i + 1 == total)
-
-                            {
-
-                                double pct = 20 + (75.0 * (i + 1) / total);
-
-                                progress?.Report((pct, $"Đang chuẩn bị trang {i + 1}/{total} ({pct:F0}%)..."));
-
+                                using var sMs = new MemoryStream(sBytes, writable: false);
+                                using var codec = SKCodec.Create(sMs);
+                                if (codec != null && codec.Info.Width > 0 && codec.Info.Height > 0)
+                                {
+                                    defaultW = codec.Info.Width;
+                                    defaultH = codec.Info.Height;
+                                }
                             }
-
                         }
-
                     }
+                    catch { }
 
-                    else
-
+                    if (chapter.ArchiveEntryNames != null && chapter.ArchiveEntryNames.Count > 0)
                     {
-
-                        var imageEntries = ZipArchivePool.Instance.GetImageEntriesInfo(chapter.LocalPath);
-
-                        int total = imageEntries.Count;
-
+                        int total = chapter.ArchiveEntryNames.Count;
                         for (int i = 0; i < total; i++)
-
                         {
-
                             if (ct.IsCancellationRequested) break;
-
-                            var (fullName, name, length) = imageEntries[i];
-
-                            pages.Add(new ReaderPageItem
-
+                            string entryFullName = chapter.ArchiveEntryNames[i];
+                            var item = new ReaderPageItem
                             {
-
                                 Index = i,
-
-                                Title = name,
-
+                                Title = Path.GetFileName(entryFullName.Replace('\\', '/')),
                                 SourcePath = chapter.LocalPath,
-
-                                ArchiveEntryFullName = fullName,
-
-                                FileSizeBytes = length
-
-                            });
-
-
+                                ArchiveEntryFullName = entryFullName
+                            };
+                            item.SetKnownDimensionsFast(defaultW, defaultH);
+                            pages.Add(item);
 
                             if ((i + 1) % Math.Max(1, total / 20) == 0 || i + 1 == total)
-
                             {
-
                                 double pct = 20 + (75.0 * (i + 1) / total);
-
                                 progress?.Report((pct, $"Đang chuẩn bị trang {i + 1}/{total} ({pct:F0}%)..."));
-
                             }
-
                         }
+                    }
+                    else
+                    {
+                        var imageEntries = ZipArchivePool.Instance.GetImageEntriesInfo(chapter.LocalPath);
+                        int total = imageEntries.Count;
+                        for (int i = 0; i < total; i++)
+                        {
+                            if (ct.IsCancellationRequested) break;
+                            var (fullName, name, length) = imageEntries[i];
+                            var item = new ReaderPageItem
+                            {
+                                Index = i,
+                                Title = name,
+                                SourcePath = chapter.LocalPath,
+                                ArchiveEntryFullName = fullName,
+                                FileSizeBytes = length
+                            };
+                            item.SetKnownDimensionsFast(defaultW, defaultH);
+                            pages.Add(item);
 
+                            if ((i + 1) % Math.Max(1, total / 20) == 0 || i + 1 == total)
+                            {
+                                double pct = 20 + (75.0 * (i + 1) / total);
+                                progress?.Report((pct, $"Đang chuẩn bị trang {i + 1}/{total} ({pct:F0}%)..."));
+                            }
+                        }
                     }
 
                 }
@@ -1795,30 +1759,16 @@ public sealed class ComicReaderService
             }
 
 
-            int maxDim = OperatingSystem.IsAndroid() ? 2048 : 3840;
-
-            bool isUltraLarge = page.AspectWidth > maxDim || page.AspectHeight > maxDim;
-
             bool needsSplit = page.SplitMode != PageSplitMode.None;
 
-
-
-            // Nếu có hiệu ứng màu sắc, ảnh siêu nét 4K/8K, cần xẻ đôi ảnh đôi HOẶC trên Android: decode qua Skia để tận dụng Subsample & RGB_565
-
-            if (effects.HasAnyEffect || isUltraLarge || needsSplit || OperatingSystem.IsAndroid())
-
+            // Nếu có hiệu ứng màu sắc hoặc cần xẻ đôi ảnh: decode qua Skia
+            if (effects.HasAnyEffect || needsSplit)
             {
-
                 var processedBmp = DecodeAndApplyEffectsWithSkia(rawBytes, page, effects);
-
                 if (processedBmp != null)
-
                 {
-
                     return processedBmp;
-
                 }
-
             }
 
 
@@ -1895,52 +1845,25 @@ public sealed class ComicReaderService
 
 
 
-            int maxDim = OperatingSystem.IsAndroid() ? 2560 : 4096;
-
-            int minDecodedDim = OperatingSystem.IsAndroid() ? 1080 : 1920;
-
-            int targetW = (page != null && page.DisplayWidth > 50) ? (int)Math.Round(page.DisplayWidth * (OperatingSystem.IsAndroid() ? 2.5 : 3.0)) : maxDim;
-
-            int targetH = (page != null && page.DisplayHeight > 50) ? (int)Math.Round(page.DisplayHeight * (OperatingSystem.IsAndroid() ? 2.5 : 3.0)) : maxDim;
-
-            int limitW = Math.Clamp(Math.Max(targetW, minDecodedDim), minDecodedDim, maxDim);
-
-            int limitH = Math.Clamp(Math.Max(targetH, minDecodedDim), minDecodedDim, maxDim);
-
-
+            int maxDimW = OperatingSystem.IsAndroid() ? 4096 : 8192;
+            int maxDimH = OperatingSystem.IsAndroid() ? 8192 : 16384;
 
             SKColorType colorType = (effects.IsGrayScale || effects.IsMonochromeManga || (OperatingSystem.IsAndroid() && effects.Prefer16BitColor))
-
                 ? SKColorType.Rgb565
-
                 : SKColorType.Bgra8888;
 
-
-
             SKImageInfo decodeInfo;
-
-            if (origW > limitW || origH > limitH)
-
+            if (origW > maxDimW || origH > maxDimH)
             {
-
-                float scale = Math.Min((float)limitW / origW, (float)limitH / origH);
-
+                float scale = Math.Min((float)maxDimW / origW, (float)maxDimH / origH);
                 var scaledDim = codec.GetScaledDimensions(scale);
-
                 int dw = scaledDim.Width > 0 ? scaledDim.Width : origW;
-
                 int dh = scaledDim.Height > 0 ? scaledDim.Height : origH;
-
                 decodeInfo = new SKImageInfo(dw, dh, colorType, SKAlphaType.Premul);
-
             }
-
             else
-
             {
-
                 decodeInfo = new SKImageInfo(origW, origH, colorType, SKAlphaType.Premul);
-
             }
 
 
@@ -2161,7 +2084,7 @@ public sealed class ComicReaderService
 
             using var skImage = SKImage.FromBitmap(dstBitmap);
 
-            using var encoded = skImage.Encode(SKEncodedImageFormat.Jpeg, 92);
+            using var encoded = skImage.Encode(SKEncodedImageFormat.Png, 100);
 
             if (encoded == null) return null;
 

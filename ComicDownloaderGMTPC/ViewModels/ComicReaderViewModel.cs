@@ -1870,8 +1870,8 @@ public partial class ComicReaderViewModel : ViewModelBase
     public void ApplyPinchZoomFast(double newZoom, int centerIndex)
     {
         IsPinchInteracting = true;
-        // Cho phép lực cản đàn hồi trong dải 0.85x - 9.5x khi đang co giãn cử chỉ 2 ngón tay
-        ZoomLevel = Math.Clamp(newZoom, 0.85, 9.5);
+        // Cho phép lực cản đàn hồi trong dải 0.20x - 9.5x khi đang co giãn cử chỉ 2 ngón tay
+        ZoomLevel = Math.Clamp(newZoom, 0.20, 9.5);
 
         double vw = Math.Max(240, _viewportWidth);
         double vh = Math.Max(240, _viewportHeight);
@@ -1906,8 +1906,8 @@ public partial class ComicReaderViewModel : ViewModelBase
         _prefetchCts = new CancellationTokenSource();
 
         IsPinchInteracting = false;
-        // Chốt đàn hồi chắc chắn về dải chuẩn 1.0x - 8.0x (nếu zoom out dưới 1.0x sẽ tự động nảy lại 1.0x khít màn hình)
-        ZoomLevel = Math.Clamp(finalZoom, 1.0, 8.0);
+        // Chốt đàn hồi chắc chắn về dải chuẩn 0.25x - 8.0x (hỗ trợ thu nhỏ cho Manhua/Webtoon quá khổ)
+        ZoomLevel = Math.Clamp(finalZoom, 0.25, 8.0);
 
         // BẮT BUỘC ĐỒNG BỘ TOÀN BỘ CÁC TRANG CÒN LẠI VỀ LAYOUT CHUẨN:
         ApplyFitModeLayout();
@@ -6963,7 +6963,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     {
 
-        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel + 0.2, 2), 1.0, 8.0);
+        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel + 0.2, 2), 0.25, 8.0);
 
     }
 
@@ -6975,7 +6975,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     {
 
-        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel - 0.2, 2), 1.0, 8.0);
+        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel - 0.2, 2), 0.25, 8.0);
 
     }
 

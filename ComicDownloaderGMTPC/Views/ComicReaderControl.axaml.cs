@@ -750,11 +750,11 @@ public partial class ComicReaderControl : UserControl
         if (DataContext is ComicReaderViewModel vm)
         {
             vm.IsPinchInteracting = false;
-            if (_lastAppliedPinchZoom < 0.99 || _lastAppliedPinchZoom > 8.01)
+            if (_lastAppliedPinchZoom < 0.24 || _lastAppliedPinchZoom > 8.01)
             {
-                // Hiệu ứng nảy đàn hồi (Spring Bounce-Back) mượt mà về 1.0x hoặc 8.0x chuẩn Tachiyomi / iOS
+                // Hiệu ứng nảy đàn hồi (Spring Bounce-Back) mượt mà về 0.25x hoặc 8.0x chuẩn Tachiyomi / iOS
                 double startZ = _lastAppliedPinchZoom;
-                double targetZ = Math.Clamp(startZ, 1.0, 8.0);
+                double targetZ = Math.Clamp(startZ, 0.25, 8.0);
                 int targetPage = _pinchTargetPageIndex;
                 _ = System.Threading.Tasks.Task.Run(async () =>
                 {
@@ -813,7 +813,7 @@ public partial class ComicReaderControl : UserControl
         if (DataContext is not ComicReaderViewModel vm || vm.Pages.Count == 0) return;
 
         double oldZoom = vm.ZoomLevel;
-        double newZoom = Math.Clamp(Math.Round(zoomIn ? oldZoom + 0.2 : oldZoom - 0.2, 2), 1.0, 8.0);
+        double newZoom = Math.Clamp(Math.Round(zoomIn ? oldZoom + 0.2 : oldZoom - 0.2, 2), 0.25, 8.0);
         if (Math.Abs(newZoom - oldZoom) < 0.005) return;
 
         ShowFloatingZoomBadge(newZoom);
@@ -1973,8 +1973,9 @@ public partial class ComicReaderControl : UserControl
                 double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
                 if (maxY <= 0) return;
 
-                // Đồng bộ lại nếu lệch quá nhiều do người dùng cuộn tay
-                if (Math.Abs(sv.Offset.Y - _subpixelScrollOffsetY) > 30.0)
+                // Chỉ đồng bộ lại nếu người dùng đang thực sự can thiệp tay/cuộn tay
+                bool isUserInteracting = _isAutoScrollInteracting || _isPanHolding || (Environment.TickCount64 - _lastUserScrollInputTick < 400);
+                if (isUserInteracting && Math.Abs(sv.Offset.Y - _subpixelScrollOffsetY) > 30.0)
                 {
                     _subpixelScrollOffsetY = sv.Offset.Y;
                 }
@@ -2036,7 +2037,8 @@ public partial class ComicReaderControl : UserControl
                 double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
                 if (maxX <= 0) return;
 
-                if (Math.Abs(sv.Offset.X - _subpixelScrollOffsetX) > 30.0)
+                bool isUserInteractingH = _isAutoScrollInteracting || _isPanHolding || (Environment.TickCount64 - _lastUserScrollInputTick < 400);
+                if (isUserInteractingH && Math.Abs(sv.Offset.X - _subpixelScrollOffsetX) > 30.0)
                 {
                     _subpixelScrollOffsetX = sv.Offset.X;
                 }
@@ -3451,7 +3453,7 @@ public partial class ComicReaderControl : UserControl
             {
                 // Kéo ngón tay lên (Y giảm) -> Phóng to (Zoom In); Kéo ngón tay xuống (Y tăng) -> Thu nhỏ (Zoom Out)
                 double factor = Math.Pow(2.0, -dragDy / 240.0);
-                double targetZoom = Math.Clamp(_oneFingerZoomStartZoom * factor, 1.0, 8.0);
+                double targetZoom = Math.Clamp(_oneFingerZoomStartZoom * factor, 0.25, 8.0);
                 if (Math.Abs(targetZoom - 1.0) <= 0.03) targetZoom = 1.0;
 
                 ShowFloatingZoomBadge(targetZoom);

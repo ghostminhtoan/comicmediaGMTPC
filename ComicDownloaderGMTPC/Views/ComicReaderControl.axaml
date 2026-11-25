@@ -65,7 +65,7 @@
                        Stretch="{Binding ImageStretch}"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
-                       UseLayoutRounding="False"
+                       UseLayoutRounding="True"
                        RenderOptions.BitmapInterpolationMode="HighQuality" />
             </Panel>
         </DataTemplate>
