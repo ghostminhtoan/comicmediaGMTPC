@@ -619,72 +619,72 @@
                 IsVisible="False"
                 ZIndex="1850">
             <Border x:Name="AutoScrollIndicatorBorder"
-                    Width="48" Height="48"
-                    Opacity="0.65"
+                    Width="52" Height="72"
+                    Opacity="0.85"
                     Background="#F1F5F9"
-                    BorderBrush="#CBD5E1"
+                    BorderBrush="#94A3B8"
                     BorderThickness="1.5"
-                    CornerRadius="10"
+                    CornerRadius="14"
                     BoxShadow="0 4 16 0 #50000000"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"
-                    IsHitTestVisible="False">
-                <Viewbox Stretch="Uniform" Margin="4">
-                    <Panel Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <!-- Vertical: (1) Cả 2 mũi tên lên & xuống -->
-                        <StackPanel x:Name="AutoScrollVertBoth"
-                                    Spacing="4"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    IsVisible="False">
-                            <Path Data="M 11 2 C 11.8 0.6 13.2 0.6 14 2 L 23.5 15 C 24.5 16.5 23.5 18 21.8 18 L 3.2 18 C 1.5 18 0.5 16.5 1.5 15 Z"
-                                  Fill="#000000" Width="18" Height="12" Stretch="Uniform" />
-                            <Path Data="M 11 16 C 11.8 17.4 13.2 17.4 14 16 L 23.5 3 C 24.5 1.5 23.5 0 21.8 0 L 3.2 0 C 1.5 0 0.5 1.5 1.5 3 Z"
-                                  Fill="#000000" Width="18" Height="12" Stretch="Uniform" />
-                        </StackPanel>
+                    IsHitTestVisible="True"
+                    ClipToBounds="True">
+                <Panel>
+                    <!-- Chế độ Cuộn Dọc: Grid 2 hàng (Nửa trên = Mũi tên lên, Nửa dưới = Mũi tên xuống) -->
+                    <Grid x:Name="AutoScrollVertContainer"
+                          RowDefinitions="*, 1, *"
+                          IsVisible="True">
+                        <Border x:Name="AutoScrollBtn_Up"
+                                Grid.Row="0"
+                                Background="Transparent"
+                                PointerPressed="OnAutoScrollArrowUpPointerPressed"
+                                Cursor="Hand">
+                            <Path x:Name="AutoScrollVertUpPath"
+                                  Data="M 11 2 C 11.8 0.6 13.2 0.6 14 2 L 23.5 15 C 24.5 16.5 23.5 18 21.8 18 L 3.2 18 C 1.5 18 0.5 16.5 1.5 15 Z"
+                                  Fill="#334155" Width="18" Height="13" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Rectangle Grid.Row="1" Fill="#CBD5E1" Height="1" Margin="6,0" />
+                        <Border x:Name="AutoScrollBtn_Down"
+                                Grid.Row="2"
+                                Background="Transparent"
+                                PointerPressed="OnAutoScrollArrowDownPointerPressed"
+                                Cursor="Hand">
+                            <Path x:Name="AutoScrollVertDownPath"
+                                  Data="M 11 16 C 11.8 17.4 13.2 17.4 14 16 L 23.5 3 C 24.5 1.5 23.5 0 21.8 0 L 3.2 0 C 1.5 0 0.5 1.5 1.5 3 Z"
+                                  Fill="#334155" Width="18" Height="13" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
 
-                        <!-- Vertical: (2) Mũi tên lên khi swipe/kéo lên -->
-                        <Path x:Name="AutoScrollVertUp"
-                              Data="M 13 2 C 14 0.5 16 0.5 17 2 L 28 19 C 29 20.8 27.7 23 25.5 23 L 4.5 23 C 2.3 23 1 20.8 2 19 Z"
-                              Fill="#000000" Width="26" Height="22" Stretch="Uniform"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"
-                              IsVisible="False" />
-
-                        <!-- Vertical: (3) Mũi tên xuống khi swipe/kéo xuống -->
-                        <Path x:Name="AutoScrollVertDown"
-                              Data="M 13 21 C 14 22.5 16 22.5 17 21 L 28 4 C 29 2.2 27.7 0 25.5 0 L 4.5 0 C 2.3 0 1 2.2 2 4 Z"
-                              Fill="#000000" Width="26" Height="22" Stretch="Uniform"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"
-                              IsVisible="False" />
-
-                        <!-- Horizontal: (1) Cả 2 mũi tên trái & phải -->
-                        <StackPanel x:Name="AutoScrollHorizBoth"
-                                    Orientation="Horizontal"
-                                    Spacing="4"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    IsVisible="False">
-                            <Path Data="M 2 11 C 0.6 11.8 0.6 13.2 2 14 L 15 23.5 C 16.5 24.5 18 23.5 18 21.8 L 18 3.2 C 18 1.5 16.5 0.5 15 1.5 Z"
-                                  Fill="#000000" Width="12" Height="18" Stretch="Uniform" />
-                            <Path Data="M 16 11 C 17.4 11.8 17.4 13.2 16 14 L 3 23.5 C 1.5 24.5 0 23.5 0 21.8 L 0 3.2 C 0 1.5 1.5 0.5 3 1.5 Z"
-                                  Fill="#000000" Width="12" Height="18" Stretch="Uniform" />
-                        </StackPanel>
-
-                        <!-- Horizontal: (2) Mũi tên phải khi swipe qua phải -->
-                        <Path x:Name="AutoScrollHorizRight"
-                              Data="M 21 13 C 22.5 14 22.5 16 21 17 L 4 28 C 2.2 29 0 27.7 0 25.5 L 0 4.5 C 0 2.3 2.2 1 4 2 Z"
-                              Fill="#000000" Width="22" Height="26" Stretch="Uniform"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"
-                              IsVisible="False" />
-
-                        <!-- Horizontal: (3) Mũi tên trái khi swipe qua trái -->
-                        <Path x:Name="AutoScrollHorizLeft"
-                              Data="M 2 13 C 0.5 14 0.5 16 2 17 L 19 28 C 20.8 29 23 27.7 23 25.5 L 23 4.5 C 23 2.3 20.8 1 19 2 Z"
-                              Fill="#000000" Width="22" Height="26" Stretch="Uniform"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"
-                              IsVisible="False" />
-                    </Panel>
-                </Viewbox>
+                    <!-- Chế độ Cuộn Ngang: Grid 2 cột (Nửa trái = Mũi tên trái, Nửa phải = Mũi tên phải) -->
+                    <Grid x:Name="AutoScrollHorizContainer"
+                          ColumnDefinitions="*, 1, *"
+                          IsVisible="False">
+                        <Border x:Name="AutoScrollBtn_Left"
+                                Grid.Column="0"
+                                Background="Transparent"
+                                PointerPressed="OnAutoScrollArrowLeftPointerPressed"
+                                Cursor="Hand">
+                            <Path x:Name="AutoScrollHorizLeftPath"
+                                  Data="M 2 11 C 0.6 11.8 0.6 13.2 2 14 L 15 23.5 C 16.5 24.5 18 23.5 18 21.8 L 18 3.2 C 18 1.5 16.5 0.5 15 1.5 Z"
+                                  Fill="#334155" Width="13" Height="18" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Rectangle Grid.Column="1" Fill="#CBD5E1" Width="1" Margin="0,6" />
+                        <Border x:Name="AutoScrollBtn_Right"
+                                Grid.Column="2"
+                                Background="Transparent"
+                                PointerPressed="OnAutoScrollArrowRightPointerPressed"
+                                Cursor="Hand">
+                            <Path x:Name="AutoScrollHorizRightPath"
+                                  Data="M 16 11 C 17.4 11.8 17.4 13.2 16 14 L 3 23.5 C 1.5 24.5 0 23.5 0 21.8 L 0 3.2 C 0 1.5 1.5 0.5 3 1.5 Z"
+                                  Fill="#334155" Width="13" Height="18" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+                </Panel>
             </Border>
         </Canvas>
 

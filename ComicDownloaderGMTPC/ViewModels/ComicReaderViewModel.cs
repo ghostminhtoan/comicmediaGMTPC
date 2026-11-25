@@ -465,8 +465,9 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     public bool CanGoPrevChapter =>
-
         CurrentChapter != null && ChapterList.IndexOf(CurrentChapter) > 0;
+
+    public bool CanGoPreviousChapter => CanGoPrevChapter;
 
 
 
@@ -2815,68 +2816,35 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     [ObservableProperty]
-
     [NotifyPropertyChangedFor(nameof(AutoScrollButtonText))]
-
     [NotifyPropertyChangedFor(nameof(AutoScrollButtonBg))]
-
     private bool _isAutoScrolling;
 
-
+    [ObservableProperty]
+    private bool _isAutoScrollReversed;
 
     [ObservableProperty]
-
     private double _autoScrollSpeed = 3.0;
 
-
-
     public string AutoScrollButtonText => IsAutoScrolling ? "⏸ Dừng Cuộn" : "▶ Tự Cuộn";
-
     public string AutoScrollButtonBg => IsAutoScrolling ? "#DC2626" : "#1E293B";
 
     [RelayCommand]
-
     public void ToggleAutoScroll()
-
     {
-
         if (IsAutoScrolling)
-
         {
-
             StopAutoScroll();
-
             ShowTransientToast("⏸ Đã dừng tự động cuộn trang");
-
         }
-
         else
-
         {
-
-            if (!IsScrollMode)
-
-            {
-
-                IsScrollMode = true;
-
-                PageScrollingMode = IsRightToLeft ? 2 : 5;
-
-                UpdateCurrentFlipPages();
-
-            }
-
-            StartAutoScroll();
-
+            StartAutoScroll(false);
             ShowTransientToast("▶ Đã bật tự động cuộn trang rảnh tay (Hands-Free)");
-
         }
-
     }
 
-
-
-    public void StartAutoScroll()
+    public void StartAutoScroll(bool reverse = false)
     {
         if (!IsScrollMode)
         {
@@ -2884,6 +2852,7 @@ public partial class ComicReaderViewModel : ViewModelBase
             PageScrollingMode = IsRightToLeft ? 2 : 5;
             UpdateCurrentFlipPages();
         }
+        IsAutoScrollReversed = reverse;
         IsAutoScrolling = true;
     }
 
@@ -5385,7 +5354,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         TriggerPrefetch(clamped);
 
-        CheckAndPrefetchNextChapter(clamped);
+        CheckAndPrefetchAdjacentChapters(clamped);
 
         if (IsImagePropertiesHudVisible)
 
@@ -6369,13 +6338,17 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     private int _lastPrefetchedChapterIndex = -1;
+    private int _lastPrefetchedPrevChapterIndex = -1;
 
-    private void CheckAndPrefetchNextChapter(int currentPageIndex)
+    private void CheckAndPrefetchAdjacentChapters(int currentPageIndex)
     {
-        if (TotalPages <= 0 || !CanGoNextChapter || CurrentChapter == null || ChapterList.Count == 0) return;
-        int threshold = (int)(TotalPages * 0.80);
+        if (TotalPages <= 0 || CurrentChapter == null || ChapterList.Count == 0) return;
         int currentChapIdx = ChapterList.IndexOf(CurrentChapter);
-        if (currentPageIndex >= threshold && currentChapIdx >= 0 && currentChapIdx != _lastPrefetchedChapterIndex)
+        if (currentChapIdx < 0) return;
+
+        // 1. PREFETCH CHƯƠNG SAU KHI ĐỌC VỀ CUỐI (>= 70%):
+        int nextThreshold = Math.Max(1, (int)(TotalPages * 0.70));
+        if (currentPageIndex >= nextThreshold && CanGoNextChapter && currentChapIdx != _lastPrefetchedChapterIndex)
         {
             _lastPrefetchedChapterIndex = currentChapIdx;
             int nextIdx = currentChapIdx + 1;
@@ -6389,10 +6362,39 @@ public partial class ComicReaderViewModel : ViewModelBase
                         var nextPages = await _readerService.LoadChapterPagesAsync(nextChap, null, CancellationToken.None).ConfigureAwait(false);
                         if (nextPages != null && nextPages.Count > 0)
                         {
-                            int preloadCount = Math.Min(3, nextPages.Count);
+                            int preloadCount = Math.Min(4, nextPages.Count);
                             for (int i = 0; i < preloadCount; i++)
                             {
                                 ComicReaderService.ReadRawPageBytes(nextPages[i]);
+                            }
+                        }
+                    }
+                    catch { }
+                });
+            }
+        }
+
+        // 2. PREFETCH CHƯƠNG TRƯỚC KHI ĐỌC Ở ĐẦU (<= 30%):
+        int prevThreshold = Math.Max(2, (int)(TotalPages * 0.30));
+        if (currentPageIndex <= prevThreshold && CanGoPrevChapter && currentChapIdx != _lastPrefetchedPrevChapterIndex)
+        {
+            _lastPrefetchedPrevChapterIndex = currentChapIdx;
+            int prevIdx = currentChapIdx - 1;
+            if (prevIdx >= 0)
+            {
+                var prevChap = ChapterList[prevIdx];
+                Task.Run(async () =>
+                {
+                    try
+                    {
+                        var prevPages = await _readerService.LoadChapterPagesAsync(prevChap, null, CancellationToken.None).ConfigureAwait(false);
+                        if (prevPages != null && prevPages.Count > 0)
+                        {
+                            int totalP = prevPages.Count;
+                            int startP = Math.Max(0, totalP - 4);
+                            for (int i = startP; i < totalP; i++)
+                            {
+                                ComicReaderService.ReadRawPageBytes(prevPages[i]);
                             }
                         }
                     }
