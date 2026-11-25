@@ -137,9 +137,25 @@ public partial class ComicReaderControl : UserControl
     private double _pinchStartDocX;
     private double _pinchStartDocY;
 
+    // GPU RENDER TRANSFORM CHO PINCH & ZOOM (TRIỆT TIÊU 100% SHAKE DỌC VÀ CO GIÃN LAYOUT):
+    private Point _pinchStartPivotInTarget;
+    private Point _pinchStartPivotInThis;
+    private Point _lastPinchPivotInSv;
+
+    private Control? GetActiveReaderTransformTarget()
+    {
+        if (DataContext is not ComicReaderViewModel vm) return null;
+        return vm.IsScrollMode ? (Control?)GetActiveReaderListBox() : (Control?)GetFlipScrollViewer();
+    }
+
     public void ResetIsolatedZoom(bool animated = false)
     {
         HideFloatingZoomBadge();
+        var target = GetActiveReaderTransformTarget();
+        if (target != null)
+        {
+            target.RenderTransform = null;
+        }
         if (DataContext is ComicReaderViewModel vm)
         {
             vm.IsPinchInteracting = false;
@@ -422,6 +438,18 @@ public partial class ComicReaderControl : UserControl
         _pinchStartPivot = pivotInSv;
         _pinchStartDocX = _pinchStartOffset.X + _pinchStartPivot.X;
         _pinchStartDocY = _pinchStartOffset.Y + _pinchStartPivot.Y;
+        _pinchStartPivotInThis = currentPivot;
+        _lastPinchPivotInSv = pivotInSv;
+
+        var target = GetActiveReaderTransformTarget();
+        Point ptInTarget = currentPivot;
+        if (target != null)
+        {
+            var trTarget = this.TranslatePoint(currentPivot, target);
+            if (trTarget.HasValue) ptInTarget = trTarget.Value;
+            target.RenderTransformOrigin = new RelativePoint(0, 0, RelativeUnit.Absolute);
+        }
+        _pinchStartPivotInTarget = ptInTarget;
 
         Point inLb = currentPivot;
         var lb = GetActiveReaderListBox();
@@ -558,148 +586,41 @@ public partial class ComicReaderControl : UserControl
             newZoom = 1.0;
         }
 
+        _lastAppliedPinchZoom = newZoom;
+
         // Cập nhật huy hiệu nổi thời gian thực (Floating Zoom Badge Pill)
         ShowFloatingZoomBadge(newZoom);
 
-        // THROTTLING / DELTA FILTER: Kiểm soát tần suất gọi ApplyPinchZoomFast (tối đa 30 FPS và khi delta zoom >= 0.01)
-        // Dùng ApplyPinchZoomFast chỉ cập nhật cửa sổ 4-5 trang lân cận, loại bỏ 100% nghẽn CPU / đơ máy khi pinch liên tục 40 lần!
-        long now = Environment.TickCount64;
-        bool shouldUpdateLayout = (now - _lastPinchLayoutTick >= 33) && Math.Abs(newZoom - _lastAppliedPinchZoom) >= 0.01;
-        if (shouldUpdateLayout)
-        {
-            _lastAppliedPinchZoom = newZoom;
-            _lastPinchLayoutTick = now;
-            vm.ApplyPinchZoomFast(newZoom, _pinchTargetPageIndex);
-        }
-
-        double zoomRatio = (_pinchStartZoom > 0.05) ? (newZoom / _pinchStartZoom) : 1.0;
-
-        var sv = vm.IsScrollMode ? GetReaderScrollViewer() : GetFlipScrollViewer();
-        if (sv == null) return;
-
+        // =========================================================================
+        // GPU RENDER TRANSFORM (CHUẨN COMIC SCREEN / ANDROID NATIVE):
+        // Tuyệt đối không thay đổi DisplayHeight/DisplayWidth của trang trong khi pinch,
+        // không gán sv.Offset liên tục -> Triệt tiêu 100% hiện tượng rung giật dọc (shake)!
+        // Hình ảnh phóng to / thu nhỏ tĩnh lặng, mượt mà 60-120 FPS trên Skia GPU.
+        // =========================================================================
         Point currentPivot = new Point((p1.X + p2.X) * 0.5, (p1.Y + p2.Y) * 0.5);
-        Point currentPivotInSv = currentPivot;
-        var tr = this.TranslatePoint(currentPivot, sv);
-        if (tr.HasValue) currentPivotInSv = tr.Value;
-
-        if (vm.IsScrollMode && !vm.IsHorizontalScrollMode)
+        var sv = vm.IsScrollMode ? GetReaderScrollViewer() : GetFlipScrollViewer();
+        if (sv != null)
         {
-            // =========================================================================
-            // CHẾ ĐỘ CUỘN DỌC (VERTICAL SCROLL MODE) - BẢO TOÀN TỌA ĐỘ VẬT LÝ TUYỆT ĐỐI
-            // =========================================================================
-            int safeCenter = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
-            int startIdx = Math.Max(0, safeCenter - 2);
-            double fixedTopHeight = 0;
-            for (int i = 0; i < startIdx && i < vm.Pages.Count; i++)
-            {
-                fixedTopHeight += vm.Pages[i].DisplayHeight + vm.Pages[i].PageMargin.Top + vm.Pages[i].PageMargin.Bottom;
-            }
-
-            double relativeStartDocY = Math.Max(0, _pinchStartDocY - fixedTopHeight);
-            double currentDocY = fixedTopHeight + (relativeStartDocY * zoomRatio);
-            double targetOffsetY = currentDocY - currentPivotInSv.Y;
-
-            double deltaX = _pinchStartRelX * (zoomRatio - 1.0) - (currentPivotInSv.X - _pinchStartPivot.X);
-            double targetOffsetX = _pinchStartOffset.X + deltaX;
-
-            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
-            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
-
-            _pinchTargetOffsetX = Math.Clamp(targetOffsetX, 0, Math.Max(0, maxX));
-            _pinchTargetOffsetY = Math.Clamp(targetOffsetY, 0, Math.Max(0, maxY));
-
-            _isProgrammaticScroll = true;
-            sv.Offset = new Vector(_pinchTargetOffsetX, _pinchTargetOffsetY);
-            _isProgrammaticScroll = false;
-
-            // PINCH ANCHOR GUARD: Bù trừ triệt để việc ScrollContentPresenter/VirtualizingStackPanel
-            // tự động co Extent và clamp lệch Offset trong quá trình layout pass của Avalonia.
-            // Phục hồi lại chính xác tuyệt đối targetOffset ngay khi layout render hoàn tất:
-            double capturedTargetX = _pinchTargetOffsetX;
-            double capturedTargetY = _pinchTargetOffsetY;
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (_isPinching && sv != null)
-                {
-                    if (Math.Abs(sv.Offset.Y - capturedTargetY) > 0.5 || Math.Abs(sv.Offset.X - capturedTargetX) > 0.5)
-                    {
-                        _isProgrammaticScroll = true;
-                        sv.Offset = new Vector(capturedTargetX, capturedTargetY);
-                        _isProgrammaticScroll = false;
-                    }
-                }
-            }, DispatcherPriority.Render);
-
-            _suppressScrollChangedUntilTick = Environment.TickCount64 + 600;
+            var tr = this.TranslatePoint(currentPivot, sv);
+            if (tr.HasValue) _lastPinchPivotInSv = tr.Value;
         }
-        else if (vm.IsScrollMode && vm.IsHorizontalScrollMode)
+
+        double visualScale = (_pinchStartZoom > 0.05) ? (newZoom / _pinchStartZoom) : 1.0;
+        double deltaX = currentPivot.X - _pinchStartPivotInThis.X;
+        double deltaY = currentPivot.Y - _pinchStartPivotInThis.Y;
+        double transX = _pinchStartPivotInTarget.X * (1.0 - visualScale) + deltaX;
+        double transY = _pinchStartPivotInTarget.Y * (1.0 - visualScale) + deltaY;
+
+        var target = GetActiveReaderTransformTarget();
+        if (target != null)
         {
-            // =========================================================================
-            // CHẾ ĐỘ CUỘN NGANG (HORIZONTAL SCROLL MODE) - BẢO TOÀN TỌA ĐỘ VẬT LÝ TUYỆT ĐỐI
-            // =========================================================================
-            int safeCenter = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
-            int startIdx = Math.Max(0, safeCenter - 2);
-            double fixedLeftWidth = 0;
-            for (int i = 0; i < startIdx && i < vm.Pages.Count; i++)
-            {
-                fixedLeftWidth += vm.Pages[i].DisplayWidth + vm.Pages[i].PageMargin.Left + vm.Pages[i].PageMargin.Right;
-            }
-
-            double relativeStartDocX = Math.Max(0, _pinchStartDocX - fixedLeftWidth);
-            double currentDocX = fixedLeftWidth + (relativeStartDocX * zoomRatio);
-            double targetOffsetX = currentDocX - currentPivotInSv.X;
-
-            double deltaY = _pinchStartRelY * (zoomRatio - 1.0) - (currentPivotInSv.Y - _pinchStartPivot.Y);
-            double targetOffsetY = _pinchStartOffset.Y + deltaY;
-
-            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
-            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
-
-            _pinchTargetOffsetX = Math.Clamp(targetOffsetX, 0, Math.Max(0, maxX));
-            _pinchTargetOffsetY = Math.Clamp(targetOffsetY, 0, Math.Max(0, maxY));
-
-            _isProgrammaticScroll = true;
-            sv.Offset = new Vector(_pinchTargetOffsetX, _pinchTargetOffsetY);
-            _isProgrammaticScroll = false;
-
-            // PINCH ANCHOR GUARD: Bù trừ triệt để việc ScrollContentPresenter/VirtualizingStackPanel
-            // tự động co Extent và clamp lệch Offset trong quá trình layout pass của Avalonia.
-            // Phục hồi lại chính xác tuyệt đối targetOffset ngay khi layout render hoàn tất:
-            double capturedTargetX = _pinchTargetOffsetX;
-            double capturedTargetY = _pinchTargetOffsetY;
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (_isPinching && sv != null)
-                {
-                    if (Math.Abs(sv.Offset.Y - capturedTargetY) > 0.5 || Math.Abs(sv.Offset.X - capturedTargetX) > 0.5)
-                    {
-                        _isProgrammaticScroll = true;
-                        sv.Offset = new Vector(capturedTargetX, capturedTargetY);
-                        _isProgrammaticScroll = false;
-                    }
-                }
-            }, DispatcherPriority.Render);
-
-            _suppressScrollChangedUntilTick = Environment.TickCount64 + 600;
+            var tg = new TransformGroup();
+            tg.Children.Add(new ScaleTransform(visualScale, visualScale));
+            tg.Children.Add(new TranslateTransform(transX, transY));
+            target.RenderTransform = tg;
         }
-        else
-        {
-            // =========================================================================
-            // CHẾ ĐỘ LẬT TRANG (FLIP MODE)
-            // =========================================================================
-            double deltaX = _pinchStartRelX * (zoomRatio - 1.0) - (currentPivotInSv.X - _pinchStartPivot.X);
-            double deltaY = _pinchStartRelY * (zoomRatio - 1.0) - (currentPivotInSv.Y - _pinchStartPivot.Y);
 
-            double targetX = _pinchStartOffset.X + deltaX;
-            double targetY = _pinchStartOffset.Y + deltaY;
-
-            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
-            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
-
-            sv.Offset = new Vector(Math.Clamp(targetX, 0, Math.Max(0, maxX)), Math.Clamp(targetY, 0, Math.Max(0, maxY)));
-
-            _suppressScrollChangedUntilTick = Environment.TickCount64 + 600;
-        }
+        _suppressScrollChangedUntilTick = Environment.TickCount64 + 600;
     }
 
     public void PerformPinchZoomStep(Point p1, Point p2)
@@ -743,40 +664,52 @@ public partial class ComicReaderControl : UserControl
         if (DataContext is ComicReaderViewModel vm)
         {
             vm.IsPinchInteracting = false;
-            if (_lastAppliedPinchZoom < 0.24 || _lastAppliedPinchZoom > 8.01)
+            double finalZoom = Math.Clamp(_lastAppliedPinchZoom, 0.25, 8.0);
+            double zoomRatio = (_pinchStartZoom > 0.05) ? (finalZoom / _pinchStartZoom) : 1.0;
+
+            var target = GetActiveReaderTransformTarget();
+            if (target != null)
             {
-                // Hiệu ứng nảy đàn hồi (Spring Bounce-Back) mượt mà về 0.25x hoặc 8.0x chuẩn Tachiyomi / iOS
-                double startZ = _lastAppliedPinchZoom;
-                double targetZ = Math.Clamp(startZ, 0.25, 8.0);
-                int targetPage = _pinchTargetPageIndex;
-                _ = System.Threading.Tasks.Task.Run(async () =>
-                {
-                    const int steps = 4;
-                    for (int i = 1; i <= steps; i++)
-                    {
-                        double progress = (double)i / steps;
-                        double ease = 1.0 - Math.Pow(1.0 - progress, 3);
-                        double currentZ = startZ + (targetZ - startZ) * ease;
-                        await Dispatcher.UIThread.InvokeAsync(() =>
-                        {
-                            ShowFloatingZoomBadge(currentZ);
-                            vm.ApplyPinchZoomFast(currentZ, targetPage);
-                        }, DispatcherPriority.Render);
-                        await System.Threading.Tasks.Task.Delay(20);
-                    }
-                    await Dispatcher.UIThread.InvokeAsync(() =>
-                    {
-                        vm.IsPinchInteracting = false;
-                        vm.FinishPinchZoom(targetZ, targetPage);
-                        ShowFloatingZoomBadge(targetZ);
-                        PreloadViewportPages(vm, targetPage);
-                    }, DispatcherPriority.Render);
-                });
+                target.RenderTransform = null;
             }
-            else
+
+            var sv = vm.IsScrollMode ? GetReaderScrollViewer() : GetFlipScrollViewer();
+            double targetOffsetX = 0;
+            double targetOffsetY = 0;
+
+            if (sv != null)
             {
-                vm.FinishPinchZoom(_lastAppliedPinchZoom, _pinchTargetPageIndex);
-                PreloadViewportPages(vm, _pinchTargetPageIndex);
+                double newDocX = _pinchStartDocX * zoomRatio;
+                double newDocY = _pinchStartDocY * zoomRatio;
+                targetOffsetX = newDocX - _lastPinchPivotInSv.X;
+                targetOffsetY = newDocY - _lastPinchPivotInSv.Y;
+            }
+
+            vm.FinishPinchZoom(finalZoom, _pinchTargetPageIndex);
+            ShowFloatingZoomBadge(finalZoom);
+            PreloadViewportPages(vm, _pinchTargetPageIndex);
+
+            if (sv != null)
+            {
+                double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+                double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+                _isProgrammaticScroll = true;
+                sv.Offset = new Vector(Math.Clamp(targetOffsetX, 0, maxX), Math.Clamp(targetOffsetY, 0, maxY));
+                _isProgrammaticScroll = false;
+
+                double capturedX = targetOffsetX;
+                double capturedY = targetOffsetY;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (sv != null)
+                    {
+                        double mX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+                        double mY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+                        _isProgrammaticScroll = true;
+                        sv.Offset = new Vector(Math.Clamp(capturedX, 0, mX), Math.Clamp(capturedY, 0, mY));
+                        _isProgrammaticScroll = false;
+                    }
+                }, DispatcherPriority.Render);
             }
         }
     }
