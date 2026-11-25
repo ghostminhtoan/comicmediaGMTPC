@@ -1895,15 +1895,17 @@ public sealed class ComicReaderService
 
 
 
-            int maxDim = OperatingSystem.IsAndroid() ? 2048 : 3840;
+            int maxDim = OperatingSystem.IsAndroid() ? 2560 : 4096;
 
-            int targetW = (page != null && page.DisplayWidth > 50) ? (int)Math.Round(page.DisplayWidth * (OperatingSystem.IsAndroid() ? 1.5 : 2.0)) : maxDim;
+            int minDecodedDim = OperatingSystem.IsAndroid() ? 1080 : 1920;
 
-            int targetH = (page != null && page.DisplayHeight > 50) ? (int)Math.Round(page.DisplayHeight * (OperatingSystem.IsAndroid() ? 1.5 : 2.0)) : maxDim;
+            int targetW = (page != null && page.DisplayWidth > 50) ? (int)Math.Round(page.DisplayWidth * (OperatingSystem.IsAndroid() ? 2.5 : 3.0)) : maxDim;
 
-            int limitW = Math.Clamp(targetW, 480, maxDim);
+            int targetH = (page != null && page.DisplayHeight > 50) ? (int)Math.Round(page.DisplayHeight * (OperatingSystem.IsAndroid() ? 2.5 : 3.0)) : maxDim;
 
-            int limitH = Math.Clamp(targetH, 640, maxDim);
+            int limitW = Math.Clamp(Math.Max(targetW, minDecodedDim), minDecodedDim, maxDim);
+
+            int limitH = Math.Clamp(Math.Max(targetH, minDecodedDim), minDecodedDim, maxDim);
 
 
 

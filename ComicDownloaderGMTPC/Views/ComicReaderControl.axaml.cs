@@ -659,7 +659,38 @@ public partial class ComicReaderControl : UserControl
         // Chốt giá trị ZoomLevel cuối cùng khi ngón tay nhấc ra khỏi màn hình
         if (DataContext is ComicReaderViewModel vm)
         {
-            vm.FinishPinchZoom(_lastAppliedPinchZoom, _pinchTargetPageIndex);
+            if (_lastAppliedPinchZoom < 0.99 || _lastAppliedPinchZoom > 8.01)
+            {
+                // Hiệu ứng nảy đàn hồi (Spring Bounce-Back) mượt mà về 1.0x hoặc 8.0x chuẩn Tachiyomi / iOS
+                double startZ = _lastAppliedPinchZoom;
+                double targetZ = Math.Clamp(startZ, 1.0, 8.0);
+                int targetPage = _pinchTargetPageIndex;
+                _ = System.Threading.Tasks.Task.Run(async () =>
+                {
+                    const int steps = 4;
+                    for (int i = 1; i <= steps; i++)
+                    {
+                        double progress = (double)i / steps;
+                        double ease = 1.0 - Math.Pow(1.0 - progress, 3);
+                        double currentZ = startZ + (targetZ - startZ) * ease;
+                        await Dispatcher.UIThread.InvokeAsync(() =>
+                        {
+                            ShowFloatingZoomBadge(currentZ);
+                            vm.ApplyPinchZoomFast(currentZ, targetPage);
+                        }, DispatcherPriority.Render);
+                        await System.Threading.Tasks.Task.Delay(20);
+                    }
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        vm.FinishPinchZoom(targetZ, targetPage);
+                        ShowFloatingZoomBadge(targetZ);
+                    }, DispatcherPriority.Render);
+                });
+            }
+            else
+            {
+                vm.FinishPinchZoom(_lastAppliedPinchZoom, _pinchTargetPageIndex);
+            }
         }
     }
 

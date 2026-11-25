@@ -6647,6 +6647,12 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         if (Pages.Count == 0) return;
 
+        // Tự động reset Zoom về 100% khi chuyển trang ở Flip Mode (tránh trang mới bị lệch góc phóng to)
+        if (IsFlipMode && ZoomLevel > 1.05)
+        {
+            ZoomLevel = 1.0;
+        }
+
         int step = (IsFlipMode && IsDoublePage) ? 2 : 1;
 
         if (CurrentPageIndex + step < Pages.Count)
@@ -6688,6 +6694,12 @@ public partial class ComicReaderViewModel : ViewModelBase
     {
 
         if (Pages.Count == 0) return;
+
+        // Tự động reset Zoom về 100% khi chuyển trang ở Flip Mode (tránh trang mới bị lệch góc phóng to)
+        if (IsFlipMode && ZoomLevel > 1.05)
+        {
+            ZoomLevel = 1.0;
+        }
 
         int step = (IsFlipMode && IsDoublePage) ? 2 : 1;
 

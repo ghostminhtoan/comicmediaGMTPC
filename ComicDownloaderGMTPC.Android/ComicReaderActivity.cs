@@ -227,6 +227,7 @@ public class ComicReaderActivity : AvaloniaActivity
             ApplyOrientationMode(_subscribedVm.OrientationLockMode);
             ApplyDisplaySettings(_subscribedVm.IsAutoSystemBrightness, _subscribedVm.SystemBrightnessPercent, _subscribedVm.IsKeepScreenOn);
         }
+        UpdateEdgeGestureExclusion(true);
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -263,6 +264,7 @@ public class ComicReaderActivity : AvaloniaActivity
             ApplyOrientationMode(_subscribedVm.OrientationLockMode);
             ApplyDisplaySettings(_subscribedVm.IsAutoSystemBrightness, _subscribedVm.SystemBrightnessPercent, _subscribedVm.IsKeepScreenOn);
         }
+        UpdateEdgeGestureExclusion(true);
     }
 
     private void ApplyOrientationMode(int mode)
@@ -321,6 +323,7 @@ public class ComicReaderActivity : AvaloniaActivity
             if (hasFocus)
             {
                 ApplyImmersiveFullScreen(_subscribedVm?.IsFullScreen ?? true);
+                UpdateEdgeGestureExclusion(true);
             }
         }
         catch { }
@@ -884,40 +887,52 @@ public class ComicReaderActivity : AvaloniaActivity
     }
 #pragma warning restore CA1422
 
-    private void UpdateEdgeGestureExclusion(bool isFlipMode)
+#pragma warning disable CA1416
+    private void UpdateEdgeGestureExclusion(bool isEnabled = true)
     {
         try
         {
             if (OperatingSystem.IsAndroidVersionAtLeast(29) && Window?.DecorView != null)
             {
                 var decorView = Window.DecorView;
-                int width = decorView.Width;
-                int height = decorView.Height;
-                if (width <= 0 || height <= 0)
+                decorView.Post(() =>
                 {
-                    var dm = Resources?.DisplayMetrics;
-                    width = dm?.WidthPixels ?? 1080;
-                    height = dm?.HeightPixels ?? 2400;
-                }
-
-                if (isFlipMode)
-                {
-                    int edgeWidth = (int)((Resources?.DisplayMetrics?.Density ?? 2.5f) * 32);
-                    var rects = new List<global::Android.Graphics.Rect>
+                    try
                     {
-                        new global::Android.Graphics.Rect(0, (int)(height * 0.2), edgeWidth, (int)(height * 0.8)),
-                        new global::Android.Graphics.Rect(Math.Max(0, width - edgeWidth), (int)(height * 0.2), width, (int)(height * 0.8))
-                    };
-                    decorView.SystemGestureExclusionRects = rects;
-                }
-                else
-                {
-                    decorView.SystemGestureExclusionRects = new List<global::Android.Graphics.Rect>();
-                }
+                        int width = decorView.Width;
+                        int height = decorView.Height;
+                        if (width <= 0 || height <= 0)
+                        {
+                            var dm = Resources?.DisplayMetrics;
+                            width = dm?.WidthPixels ?? 1080;
+                            height = dm?.HeightPixels ?? 2400;
+                        }
+
+                        if (isEnabled)
+                        {
+                            // Vùng chặn cử chỉ mép (Edge Gesture Exclusion):
+                            // Loại trừ cử chỉ vuốt mép trái (chặn tính năng tự chỉnh độ sáng của hệ điều hành Realme/ColorOS/Xiaomi)
+                            // và mép phải (chặn âm lượng/back vô tình) ở mọi chế độ đọc
+                            int edgeWidth = (int)((Resources?.DisplayMetrics?.Density ?? 2.5f) * 48);
+                            var rects = new List<global::Android.Graphics.Rect>
+                            {
+                                new global::Android.Graphics.Rect(0, 0, edgeWidth, height),
+                                new global::Android.Graphics.Rect(Math.Max(0, width - edgeWidth), 0, width, height)
+                            };
+                            decorView.SystemGestureExclusionRects = rects;
+                        }
+                        else
+                        {
+                            decorView.SystemGestureExclusionRects = new List<global::Android.Graphics.Rect>();
+                        }
+                    }
+                    catch { }
+                });
             }
         }
         catch { }
     }
+#pragma warning restore CA1416
 
     private void CloseReaderTask()
     {
