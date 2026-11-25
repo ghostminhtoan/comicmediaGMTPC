@@ -640,11 +640,11 @@ public partial class ComicReaderControl : UserControl
         _lastPinchEndTick = Environment.TickCount64;
         _pinchCooldownUntilTick = 0; // Zero Cooldown chuẩn Tachiyomi/Mihon: Cho phép người dùng chạm ngón tay pinch/vuốt tiếp theo ngay lập tức (0ms)!
         _suppressScrollChangedUntilTick = Environment.TickCount64 + 150;
-        if (_activePointers.Count == 0)
-        {
-            _activePointers.Clear();
-            _pointerLastSeenTicks.Clear();
-        }
+        
+        // GIẢI THOÁT HOÀN TOÀN TẤT CẢ CON TRỎ MA KHI KẾT THÚC CỬ CHỈ PINCH:
+        // Triệt tiêu 100% hiện tượng "dính ngón tay ảo" khi nhấc tay ra khỏi zoom!
+        _activePointers.Clear();
+        _pointerLastSeenTicks.Clear();
         _isPanHolding = false;
         _isPanDragging = false;
         _isPointerTapCandidate = false;
@@ -2777,13 +2777,13 @@ public partial class ComicReaderControl : UserControl
             _isPointerTapCandidate = false;
         }
 
-        // Dọn sạch con trỏ mồ côi (Ghost Pointers) khi KHÔNG trong cử chỉ pinch (> 150ms)
+        // Dọn sạch con trỏ mồ côi (Ghost Pointers) khi KHÔNG trong cử chỉ pinch (> 70ms)
         if (!_isPinching && _pointerLastSeenTicks.Count > 0)
         {
             List<int>? staleKeys = null;
             foreach (var kvp in _pointerLastSeenTicks)
             {
-                if (now - kvp.Value > 150)
+                if (now - kvp.Value > 70)
                 {
                     staleKeys ??= new List<int>();
                     staleKeys.Add(kvp.Key);
@@ -2902,13 +2902,13 @@ public partial class ComicReaderControl : UserControl
         }
         _pointerLastSeenTicks[e.Pointer.Id] = moveNow;
 
-        // Dọn sạch con trỏ mồ côi nếu không di chuyển trong 350ms
+        // Dọn sạch con trỏ mồ côi nếu không di chuyển trong 90ms (chống dính ngón tay ảo)
         if (!_isPinching && _pointerLastSeenTicks.Count > 1)
         {
             List<int>? staleKeys = null;
             foreach (var kvp in _pointerLastSeenTicks)
             {
-                if (kvp.Key != e.Pointer.Id && moveNow - kvp.Value > 350)
+                if (kvp.Key != e.Pointer.Id && moveNow - kvp.Value > 90)
                 {
                     staleKeys ??= new List<int>();
                     staleKeys.Add(kvp.Key);
@@ -3132,30 +3132,20 @@ public partial class ComicReaderControl : UserControl
         // KHI NGƯỜI DÙNG NHẤC TAY TRONG KHI ĐANG PINCH ZOOM:
         if (_isPinching)
         {
-            if (_activePointers.Count <= 1)
-            {
-                EndPinchZoom();
-                if (_activePointers.Count == 1)
-                {
-                    // Nếu còn 1 ngón tay chạm trên màn hình, lưu vị trí để tiếp tục pan nhẹ nếu cần
-                    var remainingPt = _activePointers.Values.First();
-                    _panStartPoint = remainingPt;
-                    _panLastPoint = remainingPt;
-                    _panStartTick = Environment.TickCount64;
-                    _lastPanMoveTick = Environment.TickCount64;
-                    _isPanHolding = true;
-                    _isPanDragging = false;
-                }
-                e.Handled = true;
-                return;
-            }
+            // Bất kỳ ngón tay nào nhấc lên khi đang pinch đều kết thúc cử chỉ pinch dứt điểm!
+            // Dọn sạch con trỏ, triệt tiêu 100% hiện tượng ngón tay thứ 2 biến thành con trỏ ma dính ảo!
+            EndPinchZoom();
+            e.Handled = true;
+            return;
         }
 
-        // Nếu không còn con trỏ nào, dọn sạch
+        // Nếu không còn con trỏ nào, dọn sạch hoàn toàn trạng thái Pan
         if (_activePointers.Count == 0)
         {
             _activePointers.Clear();
             _pointerLastSeenTicks.Clear();
+            _isPanHolding = false;
+            _isPanDragging = false;
         }
 
         long now = Environment.TickCount64;
@@ -3504,18 +3494,10 @@ public partial class ComicReaderControl : UserControl
         _isOneFingerZoomCandidate = false;
         _floatingZoomBadgeTimer?.Stop();
         _floatingZoomBadgeTimer?.Start();
-        if (e.Pointer != null)
-        {
-            _activePointers.Remove(e.Pointer.Id);
-            _pointerLastSeenTicks.Remove(e.Pointer.Id);
-        }
-        if (_activePointers.Count == 0)
-        {
-            _activePointers.Clear();
-            _pointerLastSeenTicks.Clear();
-            _isPanHolding = false;
-            _isPanDragging = false;
-        }
+        _activePointers.Clear();
+        _pointerLastSeenTicks.Clear();
+        _isPanHolding = false;
+        _isPanDragging = false;
         _isPinching = false;
         _isPointerTapCandidate = false;
         _lastTapTick = 0;
