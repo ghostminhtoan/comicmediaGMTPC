@@ -1869,7 +1869,8 @@ public partial class ComicReaderViewModel : ViewModelBase
     public void ApplyPinchZoomFast(double newZoom, int centerIndex)
     {
         IsPinchInteracting = true;
-        ZoomLevel = newZoom;
+        // Cho phép lực cản đàn hồi (Elastic overscroll) trong dải 0.12x - 9.5x khi đang co giãn
+        ZoomLevel = Math.Clamp(newZoom, 0.12, 9.5);
 
         double vw = Math.Max(240, _viewportWidth);
         double vh = Math.Max(240, _viewportHeight);
@@ -1884,11 +1885,11 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         for (int i = startIdx; i < endIdx; i++)
         {
-            Pages[i].RecalculateDimensions(FitMode, singlePageVw, vh, newZoom);
+            Pages[i].RecalculateDimensions(FitMode, singlePageVw, vh, ZoomLevel);
         }
 
-        if (CurrentPage != null) CurrentPage.RecalculateDimensions(FitMode, singlePageVw, vh, newZoom);
-        if (SecondaryPage != null) SecondaryPage.RecalculateDimensions(FitMode, singlePageVw, vh, newZoom);
+        if (CurrentPage != null) CurrentPage.RecalculateDimensions(FitMode, singlePageVw, vh, ZoomLevel);
+        if (SecondaryPage != null) SecondaryPage.RecalculateDimensions(FitMode, singlePageVw, vh, ZoomLevel);
 
         OnPropertyChanged(nameof(FlipDisplayWidth));
         OnPropertyChanged(nameof(FlipDisplayHeight));
@@ -1896,7 +1897,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     /// <summary>
     /// Chốt giá trị Zoom khi kết thúc cử chỉ Pinch-to-zoom:
-    /// Đưa toàn bộ danh sách trang về layout chuẩn đồng bộ và nạp trang trơn tru không gây nghẽn hàng đợi.
+    /// Đưa toàn bộ danh sách trang về layout chuẩn đồng bộ (biên độ mở rộng 0.2x - 8.0x) và nạp trang trơn tru không gây nghẽn hàng đợi.
     /// </summary>
     public void FinishPinchZoom(double finalZoom, int centerIndex)
     {
@@ -1904,7 +1905,8 @@ public partial class ComicReaderViewModel : ViewModelBase
         _prefetchCts = new CancellationTokenSource();
 
         IsPinchInteracting = false;
-        ZoomLevel = finalZoom;
+        // Chốt đàn hồi chắc chắn về dải chuẩn 0.2x - 8.0x
+        ZoomLevel = Math.Clamp(finalZoom, 0.2, 8.0);
 
         if (centerIndex >= 0 && centerIndex < Pages.Count)
         {
@@ -5601,6 +5603,8 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         _suppressScrollSync = true;
 
+        ZoomLevel = 1.0;
+
         CurrentPageIndex = 0;
 
         OnPropertyChanged(nameof(CurrentPageIndex));
@@ -6916,7 +6920,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     {
 
-        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel + 0.15, 2), 0.4, 3.0);
+        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel + 0.2, 2), 0.2, 8.0);
 
     }
 
@@ -6928,7 +6932,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     {
 
-        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel - 0.15, 2), 0.4, 3.0);
+        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel - 0.2, 2), 0.2, 8.0);
 
     }
 

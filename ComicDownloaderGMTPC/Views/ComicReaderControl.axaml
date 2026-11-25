@@ -853,6 +853,22 @@
             <TextBlock Text="{Binding StatusToastText}" Foreground="#F8FAFC" FontSize="12.5" FontWeight="Bold" />
         </Border>
 
+        <!-- G. HUY HIỆU ZOOM NỔI THỜI GIAN THỰC (FLOATING ZOOM BADGE PILL) -->
+        <Border x:Name="FloatingZoomBadgeBorder"
+                IsVisible="False"
+                IsHitTestVisible="False"
+                HorizontalAlignment="Center" VerticalAlignment="Top"
+                Margin="0,75,0,0" Padding="16,8" CornerRadius="22"
+                Background="#E60B132B" BorderBrush="#38BDF8" BorderThickness="1.5"
+                BoxShadow="0 4 16 0 #80000000"
+                ZIndex="2850"
+                Opacity="0">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="🔍" FontSize="14" VerticalAlignment="Center" />
+                <TextBlock x:Name="FloatingZoomBadgeTextBlock" Text="100%" Foreground="#38BDF8" FontSize="13.5" FontWeight="ExtraBold" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
         <!-- ========================================================================= -->
         <!-- 2. LỚP PHỦ TÙY CHỌN KIỂU COMICSCREEN (BUTTON 1-5 & SWIPE SANG BUTTON 6-10) -->
         <!-- ========================================================================= -->

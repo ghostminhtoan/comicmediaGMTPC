@@ -114,6 +114,12 @@ public partial class ComicReaderControl : UserControl
     private double _pinchStartPageWidth;
     private double _lastAppliedPinchZoom;
     private long _lastPinchLayoutTick;
+    private double _smoothedPinchDistance;
+    private readonly DispatcherTimer _floatingZoomBadgeTimer;
+    private bool _isOneFingerZoomCandidate;
+    private bool _isOneFingerZooming;
+    private Point _oneFingerZoomStartPoint;
+    private double _oneFingerZoomStartZoom;
 
     /// <summary>
     /// Tìm chính xác trang mà điểm chạm (ngón tay) đang nằm lên trong bất kỳ chế độ đọc nào (Cuộn dọc, Cuộn ngang, Lật trang).
@@ -457,6 +463,9 @@ public partial class ComicReaderControl : UserControl
             vm.CurrentPageIndex = _pinchTargetPageIndex;
         }
 
+        _smoothedPinchDistance = _pinchStartDistance;
+        ShowFloatingZoomBadge(_pinchStartZoom);
+
         vm.IsPinchInteracting = true;
         _isPinching = true;
         _isPanHolding = false;
@@ -474,9 +483,37 @@ public partial class ComicReaderControl : UserControl
         double currentDist = Distance(p1, p2);
         if (_pinchStartDistance <= 5.0 || currentDist <= 5.0) return;
 
-        // Tính toán độ co giãn liên tục không bị giật nấc do làm tròn rời rạc:
-        double rawScale = currentDist / _pinchStartDistance;
-        double newZoom = Math.Clamp(_pinchStartZoom * rawScale, 0.4, 4.0);
+        // BỘ LỌC EMA (Exponential Moving Average): Khử hoàn toàn vi rung gân tay người dùng khi chạm 2 ngón
+        _smoothedPinchDistance = (_smoothedPinchDistance > 0) ? (0.8 * currentDist + 0.2 * _smoothedPinchDistance) : currentDist;
+
+        // Tính toán độ co giãn liên tục mở rộng biên độ 0.2x - 8.0x:
+        double rawScale = _smoothedPinchDistance / _pinchStartDistance;
+        double rawZoom = _pinchStartZoom * rawScale;
+
+        // LỰC CẢN ĐÀN HỒI (Elastic Overscroll / Rubber-banding):
+        // Khi kéo vượt quá [0.2, 8.0] sẽ có độ trễ đàn hồi vật lý tự nhiên
+        double newZoom;
+        if (rawZoom < 0.2)
+        {
+            newZoom = Math.Max(0.12, 0.2 - (0.2 - rawZoom) * 0.35);
+        }
+        else if (rawZoom > 8.0)
+        {
+            newZoom = Math.Min(9.5, 8.0 + (rawZoom - 8.0) * 0.35);
+        }
+        else
+        {
+            newZoom = rawZoom;
+        }
+
+        // KHẤC NẢY NAM CHÂM (Magnetic Snap): Hút nhẹ vào mốc chuẩn 100% (1.0x)
+        if (Math.Abs(newZoom - 1.0) <= 0.035)
+        {
+            newZoom = 1.0;
+        }
+
+        // Cập nhật huy hiệu nổi thời gian thực (Floating Zoom Badge Pill)
+        ShowFloatingZoomBadge(newZoom);
 
         // THROTTLING / DELTA FILTER: Kiểm soát tần suất gọi ApplyPinchZoomFast (tối đa 30 FPS và khi delta zoom >= 0.015)
         // Dùng ApplyPinchZoomFast chỉ cập nhật cửa sổ 5 trang lân cận, loại bỏ 100% nghẽn CPU / đơ máy khi pinch liên tục 40 lần!
@@ -598,6 +635,7 @@ public partial class ComicReaderControl : UserControl
     public void EndPinchZoom()
     {
         _isPinching = false;
+        _smoothedPinchDistance = 0;
         _lastPinchEndTick = Environment.TickCount64;
         _pinchCooldownUntilTick = Environment.TickCount64 + 400;
         _suppressScrollChangedUntilTick = Environment.TickCount64 + 500;
@@ -609,6 +647,10 @@ public partial class ComicReaderControl : UserControl
         _panVelocityX = 0;
         _panVelocityY = 0;
         StopKineticScroll();
+
+        // Đếm lùi tự động ẩn huy hiệu nổi sau 1 giây
+        _floatingZoomBadgeTimer?.Stop();
+        _floatingZoomBadgeTimer?.Start();
 
         // Chốt giá trị ZoomLevel cuối cùng khi ngón tay nhấc ra khỏi màn hình
         if (DataContext is ComicReaderViewModel vm)
@@ -627,8 +669,12 @@ public partial class ComicReaderControl : UserControl
         if (DataContext is not ComicReaderViewModel vm || vm.Pages.Count == 0) return;
 
         double oldZoom = vm.ZoomLevel;
-        double newZoom = Math.Clamp(Math.Round(zoomIn ? oldZoom + 0.15 : oldZoom - 0.15, 2), 0.4, 3.0);
+        double newZoom = Math.Clamp(Math.Round(zoomIn ? oldZoom + 0.2 : oldZoom - 0.2, 2), 0.2, 8.0);
         if (Math.Abs(newZoom - oldZoom) < 0.005) return;
+
+        ShowFloatingZoomBadge(newZoom);
+        _floatingZoomBadgeTimer?.Stop();
+        _floatingZoomBadgeTimer?.Start();
 
         int savedPageIndex = Math.Clamp(vm.CurrentPageIndex, 0, vm.Pages.Count - 1);
         double ratio = newZoom / Math.Max(0.1, oldZoom);
@@ -797,6 +843,19 @@ public partial class ComicReaderControl : UserControl
         return Math.Sqrt(dx * dx + dy * dy);
     }
 
+    private void ShowFloatingZoomBadge(double zoomLevel)
+    {
+        _floatingZoomBadgeTimer?.Stop();
+        var badge = this.FindControl<Border>("FloatingZoomBadgeBorder");
+        var textBlock = this.FindControl<TextBlock>("FloatingZoomBadgeTextBlock");
+        if (badge != null && textBlock != null)
+        {
+            textBlock.Text = $"{Math.Round(zoomLevel * 100)}%";
+            badge.IsVisible = true;
+            badge.Opacity = 1.0;
+        }
+    }
+
     public ComicReaderControl()
     {
         InitializeComponent();
@@ -860,6 +919,21 @@ public partial class ComicReaderControl : UserControl
         };
 
         LoadAutoScrollSettings();
+
+        _floatingZoomBadgeTimer = new DispatcherTimer(DispatcherPriority.Normal)
+        {
+            Interval = TimeSpan.FromMilliseconds(1000)
+        };
+        _floatingZoomBadgeTimer.Tick += (s, e) =>
+        {
+            _floatingZoomBadgeTimer.Stop();
+            var badge = this.FindControl<Border>("FloatingZoomBadgeBorder");
+            if (badge != null)
+            {
+                badge.Opacity = 0;
+                badge.IsVisible = false;
+            }
+        };
 
         DataContextChanged += OnReaderDataContextChanged;
 
@@ -2739,6 +2813,8 @@ public partial class ComicReaderControl : UserControl
         // Cử chỉ 2 ngón tay Pinch-to-zoom: Kích hoạt ngay khi có từ 2 con trỏ trở lên trên màn hình
         if (_activePointers.Count >= 2)
         {
+            _isOneFingerZoomCandidate = false;
+            _isOneFingerZooming = false;
             _isPanHolding = false;
             _isPanDragging = false;
             _isPointerTapCandidate = false;
@@ -2747,6 +2823,23 @@ public partial class ComicReaderControl : UserControl
             var points = _activePointers.Values.Take(2).ToArray();
             StartPinchGesture(points[0], points[1]);
             return;
+        }
+
+        // Cử chỉ Zoom 1 ngón tay (One-finger Double-Tap & Drag - Gợi ý 18):
+        // Nếu nhấp lần 2 trong vòng 400ms và giữ ngón tay trên màn hình -> Kích hoạt chế độ kéo để zoom
+        long tapInterval = now - _lastTapTick;
+        double tapDist = Math.Sqrt(Math.Pow(pos.X - _lastTapPoint.X, 2) + Math.Pow(pos.Y - _lastTapPoint.Y, 2));
+        if (tapInterval <= 400 && tapDist < 50.0 && DataContext is ComicReaderViewModel vmTap)
+        {
+            _isOneFingerZoomCandidate = true;
+            _isOneFingerZooming = false;
+            _oneFingerZoomStartPoint = pos;
+            _oneFingerZoomStartZoom = vmTap.ZoomLevel;
+        }
+        else
+        {
+            _isOneFingerZoomCandidate = false;
+            _isOneFingerZooming = false;
         }
 
         _pointerPressPoint = pos;
@@ -2839,6 +2932,41 @@ public partial class ComicReaderControl : UserControl
 
         if (DataContext is not ComicReaderViewModel vm) return;
         if (vm.IsMarginEditorOpen) return;
+
+        // Xử lý cử chỉ Zoom 1 ngón tay (One-finger Double-Tap & Drag - Gợi ý 18):
+        if (_isOneFingerZoomCandidate || _isOneFingerZooming)
+        {
+            double dragDy = currentPoint.Y - _oneFingerZoomStartPoint.Y;
+            if (!_isOneFingerZooming && Math.Abs(dragDy) >= 12.0)
+            {
+                _isOneFingerZooming = true;
+                _isPanHolding = false;
+                _isPanDragging = false;
+                _isPointerTapCandidate = false;
+                _singleTapTimer.Stop();
+                _lastTapTick = 0;
+            }
+
+            if (_isOneFingerZooming)
+            {
+                // Kéo ngón tay lên (Y giảm) -> Phóng to (Zoom In); Kéo ngón tay xuống (Y tăng) -> Thu nhỏ (Zoom Out)
+                double factor = Math.Pow(2.0, -dragDy / 240.0);
+                double targetZoom = Math.Clamp(_oneFingerZoomStartZoom * factor, 0.2, 8.0);
+                if (Math.Abs(targetZoom - 1.0) <= 0.035) targetZoom = 1.0;
+
+                ShowFloatingZoomBadge(targetZoom);
+
+                long nowTick = Environment.TickCount64;
+                if (nowTick - _lastPinchLayoutTick >= 33 && Math.Abs(targetZoom - _lastAppliedPinchZoom) >= 0.015)
+                {
+                    _lastAppliedPinchZoom = targetZoom;
+                    _lastPinchLayoutTick = nowTick;
+                    vm.ApplyPinchZoomFast(targetZoom, vm.CurrentPageIndex);
+                }
+                e.Handled = true;
+                return;
+            }
+        }
 
         // Xử lý cử chỉ 2 ngón tay Pinch-to-zoom: Kích hoạt ngay khi có từ 2 con trỏ trở lên trên màn hình
         if (_activePointers.Count >= 2)
@@ -2982,6 +3110,26 @@ public partial class ComicReaderControl : UserControl
         if (e.Pointer.Type == PointerType.Mouse)
         {
             e.Pointer.Capture(null);
+        }
+
+        if (_isOneFingerZooming)
+        {
+            if (DataContext is ComicReaderViewModel vm1)
+            {
+                vm1.FinishPinchZoom(_lastAppliedPinchZoom, vm1.CurrentPageIndex);
+            }
+            _isOneFingerZooming = false;
+            _isOneFingerZoomCandidate = false;
+            _floatingZoomBadgeTimer?.Stop();
+            _floatingZoomBadgeTimer?.Start();
+            _isPointerTapCandidate = false;
+            _isPanHolding = false;
+            _isPanDragging = false;
+            _lastTapTick = 0;
+            _activePointers.Remove(e.Pointer.Id);
+            _pointerLastSeenTicks.Remove(e.Pointer.Id);
+            e.Handled = true;
+            return;
         }
 
         _activePointers.Remove(e.Pointer.Id);
@@ -3365,6 +3513,14 @@ public partial class ComicReaderControl : UserControl
         {
             EndPinchZoom();
         }
+        if (_isOneFingerZooming && DataContext is ComicReaderViewModel vm1)
+        {
+            vm1.FinishPinchZoom(_lastAppliedPinchZoom, vm1.CurrentPageIndex);
+        }
+        _isOneFingerZooming = false;
+        _isOneFingerZoomCandidate = false;
+        _floatingZoomBadgeTimer?.Stop();
+        _floatingZoomBadgeTimer?.Start();
         _activePointers.Clear();
         _pointerLastSeenTicks.Clear();
         _isPinching = false;
