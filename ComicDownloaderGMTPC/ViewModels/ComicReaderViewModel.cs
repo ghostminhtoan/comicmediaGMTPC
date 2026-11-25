@@ -1869,8 +1869,8 @@ public partial class ComicReaderViewModel : ViewModelBase
     public void ApplyPinchZoomFast(double newZoom, int centerIndex)
     {
         IsPinchInteracting = true;
-        // Cho phép lực cản đàn hồi (Elastic overscroll) trong dải 0.12x - 9.5x khi đang co giãn
-        ZoomLevel = Math.Clamp(newZoom, 0.12, 9.5);
+        // Cho phép lực cản đàn hồi trong dải 0.85x - 9.5x khi đang co giãn cử chỉ 2 ngón tay
+        ZoomLevel = Math.Clamp(newZoom, 0.85, 9.5);
 
         double vw = Math.Max(240, _viewportWidth);
         double vh = Math.Max(240, _viewportHeight);
@@ -1897,7 +1897,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     /// <summary>
     /// Chốt giá trị Zoom khi kết thúc cử chỉ Pinch-to-zoom:
-    /// Đưa toàn bộ danh sách trang về layout chuẩn đồng bộ (biên độ mở rộng 0.2x - 8.0x) và nạp trang trơn tru không gây nghẽn hàng đợi.
+    /// Đưa toàn bộ danh sách trang về layout chuẩn đồng bộ (chuẩn Tachiyomi/Mihon dải 1.0x - 8.0x) và nạp trang trơn tru không gây nghẽn hàng đợi.
     /// </summary>
     public void FinishPinchZoom(double finalZoom, int centerIndex)
     {
@@ -1905,8 +1905,11 @@ public partial class ComicReaderViewModel : ViewModelBase
         _prefetchCts = new CancellationTokenSource();
 
         IsPinchInteracting = false;
-        // Chốt đàn hồi chắc chắn về dải chuẩn 0.2x - 8.0x
-        ZoomLevel = Math.Clamp(finalZoom, 0.2, 8.0);
+        // Chốt đàn hồi chắc chắn về dải chuẩn 1.0x - 8.0x (nếu zoom out dưới 1.0x sẽ tự động nảy lại 1.0x khít màn hình)
+        ZoomLevel = Math.Clamp(finalZoom, 1.0, 8.0);
+
+        // BẮT BUỘC ĐỒNG BỘ TOÀN BỘ CÁC TRANG CÒN LẠI VỀ LAYOUT CHUẨN:
+        ApplyFitModeLayout();
 
         if (centerIndex >= 0 && centerIndex < Pages.Count)
         {
@@ -6920,7 +6923,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     {
 
-        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel + 0.2, 2), 0.2, 8.0);
+        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel + 0.2, 2), 1.0, 8.0);
 
     }
 
@@ -6932,7 +6935,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     {
 
-        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel - 0.2, 2), 0.2, 8.0);
+        ZoomLevel = Math.Clamp(Math.Round(ZoomLevel - 0.2, 2), 1.0, 8.0);
 
     }
 
