@@ -428,7 +428,7 @@ public sealed class ReadProgressStore
     /// </summary>
     public void RegisterLocalComicPath(string? comicTitle, string? localPath)
     {
-        if (string.IsNullOrWhiteSpace(localPath)) return;
+        if (string.IsNullOrWhiteSpace(localPath) || LibraryScannerService.IsVideoFile(localPath)) return;
         string cleanPath = NormalizeKey(localPath).TrimEnd('\\', '/');
         if (string.IsNullOrWhiteSpace(cleanPath)) return;
 
@@ -1040,7 +1040,7 @@ public sealed class ReadProgressStore
     /// </summary>
     public void RegisterReadComic(string comicRootOrFilePath, bool touchTimestamp = false)
     {
-        if (string.IsNullOrWhiteSpace(comicRootOrFilePath)) return;
+        if (string.IsNullOrWhiteSpace(comicRootOrFilePath) || LibraryScannerService.IsVideoFile(comicRootOrFilePath)) return;
         string cleanPath = NormalizeKey(comicRootOrFilePath);
         int sep = cleanPath.IndexOf("::", StringComparison.Ordinal);
         if (sep > 0) cleanPath = cleanPath.Substring(0, sep);
@@ -1147,11 +1147,17 @@ public sealed class ReadProgressStore
     public List<string> GetAllHistoryPaths(bool checkPathExists = false)
     {
         var entries = new List<(string Path, int Order)>();
+        var keysToRemove = new List<string>();
         foreach (var kv in _progressMap)
         {
             if (kv.Key.StartsWith(HistoryPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 string path = kv.Key.Substring(HistoryPrefix.Length).Trim();
+                if (LibraryScannerService.IsVideoFile(path))
+                {
+                    keysToRemove.Add(kv.Key);
+                    continue;
+                }
                 if (!string.IsNullOrWhiteSpace(path) && (!checkPathExists || File.Exists(path) || Directory.Exists(path)))
                 {
                     entries.Add((path, kv.Value));
@@ -1166,7 +1172,6 @@ public sealed class ReadProgressStore
             .ToList();
 
         var cleanPaths = new List<string>();
-        var keysToRemove = new List<string>();
 
         foreach (var path in sorted)
         {
@@ -1976,6 +1981,7 @@ public sealed class ReadProgressStore
         var localPaths = GetAllHistoryPaths(checkPathExists: true);
         foreach (var path in localPaths)
         {
+            if (LibraryScannerService.IsVideoFile(path)) continue;
             string title = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             string titleWithoutExt = Path.GetFileNameWithoutExtension(title);
             int lastChap = GetLastActiveChapterIndex(path);

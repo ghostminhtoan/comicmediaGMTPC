@@ -902,7 +902,7 @@ public partial class LibraryViewModel : ViewModelBase
             StorageItems.Clear();
 
             // 1. Recent
-            var recentPath = ReadProgressStore.Instance.GetKnownReadComicPaths().FirstOrDefault();
+            var recentPath = ReadProgressStore.Instance.GetKnownReadComicPaths().FirstOrDefault(p => !LibraryScannerService.IsVideoFile(p));
             if (!string.IsNullOrWhiteSpace(recentPath) && (File.Exists(recentPath) || Directory.Exists(recentPath)))
             {
                 StorageItems.Add(new StorageItemModel
@@ -1291,6 +1291,29 @@ public partial class LibraryViewModel : ViewModelBase
                         {
                             string ext = Path.GetExtension(f);
                             if (string.IsNullOrEmpty(ext)) continue;
+
+                            if (LibraryScannerService.IsVideoFile(f))
+                            {
+                                var fiv = new FileInfo(f);
+                                string vSize = FormatBytes(fiv.Length);
+                                list.Add(new DirectoryItemModel
+                                {
+                                    IsFolder = false,
+                                    IsImageFile = false,
+                                    CanReadDirectly = false,
+                                    Name = fiv.Name,
+                                    FullPath = f,
+                                    FileSizeText = vSize,
+                                    ItemCountOrSize = vSize,
+                                    IconText = "🎬",
+                                    IconColor = "#A855F7",
+                                    Extension = ext,
+                                    LastModified = fiv.LastWriteTime,
+                                    FileSizeBytes = fiv.Length,
+                                    ImageIndexInFolder = -1
+                                });
+                                continue;
+                            }
 
                             bool isArchive = LibraryScannerService.IsArchiveFile(f);
                             bool isPdf = LibraryScannerService.IsPdfFile(f);
@@ -1773,7 +1796,7 @@ public partial class LibraryViewModel : ViewModelBase
             {
                 foreach (var h in itemsSnapshot)
                 {
-                    if (h.Cover != null || !h.HasLocalPath) continue;
+                    if (h.Cover != null || !h.HasLocalPath || LibraryScannerService.IsVideoFile(h.Path)) continue;
                     try
                     {
                         var bmp = _scanner.DecodeCoverThumbnailForPath(h.Path, 200);
@@ -2622,6 +2645,11 @@ public partial class LibraryViewModel : ViewModelBase
     private async Task OpenPathToReadInternalAsync(string path, int targetPageIndex = -1)
     {
         if (string.IsNullOrWhiteSpace(path)) return;
+        if (LibraryScannerService.IsVideoFile(path))
+        {
+            StatusMessage = $"ℹ️ \"{Path.GetFileName(path)}\" là tệp video, không phải truyện tranh. Vui lòng mở bằng trình phát video.";
+            return;
+        }
         _directoryThumbnailCts?.Cancel();
         try
         {

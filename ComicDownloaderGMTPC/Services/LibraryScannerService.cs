@@ -22,8 +22,20 @@ public sealed class LibraryScannerService
 
     public static readonly HashSet<string> ValidImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".jfif", ".webm", ".mkv", ".ts", ".mp4"
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".jfif"
     };
+
+    public static readonly HashSet<string> ValidVideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp4", ".mkv", ".webm", ".ts", ".avi", ".mov", ".flv", ".wmv", ".m4v"
+    };
+
+    public static bool IsVideoFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        string ext = Path.GetExtension(path);
+        return !string.IsNullOrEmpty(ext) && ValidVideoExtensions.Contains(ext);
+    }
 
     public static readonly HashSet<string> ValidArchiveExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -41,6 +53,7 @@ public sealed class LibraryScannerService
 
     public static bool IsImageFile(string path)
     {
+        if (string.IsNullOrWhiteSpace(path) || IsVideoFile(path)) return false;
         string ext = Path.GetExtension(path);
         return !string.IsNullOrEmpty(ext) && ValidImageExtensions.Contains(ext);
     }
@@ -1573,7 +1586,7 @@ public sealed class LibraryScannerService
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(path)) return null;
+            if (string.IsNullOrWhiteSpace(path) || IsVideoFile(path)) return null;
 
             // 1. Kiểm tra Thumbnail Disk Cache trước (O(1) < 0.001ms, triệt tiêu đọc lại file gốc)
             var fastCachedBmp = ComicDiskCacheService.Instance.TryGetCachedThumbnail(path, targetWidth);
@@ -1610,10 +1623,12 @@ public sealed class LibraryScannerService
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(path)) return null;
+            if (string.IsNullOrWhiteSpace(path) || IsVideoFile(path)) return null;
 
             if (File.Exists(path))
             {
+                if (IsVideoFile(path)) return null;
+
                 if (IsMobiFile(path))
                 {
                     return MobiComicParser.Instance.DecodeCoverThumbnail(path, targetWidth);
@@ -1663,6 +1678,8 @@ public sealed class LibraryScannerService
 
                 if (IsImageFile(path))
                 {
+                    var fi = new FileInfo(path);
+                    if (fi.Length > 50 * 1024 * 1024) return null; // An toàn: bỏ qua file ảnh vượt quá 50MB
                     byte[] raw = File.ReadAllBytes(path);
                     try
                     {
@@ -1687,8 +1704,10 @@ public sealed class LibraryScannerService
                     .OrderBy(f => f, NaturalSortComparer.Instance)
                     .FirstOrDefault();
 
-                if (!string.IsNullOrEmpty(firstImg) && File.Exists(firstImg))
+                if (!string.IsNullOrEmpty(firstImg) && File.Exists(firstImg) && !IsVideoFile(firstImg))
                 {
+                    var fi = new FileInfo(firstImg);
+                    if (fi.Length > 50 * 1024 * 1024) return null;
                     byte[] raw = File.ReadAllBytes(firstImg);
                     try
                     {

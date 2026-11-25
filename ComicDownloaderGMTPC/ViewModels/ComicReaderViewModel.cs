@@ -5238,12 +5238,8 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     partial void OnCurrentChapterChanged(LibraryChapterItem? value)
-
     {
-
         if (_suppressChapterSelectionChanged || value == null) return;
-
-        _isNavigatingToPreviousChapter = false;
 
         ActivePopup = string.Empty;
 
@@ -5252,7 +5248,6 @@ public partial class ComicReaderViewModel : ViewModelBase
         OnPropertyChanged(nameof(CurrentChapterFolderName));
 
         _ = LoadChapterInternalAsync(value);
-
     }
 
 
@@ -6355,22 +6350,28 @@ public partial class ComicReaderViewModel : ViewModelBase
             if (nextIdx < ChapterList.Count)
             {
                 var nextChap = ChapterList[nextIdx];
-                Task.Run(async () =>
+                if (nextChap != null && !string.IsNullOrWhiteSpace(nextChap.LocalPath) && !LibraryScannerService.IsVideoFile(nextChap.LocalPath))
                 {
-                    try
+                    Task.Run(async () =>
                     {
-                        var nextPages = await _readerService.LoadChapterPagesAsync(nextChap, null, CancellationToken.None).ConfigureAwait(false);
-                        if (nextPages != null && nextPages.Count > 0)
+                        try
                         {
-                            int preloadCount = Math.Min(4, nextPages.Count);
-                            for (int i = 0; i < preloadCount; i++)
+                            var nextPages = await _readerService.LoadChapterPagesAsync(nextChap, null, CancellationToken.None).ConfigureAwait(false);
+                            if (nextPages != null && nextPages.Count > 0)
                             {
-                                ComicReaderService.ReadRawPageBytes(nextPages[i]);
+                                int preloadCount = Math.Min(4, nextPages.Count);
+                                for (int i = 0; i < preloadCount; i++)
+                                {
+                                    if (nextPages[i] != null && !LibraryScannerService.IsVideoFile(nextPages[i].SourcePath))
+                                    {
+                                        ComicReaderService.ReadRawPageBytes(nextPages[i]);
+                                    }
+                                }
                             }
                         }
-                    }
-                    catch { }
-                });
+                        catch { }
+                    });
+                }
             }
         }
 
@@ -6383,23 +6384,29 @@ public partial class ComicReaderViewModel : ViewModelBase
             if (prevIdx >= 0)
             {
                 var prevChap = ChapterList[prevIdx];
-                Task.Run(async () =>
+                if (prevChap != null && !string.IsNullOrWhiteSpace(prevChap.LocalPath) && !LibraryScannerService.IsVideoFile(prevChap.LocalPath))
                 {
-                    try
+                    Task.Run(async () =>
                     {
-                        var prevPages = await _readerService.LoadChapterPagesAsync(prevChap, null, CancellationToken.None).ConfigureAwait(false);
-                        if (prevPages != null && prevPages.Count > 0)
+                        try
                         {
-                            int totalP = prevPages.Count;
-                            int startP = Math.Max(0, totalP - 4);
-                            for (int i = startP; i < totalP; i++)
+                            var prevPages = await _readerService.LoadChapterPagesAsync(prevChap, null, CancellationToken.None).ConfigureAwait(false);
+                            if (prevPages != null && prevPages.Count > 0)
                             {
-                                ComicReaderService.ReadRawPageBytes(prevPages[i]);
+                                int totalP = prevPages.Count;
+                                int startP = Math.Max(0, totalP - 4);
+                                for (int i = startP; i < totalP; i++)
+                                {
+                                    if (prevPages[i] != null && !LibraryScannerService.IsVideoFile(prevPages[i].SourcePath))
+                                    {
+                                        ComicReaderService.ReadRawPageBytes(prevPages[i]);
+                                    }
+                                }
                             }
                         }
-                    }
-                    catch { }
-                });
+                        catch { }
+                    });
+                }
             }
         }
     }
