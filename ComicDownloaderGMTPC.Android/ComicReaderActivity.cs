@@ -195,7 +195,19 @@ public class ComicReaderActivity : AvaloniaActivity
         {
             try { FloatingBubbleManager.HideBubble(); } catch { }
             try { ComicBackgroundService.Stop(this); } catch { }
-            try { FinishAffinity(); } catch { }
+            try
+            {
+                MainActivity.CurrentInstance?.FinishAndRemoveTask();
+            }
+            catch { }
+            try
+            {
+                FinishAndRemoveTask();
+            }
+            catch
+            {
+                try { FinishAffinity(); } catch { }
+            }
             try { global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()); } catch { }
             try { Java.Lang.JavaSystem.Exit(0); } catch { }
         };
@@ -709,12 +721,8 @@ public class ComicReaderActivity : AvaloniaActivity
                 return;
             }
 
-            if (_subscribedVm.HandleBackNavigation())
-            {
-                e.Handled = true;
-                return;
-            }
-
+            // Đóng các popup con nếu có và hiển thị ngay lập tức menu thoát
+            _subscribedVm.ActivePopup = string.Empty;
             _subscribedVm.IsExitConfirmOpen = true;
             e.Handled = true;
             return;
@@ -735,11 +743,8 @@ public class ComicReaderActivity : AvaloniaActivity
                 return;
             }
 
-            if (_subscribedVm.HandleBackNavigation())
-            {
-                return;
-            }
-
+            // Đóng các popup con nếu có và hiển thị ngay lập tức menu thoát
+            _subscribedVm.ActivePopup = string.Empty;
             _subscribedVm.IsExitConfirmOpen = true;
             return;
         }
@@ -944,7 +949,6 @@ public class ComicReaderActivity : AvaloniaActivity
             try
             {
                 var vm = _subscribedVm;
-                try { vm?.SaveCurrentReadingSession(); } catch { }
                 AttachViewModel(null);
 
                 if (ReferenceEquals(ComicReaderService.Instance.ActiveExternalReaderViewModel, vm))
@@ -954,12 +958,12 @@ public class ComicReaderActivity : AvaloniaActivity
 
                 ComicReaderService.Instance.ActiveExternalReaderClosedCallback?.Invoke();
 
-                // Trì hoãn việc Cleanup() trên Task nền sau khi Activity đã thoát,
-                // triệt tiêu hoàn toàn AccessViolationException và ObjectDisposedException
+                // Lưu tiến độ đọc và dọn dẹp trên Task nền, thoát Activity ngay lập tức (<50ms)
                 if (vm != null)
                 {
                     _ = Task.Run(async () =>
                     {
+                        try { vm.SaveCurrentReadingSession(); } catch { }
                         try
                         {
                             await Task.Delay(300);
@@ -973,8 +977,7 @@ public class ComicReaderActivity : AvaloniaActivity
 
             try
             {
-                // Dùng Finish() tiêu chuẩn để quay về MainActivity êm ái,
-                // không gửi tín hiệu cưỡng chế xóa task tới OnTaskRemoved của Service
+                // Dùng Finish() tiêu chuẩn để quay về MainActivity siêu tốc
                 Finish();
             }
             catch

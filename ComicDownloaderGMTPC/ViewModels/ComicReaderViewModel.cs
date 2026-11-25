@@ -4962,6 +4962,48 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     private bool _isExitConfirmOpen = false;
 
+    [ObservableProperty]
+    private bool _isDeleteChapterFolderConfirmOpen = false;
+
+    [ObservableProperty]
+    private string _deleteChapterFolderTargetDir = string.Empty;
+
+    public bool CanDeleteCurrentChapterFolder
+    {
+        get
+        {
+            if (CurrentChapter == null || string.IsNullOrWhiteSpace(CurrentChapter.LocalPath)) return false;
+            if (CurrentChapter.IsPdf || CurrentChapter.IsMobi || CurrentChapter.IsCbz || CurrentChapter.IsRar) return false;
+            if (CurrentChapter.ArchiveEntryNames != null && CurrentChapter.ArchiveEntryNames.Count > 0) return false;
+            string ext = Path.GetExtension(CurrentChapter.LocalPath).ToLowerInvariant();
+            if (ext is ".zip" or ".cbz" or ".cbr" or ".rar" or ".pdf" or ".mobi" or ".epub" or ".tar" or ".7z") return false;
+            string clean = CurrentChapter.LocalPath.TrimEnd('\\', '/');
+            if (Directory.Exists(clean))
+            {
+                string? parent = Path.GetDirectoryName(clean);
+                return !string.IsNullOrWhiteSpace(parent);
+            }
+            if (File.Exists(clean))
+            {
+                string? dir = Path.GetDirectoryName(clean);
+                return !string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir);
+            }
+            return false;
+        }
+    }
+
+    public string CurrentChapterFolderName
+    {
+        get
+        {
+            if (CurrentChapter == null || string.IsNullOrWhiteSpace(CurrentChapter.LocalPath)) return string.Empty;
+            string clean = CurrentChapter.LocalPath.TrimEnd('\\', '/');
+            if (Directory.Exists(clean)) return Path.GetFileName(clean);
+            if (File.Exists(clean)) return Path.GetFileName(Path.GetDirectoryName(clean) ?? string.Empty);
+            return string.Empty;
+        }
+    }
+
 
 
     public static event Action<bool>? AndroidOverlayVisibilityChanged;
@@ -5268,6 +5310,8 @@ public partial class ComicReaderViewModel : ViewModelBase
         ActivePopup = string.Empty;
 
         RefreshBookmarksList();
+        OnPropertyChanged(nameof(CanDeleteCurrentChapterFolder));
+        OnPropertyChanged(nameof(CurrentChapterFolderName));
 
         _ = LoadChapterInternalAsync(value);
 
@@ -6305,8 +6349,15 @@ public partial class ComicReaderViewModel : ViewModelBase
         );
 
         ParentComic?.RefreshReadStatus();
-        _progressStore.FlushImmediately();
-        _progressStore.SaveHistoryToDisk();
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _progressStore.FlushImmediately();
+                _progressStore.SaveHistoryToDisk();
+            }
+            catch { }
+        });
 
     }
 
@@ -6991,6 +7042,74 @@ public partial class ComicReaderViewModel : ViewModelBase
     public void CancelExitConfirm()
     {
         IsExitConfirmOpen = false;
+    }
+
+    [RelayCommand]
+    public void RequestDeleteCurrentChapterFolder()
+    {
+        if (!CanDeleteCurrentChapterFolder || CurrentChapter == null) return;
+        string clean = CurrentChapter.LocalPath.TrimEnd('\\', '/');
+        string targetDir = Directory.Exists(clean) ? clean : (Path.GetDirectoryName(clean) ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir)) return;
+        DeleteChapterFolderTargetDir = targetDir;
+        IsDeleteChapterFolderConfirmOpen = true;
+        ActivePopup = string.Empty;
+    }
+
+    [RelayCommand]
+    public void CancelDeleteCurrentChapterFolder()
+    {
+        IsDeleteChapterFolderConfirmOpen = false;
+        DeleteChapterFolderTargetDir = string.Empty;
+    }
+
+    [RelayCommand]
+    public async Task ConfirmDeleteCurrentChapterFolderAsync()
+    {
+        IsDeleteChapterFolderConfirmOpen = false;
+        string dirToDelete = DeleteChapterFolderTargetDir;
+        DeleteChapterFolderTargetDir = string.Empty;
+        if (string.IsNullOrWhiteSpace(dirToDelete) || !Directory.Exists(dirToDelete)) return;
+
+        try
+        {
+            string? parentDir = Path.GetDirectoryName(dirToDelete.TrimEnd('\\', '/'));
+            if (string.IsNullOrWhiteSpace(parentDir))
+            {
+                ShowTransientToast("⚠️ Không thể xóa thư mục gốc.");
+                return;
+            }
+
+            DisposeLoadedBitmaps();
+            Pages.Clear();
+
+            Directory.Delete(dirToDelete, recursive: true);
+            ShowTransientToast($"🗑️ Đã xóa thư mục chương: {Path.GetFileName(dirToDelete)}");
+
+            var chapterToRemove = CurrentChapter;
+            if (chapterToRemove != null)
+            {
+                ChapterList.Remove(chapterToRemove);
+                ParentComic?.Chapters.Remove(chapterToRemove);
+            }
+
+            if (ChapterList.Count > 0)
+            {
+                var nextChap = ChapterList.FirstOrDefault();
+                if (nextChap != null)
+                {
+                    CurrentChapter = nextChap;
+                    await LoadChapterInternalAsync(nextChap);
+                    return;
+                }
+            }
+
+            ExitToLibrary();
+        }
+        catch (Exception ex)
+        {
+            ShowTransientToast($"⚠️ Lỗi xóa thư mục: {ex.Message}");
+        }
     }
 
     [RelayCommand]

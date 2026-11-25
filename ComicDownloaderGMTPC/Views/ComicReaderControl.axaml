@@ -2214,6 +2214,18 @@
                             </StackPanel>
                         </Button>
 
+                        <!-- XÓA THƯ MỤC CHƯƠNG ĐANG XEM (CHỈ HIỆN KHI LÀ FOLDER ẢNH) -->
+                        <Button Command="{Binding RequestDeleteCurrentChapterFolderCommand}"
+                                IsVisible="{Binding CanDeleteCurrentChapterFolder}"
+                                Background="#3B0808" BorderBrush="#EF4444" BorderThickness="1"
+                                Foreground="#FCA5A5" FontWeight="SemiBold"
+                                Padding="8,6" CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="🗑️" FontSize="12" />
+                                <TextBlock Text="Xóa thư mục chương này..." FontSize="11.5" />
+                            </StackPanel>
+                        </Button>
+
                         <Border Height="1" Background="#334155" Margin="0,2" />
 
                         <!-- NÚT MỞ BẢNG CÀI ĐẶT & PHÍM TẮT (F5) -->
@@ -3234,6 +3246,52 @@
                             Foreground="#94A3B8" Background="Transparent"
                             BorderThickness="0"
                             HorizontalAlignment="Center" Cursor="Hand" />
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- HỘP THOẠI XÁC NHẬN XÓA THƯ MỤC CHƯƠNG HIỆN TẠI (1 CẤP) -->
+        <Border IsVisible="{Binding IsDeleteChapterFolderConfirmOpen}"
+                Background="#B0050A15"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                ZIndex="9999">
+            <Border Background="#181116" BorderBrush="#EF4444" BorderThickness="1.5"
+                    CornerRadius="16" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    MinWidth="300" MaxWidth="380" Margin="16"
+                    BoxShadow="0 16 40 0 #A0000000">
+                <StackPanel Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                        <Border Background="#3B0808" CornerRadius="10" Width="38" Height="38">
+                            <TextBlock Text="🗑️" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="XÓA THƯ MỤC CHƯƠNG" FontWeight="Bold" FontSize="15" Foreground="#FCA5A5" />
+                            <TextBlock Text="Xác nhận xóa folder 1 cấp của chương" FontSize="11" Foreground="#94A3B8" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Border Height="1" Background="#331A1E" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Text="Thư mục chương hiện tại chứa các file ảnh sẽ bị xóa vĩnh viễn khỏi thiết bị:"
+                               FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" />
+
+                    <Border Background="#0B0D14" BorderBrush="#451A1A" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                        <TextBlock Text="{Binding DeleteChapterFolderTargetDir}"
+                                   FontSize="11" Foreground="#F87171" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </Border>
+
+                    <Grid ColumnDefinitions="*, *" ColumnSpacing="10" Margin="0,4,0,0">
+                        <Button Grid.Column="0" Command="{Binding CancelDeleteCurrentChapterFolderCommand}"
+                                Content="Hủy bỏ"
+                                Background="#1E293B" Foreground="#E2E8F0"
+                                Padding="8,8" CornerRadius="8"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                        <Button Grid.Column="1" Command="{Binding ConfirmDeleteCurrentChapterFolderCommand}"
+                                Content="Xác nhận Xóa"
+                                Background="#DC2626" Foreground="#FFFFFF" FontWeight="Bold"
+                                Padding="8,8" CornerRadius="8"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                    </Grid>
                 </StackPanel>
             </Border>
         </Border>

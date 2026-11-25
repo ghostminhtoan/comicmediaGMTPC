@@ -121,6 +121,44 @@ public partial class ComicReaderControl : UserControl
     private Point _oneFingerZoomStartPoint;
     private double _oneFingerZoomStartZoom;
 
+    // HỆ THỐNG ZOOM 1B CỤC BỘ TỪNG TRANG (ISOLATED PAGE MATRIX TRANSFORM)
+    // Chỉ zoom và pan riêng trang được ngón tay chạm, toàn bộ các trang khác và ScrollViewer đứng im tuyệt đối!
+    private readonly System.Collections.Generic.Dictionary<int, Control> _activePageContainers = new();
+    private Control? _isolatedZoomContainer;
+    private int _isolatedZoomedPageIndex = -1;
+    private double _isolatedCurrentZoom = 1.0;
+    private double _isolatedPanX;
+    private double _isolatedPanY;
+    private ScaleTransform? _isolatedScaleTransform;
+    private TranslateTransform? _isolatedTranslateTransform;
+
+    public void ResetIsolatedZoom(bool animated = false)
+    {
+        if (_isolatedZoomContainer != null)
+        {
+            _isolatedZoomContainer.RenderTransform = null;
+            _isolatedZoomContainer.ZIndex = 0;
+            _isolatedZoomContainer = null;
+        }
+        _isolatedZoomedPageIndex = -1;
+        _isolatedCurrentZoom = 1.0;
+        _isolatedPanX = 0;
+        _isolatedPanY = 0;
+        _isolatedScaleTransform = null;
+        _isolatedTranslateTransform = null;
+        HideFloatingZoomBadge();
+    }
+
+    private void HideFloatingZoomBadge()
+    {
+        _floatingZoomBadgeTimer?.Stop();
+        var badge = this.FindControl<Border>("FloatingZoomBadgeBorder");
+        if (badge != null)
+        {
+            badge.IsVisible = false;
+        }
+    }
+
     /// <summary>
     /// Tìm chính xác trang mà điểm chạm (ngón tay) đang nằm lên trong bất kỳ chế độ đọc nào (Cuộn dọc, Cuộn ngang, Lật trang).
     /// Giúp app nhận diện được ngón tay đang ở trang nào để focus Pinch & Zoom ở riêng trang đó và khóa cứng chống tua trang!
@@ -463,6 +501,31 @@ public partial class ComicReaderControl : UserControl
             vm.CurrentPageIndex = _pinchTargetPageIndex;
         }
 
+        // KHỞI ĐỘNG HỆ THỐNG ZOOM 1B CỤC BỘ TỪNG TRANG CHO CHẾ ĐỘ CUỘN (SCROLL MODE):
+        if (vm.IsScrollMode && _activePageContainers.TryGetValue(_pinchTargetPageIndex, out var container))
+        {
+            if (_isolatedZoomContainer != null && !ReferenceEquals(_isolatedZoomContainer, container))
+            {
+                ResetIsolatedZoom(false);
+            }
+
+            _isolatedZoomContainer = container;
+            _isolatedZoomedPageIndex = _pinchTargetPageIndex;
+            _isolatedZoomContainer.ZIndex = 200; // Đẩy trang lên layer trên cùng để không bị trang khác che phủ
+            _pinchStartZoom = _isolatedCurrentZoom;
+
+            if (_isolatedScaleTransform == null || _isolatedTranslateTransform == null)
+            {
+                _isolatedScaleTransform = new ScaleTransform(_isolatedCurrentZoom, _isolatedCurrentZoom);
+                _isolatedTranslateTransform = new TranslateTransform(_isolatedPanX, _isolatedPanY);
+                var group = new TransformGroup();
+                group.Children.Add(_isolatedScaleTransform);
+                group.Children.Add(_isolatedTranslateTransform);
+                _isolatedZoomContainer.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
+                _isolatedZoomContainer.RenderTransform = group;
+            }
+        }
+
         _smoothedPinchDistance = _pinchStartDistance;
         ShowFloatingZoomBadge(_pinchStartZoom);
 
@@ -515,6 +578,16 @@ public partial class ComicReaderControl : UserControl
 
         // Cập nhật huy hiệu nổi thời gian thực (Floating Zoom Badge Pill)
         ShowFloatingZoomBadge(newZoom);
+
+        // HỆ THỐNG ZOOM 1B: NẾU ĐANG Ở CHẾ ĐỘ CUỘN & ĐÃ CÓ ISOLATED CONTAINER:
+        // Cập nhật RenderTransform riêng trang này, KHÔNG động đến ScrollViewer hay các trang khác!
+        if (vm.IsScrollMode && _isolatedZoomContainer != null && _isolatedScaleTransform != null)
+        {
+            _isolatedCurrentZoom = newZoom;
+            _isolatedScaleTransform.ScaleX = newZoom;
+            _isolatedScaleTransform.ScaleY = newZoom;
+            return;
+        }
 
         // THROTTLING / DELTA FILTER: Kiểm soát tần suất gọi ApplyPinchZoomFast (tối đa 30 FPS và khi delta zoom >= 0.01)
         // Dùng ApplyPinchZoomFast chỉ cập nhật cửa sổ 5 trang lân cận, loại bỏ 100% nghẽn CPU / đơ máy khi pinch liên tục 40 lần!
@@ -655,6 +728,27 @@ public partial class ComicReaderControl : UserControl
         // Đếm lùi tự động ẩn huy hiệu nổi sau 1 giây
         _floatingZoomBadgeTimer?.Stop();
         _floatingZoomBadgeTimer?.Start();
+
+        // HỆ THỐNG ZOOM 1B CỤC BỘ TỪNG TRANG:
+        if (_isolatedZoomContainer != null)
+        {
+            if (_isolatedCurrentZoom < 1.05)
+            {
+                // Thu nhỏ về bình thường (< 1.05): Reset trang phẳng lại 100%
+                ResetIsolatedZoom(false);
+            }
+            else if (_isolatedCurrentZoom > 8.0)
+            {
+                // Nảy về 8.0 nếu kéo quá mức
+                _isolatedCurrentZoom = 8.0;
+                if (_isolatedScaleTransform != null)
+                {
+                    _isolatedScaleTransform.ScaleX = 8.0;
+                    _isolatedScaleTransform.ScaleY = 8.0;
+                }
+            }
+            return;
+        }
 
         // Chốt giá trị ZoomLevel cuối cùng khi ngón tay nhấc ra khỏi màn hình
         if (DataContext is ComicReaderViewModel vm)
@@ -1088,6 +1182,8 @@ public partial class ComicReaderControl : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        ResetIsolatedZoom(false);
+        _activePageContainers.Clear();
         StopKineticScroll();
         DeactivateAutoScrollHelper();
     }
@@ -1983,6 +2079,8 @@ public partial class ComicReaderControl : UserControl
             {
                 if (vm.IsLoadingChapter)
                 {
+                    ResetIsolatedZoom(false);
+                    _activePageContainers.Clear();
                     StopKineticScroll();
                     _isProgrammaticScroll = true;
                     _suppressScrollChangedUntilTick = Environment.TickCount64 + 1500;
@@ -2487,13 +2585,27 @@ public partial class ComicReaderControl : UserControl
 
     private void OnPageContainerAttached(object? sender, VisualTreeAttachmentEventArgs e)
     {
+        if (sender is Control ctrl && ctrl.DataContext is ReaderPageItem pageItem)
+        {
+            _activePageContainers[pageItem.Index] = ctrl;
+            ctrl.DetachedFromVisualTree += (_, _) =>
+            {
+                _activePageContainers.Remove(pageItem.Index);
+                if (ReferenceEquals(_isolatedZoomContainer, ctrl))
+                {
+                    _isolatedZoomContainer = null;
+                    _isolatedZoomedPageIndex = -1;
+                }
+            };
+        }
+
         if (_isPinching || Environment.TickCount64 < _pinchCooldownUntilTick) return;
         if (DataContext is ComicReaderViewModel vm && vm.IsPinchInteracting) return;
-        if (sender is Control ctrl &&
-            ctrl.DataContext is ReaderPageItem pageItem &&
+        if (sender is Control ctrl2 &&
+            ctrl2.DataContext is ReaderPageItem pageItem2 &&
             DataContext is ComicReaderViewModel vmOk)
         {
-            _ = vmOk.EnsureSinglePageLoadedAsync(pageItem);
+            _ = vmOk.EnsureSinglePageLoadedAsync(pageItem2);
         }
     }
 
@@ -3075,6 +3187,26 @@ public partial class ComicReaderControl : UserControl
         _panLastPoint = currentPoint;
         _lastUserScrollInputTick = now;
 
+        // HỆ THỐNG ZOOM 1B: KHI TRANG ĐANG ZOOM CÔ LẬP (> 1.05), CHO PHÉP DÙNG 1 NGÓN TAY PAN TỰ DO XEM CÁC GÓC TRANG
+        if (_isPanDragging && _isolatedZoomedPageIndex >= 0 && _isolatedZoomContainer != null && _isolatedCurrentZoom > 1.05 && _isolatedTranslateTransform != null)
+        {
+            _isolatedPanX += deltaX;
+            _isolatedPanY += deltaY;
+
+            double boundsW = _isolatedZoomContainer.Bounds.Width;
+            double boundsH = _isolatedZoomContainer.Bounds.Height;
+            double maxPanX = Math.Max(0, (boundsW * _isolatedCurrentZoom - boundsW) * 0.5);
+            double maxPanY = Math.Max(0, (boundsH * _isolatedCurrentZoom - boundsH) * 0.5);
+
+            _isolatedPanX = Math.Clamp(_isolatedPanX, -maxPanX, maxPanX);
+            _isolatedPanY = Math.Clamp(_isolatedPanY, -maxPanY, maxPanY);
+
+            _isolatedTranslateTransform.X = _isolatedPanX;
+            _isolatedTranslateTransform.Y = _isolatedPanY;
+            e.Handled = true;
+            return;
+        }
+
         if (vm.IsScrollMode)
         {
             var scrollViewer = GetReaderScrollViewer();
@@ -3355,6 +3487,13 @@ public partial class ComicReaderControl : UserControl
     public void PerformDoubleTapZoom(Point releasePoint)
     {
         if (DataContext is not ComicReaderViewModel vm) return;
+
+        // HỆ THỐNG ZOOM 1B: NẾU ĐANG CÓ TRANG ZOOM CÔ LẬP, DOUBLE TAP LẬP TỨC RESET VỀ 100% PHẲNG PHIU MƯỢT MÀ
+        if (_isolatedZoomedPageIndex >= 0 || _isolatedCurrentZoom > 1.05)
+        {
+            ResetIsolatedZoom(false);
+            return;
+        }
 
         int savedPageIndex = vm.CurrentPageIndex;
         double oldZoom = vm.ZoomLevel;
@@ -4246,6 +4385,7 @@ public partial class ComicReaderControl : UserControl
                 break;
 
             case "ResetZoom":
+                ResetIsolatedZoom(false);
                 vm.ResetZoom();
                 break;
 

@@ -78,10 +78,19 @@ public class ImageEnhancerService
 
             if (File.Exists(tempPath) && new FileInfo(tempPath).Length > 0)
             {
-                string finalPath = Path.ChangeExtension(filePath, targetExt);
+                string dir = Path.GetDirectoryName(filePath) ?? string.Empty;
+                string baseName = Path.GetFileNameWithoutExtension(filePath);
+                if (!baseName.EndsWith("-convert", StringComparison.OrdinalIgnoreCase))
+                {
+                    baseName += "-convert";
+                }
+                string finalPath = Path.Combine(dir, baseName + targetExt);
                 if (!string.Equals(finalPath, filePath, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (File.Exists(filePath)) File.Delete(filePath);
+                    if (File.Exists(filePath))
+                    {
+                        try { File.Delete(filePath); } catch { }
+                    }
                 }
                 File.Move(tempPath, finalPath, true);
                 finalFilePath = finalPath;
