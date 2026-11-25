@@ -475,17 +475,20 @@ public partial class App : Application
     private static async Task RunPinchThuMucTestAsync(IClassicDesktopStyleApplicationLifetime desktop)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        string dirPath = @"T:\[HDD T]\zfaststone capture\Thư mục";
-        if (!Directory.Exists(dirPath))
+        string pdfPath = @"T:\[HDD T]\xnconvert\uploaded\chúa tể tam giới.pdf";
+        string folder1 = @"T:\[HDD T]\zfaststone capture\Yêu thần ký";
+        string folder2 = @"T:\test jpg";
+        string targetPath = File.Exists(pdfPath) ? pdfPath : (Directory.Exists(folder1) ? folder1 : folder2);
+        if (!File.Exists(targetPath) && !Directory.Exists(targetPath))
         {
-            Console.WriteLine($"[TEST ERROR] Directory not found: {dirPath}");
+            Console.WriteLine($"[TEST ERROR] Target test path not found: {targetPath}");
             desktop.Shutdown(1);
             return;
         }
 
-        Console.WriteLine($"[TEST START] Loading folder images: {dirPath}");
+        Console.WriteLine($"[TEST START] Loading comic test resource: {targetPath}");
         var scanner = new LibraryScannerService();
-        var quickComic = scanner.CreateQuickComicFromPath(dirPath);
+        var quickComic = scanner.CreateQuickComicFromPath(targetPath);
         if (quickComic == null || quickComic.Chapters.Count == 0)
         {
             Console.WriteLine("[TEST ERROR] No chapters or images found in directory!");
@@ -584,11 +587,15 @@ public partial class App : Application
             double jitter = Math.Abs(anchorScreenY - centerY);
             bool jitterOk = jitter <= 5.0; // Độ lệch điểm chạm dưới ngón tay <= 5.0px (ổn định tuyệt đối)
 
+            double svExtentH = sv?.Extent.Height ?? 0;
+            double svViewportH = sv?.Viewport.Height ?? 0;
+            double targetOffsetYRecorded = readerControl.PinchTargetOffsetY;
+
             bool pass = pageMatched && jitterOk;
             if (!pass) allPassed = false;
 
             string direction = step < 10 ? "ZoomIn" : "ZoomOut";
-            string logLine = $"[PINCH 20-STEPS TRACE {step + 1:D2}/20 | {direction}] Mult={mult:0.00} | Zoom={postZoom * 100:0}% | Page={postIndex} (Exp={targetIndex}) | OffsetY={curOffsetY:0.0} | Jitter={jitter:0.1}px -> {(pass ? "PASS ✅ ỔN ĐỊNH, KHÔNG GIẬT NHẢY" : "FAIL ❌ BỊ LỆCH HOẶC GIẬT NHẢY!")}";
+            string logLine = $"[PINCH 20-STEPS TRACE {step + 1:D2}/20 | {direction}] Mult={mult:0.00} | Zoom={postZoom * 100:0}% | Page={postIndex} (Exp={targetIndex}) | TargetOffsetY={targetOffsetYRecorded:0.0} | OffsetY={curOffsetY:0.0} | ExtentH={svExtentH:0.0} | VpH={svViewportH:0.0} | AnchorDocY={anchorDocY:0.0} | Jitter={jitter:0.1}px -> {(pass ? "PASS ✅ ỔN ĐỊNH, KHÔNG GIẬT NHẢY" : "FAIL ❌ BỊ LỆCH HOẶC GIẬT NHẢY!")}";
             Console.WriteLine(logLine);
             traceLogs.Add(logLine);
         }
@@ -605,6 +612,37 @@ public partial class App : Application
         string finalLog = $"[PINCH RELEASE TEST] FinalPage={finalIndex} (Expected={targetIndex}) -> {(finalMatched ? "PASS ✅ GIỮ NGUYÊN TRANG" : "FAIL ❌ BỊ TUA KHI NHẤC TAY!")}";
         Console.WriteLine(finalLog);
         traceLogs.Add(finalLog);
+
+        // Chờ nạp ảnh và kiểm tra tự động nạp trang cho cụm 4 trang xung quanh
+        await Task.Delay(1000);
+        bool windowPagesLoaded = true;
+        int checkStart = Math.Max(0, targetIndex - 2);
+        int checkEnd = Math.Min(readerVm.Pages.Count - 1, targetIndex + 2);
+        for (int i = checkStart; i <= checkEnd; i++)
+        {
+            if (!readerVm.Pages[i].IsLoaded)
+            {
+                windowPagesLoaded = false;
+            }
+        }
+        string loadLog = $"[AUTO-LOAD 4 PAGES CHECK] Pages [{checkStart}..{checkEnd}] All Loaded: {windowPagesLoaded} -> {(windowPagesLoaded ? "PASS ✅ TỰ NẠP ẢNH ĐẦY ĐỦ, KHÔNG BỊ 'ĐANG TẢI TRANG'" : "FAIL ❌ CÓ TRANG CHƯA NẠP")}";
+        Console.WriteLine(loadLog);
+        traceLogs.Add(loadLog);
+        if (!windowPagesLoaded) allPassed = false;
+
+        // Kiểm tra cuộn tiếp sang trang tiếp theo xem có tự động nạp ảnh không:
+        if (readerVm.Pages.Count > 5)
+        {
+            Console.WriteLine("[TEST] Scrolling forward to Page Index 5...");
+            readerVm.CurrentPageIndex = 5;
+            readerVm.RequestScrollToPage(5);
+            await Task.Delay(1500);
+            bool scrollPageLoaded = readerVm.Pages[5].IsLoaded;
+            string scrollLoadLog = $"[AUTO-LOAD ON SCROLL CHECK] Page 5 Loaded: {scrollPageLoaded} -> {(scrollPageLoaded ? "PASS ✅ CUỘN TỚI TỰ ĐỘNG NẠP TRANG THÀNH CÔNG" : "FAIL ❌ BỊ ĐỨNG Ở 'ĐANG TẢI TRANG'")}";
+            Console.WriteLine(scrollLoadLog);
+            traceLogs.Add(scrollLoadLog);
+            if (!scrollPageLoaded) allPassed = false;
+        }
 
         string resultSummary = allPassed
             ? "\n=========================================\n🎉 KẾT QUẢ TEST PINCH 20 LẦN: 100% PASS! KHÔNG HỀ GIẬT NHẢY HAY TUA TRANG!\n========================================="

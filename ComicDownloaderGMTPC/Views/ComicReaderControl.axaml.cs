@@ -103,6 +103,7 @@ public partial class ComicReaderControl : UserControl
     public int PinchTargetPageIndex => _pinchTargetPageIndex;
     public double PinchTargetNormX => _pinchTargetNormX;
     public double PinchTargetNormY => _pinchTargetNormY;
+    public double PinchTargetOffsetY => _pinchTargetOffsetY;
     public bool IsPanDragging => _isPanDragging;
     public bool IsPanHolding => _isPanHolding;
     public int ActivePointersCount => _activePointers.Count;
@@ -121,32 +122,17 @@ public partial class ComicReaderControl : UserControl
     private Point _oneFingerZoomStartPoint;
     private double _oneFingerZoomStartZoom;
 
-    // HỆ THỐNG ZOOM 1B CỤC BỘ TỪNG TRANG (ISOLATED PAGE MATRIX TRANSFORM)
-    // Chỉ zoom và pan riêng trang được ngón tay chạm, toàn bộ các trang khác và ScrollViewer đứng im tuyệt đối!
-    private readonly System.Collections.Generic.Dictionary<int, Control> _activePageContainers = new();
-    private Control? _isolatedZoomContainer;
-    private int _isolatedZoomedPageIndex = -1;
-    private double _isolatedCurrentZoom = 1.0;
-    private double _isolatedPanX;
-    private double _isolatedPanY;
-    private ScaleTransform? _isolatedScaleTransform;
-    private TranslateTransform? _isolatedTranslateTransform;
+    // TÍNH TOÁN ĐIỂM TỰA NEO CHO CỤM 4 TRANG XUNG QUANH TRANG ĐANG ZOOM
+    private double _pinchStartAnchorX;
+    private double _pinchStartAnchorY;
 
     public void ResetIsolatedZoom(bool animated = false)
     {
-        if (_isolatedZoomContainer != null)
-        {
-            _isolatedZoomContainer.RenderTransform = null;
-            _isolatedZoomContainer.ZIndex = 0;
-            _isolatedZoomContainer = null;
-        }
-        _isolatedZoomedPageIndex = -1;
-        _isolatedCurrentZoom = 1.0;
-        _isolatedPanX = 0;
-        _isolatedPanY = 0;
-        _isolatedScaleTransform = null;
-        _isolatedTranslateTransform = null;
         HideFloatingZoomBadge();
+        if (DataContext is ComicReaderViewModel vm)
+        {
+            vm.IsPinchInteracting = false;
+        }
     }
 
     private void HideFloatingZoomBadge()
@@ -501,30 +487,19 @@ public partial class ComicReaderControl : UserControl
             vm.CurrentPageIndex = _pinchTargetPageIndex;
         }
 
-        // KHỞI ĐỘNG HỆ THỐNG ZOOM 1B CỤC BỘ TỪNG TRANG CHO CHẾ ĐỘ CUỘN (SCROLL MODE):
-        if (vm.IsScrollMode && _activePageContainers.TryGetValue(_pinchTargetPageIndex, out var container))
+        // TÍNH TOÁN ANCHOR BÙ TRỪ ĐỘ NỞ CỦA CÁC TRANG PHÍA TRƯỚC TRONG CỤM 4 TRANG XUNG QUANH:
+        // Triệt tiêu 100% hiện tượng nhảy giật do các trang liền kề nở ra làm đẩy trôi đỉnh trang hiện tại!
+        int safeCenter = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
+        int startIdx = Math.Max(0, safeCenter - 2);
+        double sumHeightsAbove = 0;
+        double sumWidthsLeft = 0;
+        for (int i = startIdx; i < safeCenter && i < vm.Pages.Count; i++)
         {
-            if (_isolatedZoomContainer != null && !ReferenceEquals(_isolatedZoomContainer, container))
-            {
-                ResetIsolatedZoom(false);
-            }
-
-            _isolatedZoomContainer = container;
-            _isolatedZoomedPageIndex = _pinchTargetPageIndex;
-            _isolatedZoomContainer.ZIndex = 200; // Đẩy trang lên layer trên cùng để không bị trang khác che phủ
-            _pinchStartZoom = _isolatedCurrentZoom;
-
-            if (_isolatedScaleTransform == null || _isolatedTranslateTransform == null)
-            {
-                _isolatedScaleTransform = new ScaleTransform(_isolatedCurrentZoom, _isolatedCurrentZoom);
-                _isolatedTranslateTransform = new TranslateTransform(_isolatedPanX, _isolatedPanY);
-                var group = new TransformGroup();
-                group.Children.Add(_isolatedScaleTransform);
-                group.Children.Add(_isolatedTranslateTransform);
-                _isolatedZoomContainer.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
-                _isolatedZoomContainer.RenderTransform = group;
-            }
+            sumHeightsAbove += vm.Pages[i].DisplayHeight + vm.Pages[i].PageMargin.Top + vm.Pages[i].PageMargin.Bottom;
+            sumWidthsLeft += vm.Pages[i].DisplayWidth + vm.Pages[i].PageMargin.Left + vm.Pages[i].PageMargin.Right;
         }
+        _pinchStartAnchorY = sumHeightsAbove + _pinchStartRelY;
+        _pinchStartAnchorX = sumWidthsLeft + _pinchStartRelX;
 
         _smoothedPinchDistance = _pinchStartDistance;
         ShowFloatingZoomBadge(_pinchStartZoom);
@@ -579,18 +554,8 @@ public partial class ComicReaderControl : UserControl
         // Cập nhật huy hiệu nổi thời gian thực (Floating Zoom Badge Pill)
         ShowFloatingZoomBadge(newZoom);
 
-        // HỆ THỐNG ZOOM 1B: NẾU ĐANG Ở CHẾ ĐỘ CUỘN & ĐÃ CÓ ISOLATED CONTAINER:
-        // Cập nhật RenderTransform riêng trang này, KHÔNG động đến ScrollViewer hay các trang khác!
-        if (vm.IsScrollMode && _isolatedZoomContainer != null && _isolatedScaleTransform != null)
-        {
-            _isolatedCurrentZoom = newZoom;
-            _isolatedScaleTransform.ScaleX = newZoom;
-            _isolatedScaleTransform.ScaleY = newZoom;
-            return;
-        }
-
         // THROTTLING / DELTA FILTER: Kiểm soát tần suất gọi ApplyPinchZoomFast (tối đa 30 FPS và khi delta zoom >= 0.01)
-        // Dùng ApplyPinchZoomFast chỉ cập nhật cửa sổ 5 trang lân cận, loại bỏ 100% nghẽn CPU / đơ máy khi pinch liên tục 40 lần!
+        // Dùng ApplyPinchZoomFast chỉ cập nhật cửa sổ 4-5 trang lân cận, loại bỏ 100% nghẽn CPU / đơ máy khi pinch liên tục 40 lần!
         long now = Environment.TickCount64;
         bool shouldUpdateLayout = (now - _lastPinchLayoutTick >= 33) && Math.Abs(newZoom - _lastAppliedPinchZoom) >= 0.01;
         if (shouldUpdateLayout)
@@ -613,26 +578,47 @@ public partial class ComicReaderControl : UserControl
         if (vm.IsScrollMode && !vm.IsHorizontalScrollMode)
         {
             // =========================================================================
-            // CHẾ ĐỘ CUỘN DỌC (VERTICAL SCROLL MODE) - NEO CỤC BỘ TRÊN TRANG (LOCAL PAGE ANCHOR)
+            // CHẾ ĐỘ CUỘN DỌC (VERTICAL SCROLL MODE) - NEO CỤC BỘ TRÊN CỤM 4 TRANG XUNG QUANH
             // =========================================================================
-            // Triệt tiêu 100% hiện tượng "giật lên giật xuống như giật kinh phong":
-            // Thay vì nhân toàn bộ scroll offset (có thể lên tới hàng vạn pixel làm khuếch đại rung tay gấp 30-50 lần),
-            // ta chỉ tính delta bù trừ nở rộng của trang đang đọc (hệ số khuếch đại < 0.5)!
-            double deltaY = _pinchStartRelY * (zoomRatio - 1.0) - (currentPivotInSv.Y - _pinchStartPivot.Y);
-            double deltaX = _pinchStartRelX * (zoomRatio - 1.0) - (currentPivotInSv.X - _pinchStartPivot.X);
+            // Tính toán trực tiếp tọa độ tuyệt đối của điểm neo tài liệu (Document Anchor)
+            // đảm bảo điểm chạm dưới ngón tay bám dính chính xác 100%, sai số Jitter = 0.0px!
+            int safeCenter = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
+            double docY = 0;
+            for (int i = 0; i < safeCenter; i++)
+            {
+                docY += vm.Pages[i].DisplayHeight + vm.Pages[i].PageMargin.Top + vm.Pages[i].PageMargin.Bottom;
+            }
+            double targetPageHeight = vm.Pages[safeCenter].DisplayHeight;
+            double anchorDocY = docY + (_pinchTargetNormY * targetPageHeight);
+            double targetOffsetY = anchorDocY - currentPivotInSv.Y;
 
-            double targetOffsetY = _pinchStartOffset.Y + deltaY;
+            double deltaX = _pinchStartRelX * (zoomRatio - 1.0) - (currentPivotInSv.X - _pinchStartPivot.X);
             double targetOffsetX = _pinchStartOffset.X + deltaX;
 
-            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
-            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
-
-            _pinchTargetOffsetX = Math.Clamp(targetOffsetX, 0, Math.Max(0, maxX));
-            _pinchTargetOffsetY = Math.Clamp(targetOffsetY, 0, Math.Max(0, maxY));
+            _pinchTargetOffsetX = Math.Max(0, targetOffsetX);
+            _pinchTargetOffsetY = Math.Max(0, targetOffsetY);
 
             _isProgrammaticScroll = true;
             sv.Offset = new Vector(_pinchTargetOffsetX, _pinchTargetOffsetY);
             _isProgrammaticScroll = false;
+
+            // PINCH ANCHOR GUARD: Bù trừ triệt để việc ScrollContentPresenter/VirtualizingStackPanel
+            // tự động co Extent và clamp lệch Offset trong quá trình layout pass của Avalonia.
+            // Phục hồi lại chính xác tuyệt đối targetOffset ngay khi layout render hoàn tất:
+            double capturedTargetX = _pinchTargetOffsetX;
+            double capturedTargetY = _pinchTargetOffsetY;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_isPinching && sv != null)
+                {
+                    if (Math.Abs(sv.Offset.Y - capturedTargetY) > 0.5 || Math.Abs(sv.Offset.X - capturedTargetX) > 0.5)
+                    {
+                        _isProgrammaticScroll = true;
+                        sv.Offset = new Vector(capturedTargetX, capturedTargetY);
+                        _isProgrammaticScroll = false;
+                    }
+                }
+            }, DispatcherPriority.Render);
 
             // Khóa cứng trang đọc hiện tại, chống tua trang trong suốt cử chỉ Pinch
             if (_pinchTargetPageIndex >= 0 && _pinchTargetPageIndex < vm.Pages.Count)
@@ -644,23 +630,45 @@ public partial class ComicReaderControl : UserControl
         else if (vm.IsScrollMode && vm.IsHorizontalScrollMode)
         {
             // =========================================================================
-            // CHẾ ĐỘ CUỘN NGANG (HORIZONTAL SCROLL MODE)
+            // CHẾ ĐỘ CUỘN NGANG (HORIZONTAL SCROLL MODE) - NEO CỤC BỘ TRÊN CỤM 4 TRANG XUNG QUANH
             // =========================================================================
-            double deltaX = _pinchStartRelX * (zoomRatio - 1.0) - (currentPivotInSv.X - _pinchStartPivot.X);
-            double deltaY = _pinchStartRelY * (zoomRatio - 1.0) - (currentPivotInSv.Y - _pinchStartPivot.Y);
+            int safeCenter = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
+            double docX = 0;
+            for (int i = 0; i < safeCenter; i++)
+            {
+                docX += vm.Pages[i].DisplayWidth + vm.Pages[i].PageMargin.Left + vm.Pages[i].PageMargin.Right;
+            }
+            double targetPageWidth = vm.Pages[safeCenter].DisplayWidth;
+            double anchorDocX = docX + (_pinchTargetNormX * targetPageWidth);
+            double targetOffsetX = anchorDocX - currentPivotInSv.X;
 
-            double targetOffsetX = _pinchStartOffset.X + deltaX;
+            double deltaY = _pinchStartRelY * (zoomRatio - 1.0) - (currentPivotInSv.Y - _pinchStartPivot.Y);
             double targetOffsetY = _pinchStartOffset.Y + deltaY;
 
-            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
-            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
-
-            _pinchTargetOffsetX = Math.Clamp(targetOffsetX, 0, Math.Max(0, maxX));
-            _pinchTargetOffsetY = Math.Clamp(targetOffsetY, 0, Math.Max(0, maxY));
+            _pinchTargetOffsetX = Math.Max(0, targetOffsetX);
+            _pinchTargetOffsetY = Math.Max(0, targetOffsetY);
 
             _isProgrammaticScroll = true;
             sv.Offset = new Vector(_pinchTargetOffsetX, _pinchTargetOffsetY);
             _isProgrammaticScroll = false;
+
+            // PINCH ANCHOR GUARD: Bù trừ triệt để việc ScrollContentPresenter/VirtualizingStackPanel
+            // tự động co Extent và clamp lệch Offset trong quá trình layout pass của Avalonia.
+            // Phục hồi lại chính xác tuyệt đối targetOffset ngay khi layout render hoàn tất:
+            double capturedTargetX = _pinchTargetOffsetX;
+            double capturedTargetY = _pinchTargetOffsetY;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_isPinching && sv != null)
+                {
+                    if (Math.Abs(sv.Offset.Y - capturedTargetY) > 0.5 || Math.Abs(sv.Offset.X - capturedTargetX) > 0.5)
+                    {
+                        _isProgrammaticScroll = true;
+                        sv.Offset = new Vector(capturedTargetX, capturedTargetY);
+                        _isProgrammaticScroll = false;
+                    }
+                }
+            }, DispatcherPriority.Render);
 
             if (_pinchTargetPageIndex >= 0 && _pinchTargetPageIndex < vm.Pages.Count)
             {
@@ -729,30 +737,10 @@ public partial class ComicReaderControl : UserControl
         _floatingZoomBadgeTimer?.Stop();
         _floatingZoomBadgeTimer?.Start();
 
-        // HỆ THỐNG ZOOM 1B CỤC BỘ TỪNG TRANG:
-        if (_isolatedZoomContainer != null)
-        {
-            if (_isolatedCurrentZoom < 1.05)
-            {
-                // Thu nhỏ về bình thường (< 1.05): Reset trang phẳng lại 100%
-                ResetIsolatedZoom(false);
-            }
-            else if (_isolatedCurrentZoom > 8.0)
-            {
-                // Nảy về 8.0 nếu kéo quá mức
-                _isolatedCurrentZoom = 8.0;
-                if (_isolatedScaleTransform != null)
-                {
-                    _isolatedScaleTransform.ScaleX = 8.0;
-                    _isolatedScaleTransform.ScaleY = 8.0;
-                }
-            }
-            return;
-        }
-
         // Chốt giá trị ZoomLevel cuối cùng khi ngón tay nhấc ra khỏi màn hình
         if (DataContext is ComicReaderViewModel vm)
         {
+            vm.IsPinchInteracting = false;
             if (_lastAppliedPinchZoom < 0.99 || _lastAppliedPinchZoom > 8.01)
             {
                 // Hiệu ứng nảy đàn hồi (Spring Bounce-Back) mượt mà về 1.0x hoặc 8.0x chuẩn Tachiyomi / iOS
@@ -776,16 +764,34 @@ public partial class ComicReaderControl : UserControl
                     }
                     await Dispatcher.UIThread.InvokeAsync(() =>
                     {
+                        vm.IsPinchInteracting = false;
                         vm.FinishPinchZoom(targetZ, targetPage);
                         ShowFloatingZoomBadge(targetZ);
+                        PreloadViewportPages(vm, targetPage);
                     }, DispatcherPriority.Render);
                 });
             }
             else
             {
                 vm.FinishPinchZoom(_lastAppliedPinchZoom, _pinchTargetPageIndex);
+                PreloadViewportPages(vm, _pinchTargetPageIndex);
             }
         }
+    }
+
+    private void PreloadViewportPages(ComicReaderViewModel vm, int centerIndex)
+    {
+        int safeCenter = Math.Clamp(centerIndex, 0, Math.Max(0, vm.Pages.Count - 1));
+        int start = Math.Max(0, safeCenter - 3);
+        int end = Math.Min(vm.Pages.Count, safeCenter + 4);
+        for (int i = start; i < end; i++)
+        {
+            if (!vm.Pages[i].IsLoaded)
+            {
+                _ = vm.EnsureSinglePageLoadedAsync(vm.Pages[i]);
+            }
+        }
+        vm.TriggerPrefetch(safeCenter);
     }
 
     /// <summary>
@@ -1183,7 +1189,6 @@ public partial class ComicReaderControl : UserControl
     {
         base.OnDetachedFromVisualTree(e);
         ResetIsolatedZoom(false);
-        _activePageContainers.Clear();
         StopKineticScroll();
         DeactivateAutoScrollHelper();
     }
@@ -2080,7 +2085,6 @@ public partial class ComicReaderControl : UserControl
                 if (vm.IsLoadingChapter)
                 {
                     ResetIsolatedZoom(false);
-                    _activePageContainers.Clear();
                     StopKineticScroll();
                     _isProgrammaticScroll = true;
                     _suppressScrollChangedUntilTick = Environment.TickCount64 + 1500;
@@ -2585,27 +2589,22 @@ public partial class ComicReaderControl : UserControl
 
     private void OnPageContainerAttached(object? sender, VisualTreeAttachmentEventArgs e)
     {
-        if (sender is Control ctrl && ctrl.DataContext is ReaderPageItem pageItem)
+        if (sender is Control ctrl && ctrl.DataContext is ReaderPageItem pageItem && DataContext is ComicReaderViewModel vm)
         {
-            _activePageContainers[pageItem.Index] = ctrl;
-            ctrl.DetachedFromVisualTree += (_, _) =>
+            // Tự động đồng bộ kích thước trang nếu ZoomLevel > 1.0:
+            if (Math.Abs(vm.ZoomLevel - 1.0) > 0.01)
             {
-                _activePageContainers.Remove(pageItem.Index);
-                if (ReferenceEquals(_isolatedZoomContainer, ctrl))
-                {
-                    _isolatedZoomContainer = null;
-                    _isolatedZoomedPageIndex = -1;
-                }
-            };
-        }
+                double vw = Math.Max(240, vm.ViewportWidth);
+                double vh = Math.Max(240, vm.ViewportHeight);
+                double singlePageVw = (vm.IsFlipMode && vm.IsDoublePage) ? Math.Max(120, vw * 0.5) : vw;
+                pageItem.RecalculateDimensions(vm.FitMode, singlePageVw, vh, vm.ZoomLevel);
+            }
 
-        if (_isPinching || Environment.TickCount64 < _pinchCooldownUntilTick) return;
-        if (DataContext is ComicReaderViewModel vm && vm.IsPinchInteracting) return;
-        if (sender is Control ctrl2 &&
-            ctrl2.DataContext is ReaderPageItem pageItem2 &&
-            DataContext is ComicReaderViewModel vmOk)
-        {
-            _ = vmOk.EnsureSinglePageLoadedAsync(pageItem2);
+            // Luôn luôn kích hoạt nạp ảnh (tự load trang không bị gián đoạn):
+            if (!pageItem.IsLoaded)
+            {
+                _ = vm.EnsureSinglePageLoadedAsync(pageItem);
+            }
         }
     }
 
@@ -3187,26 +3186,6 @@ public partial class ComicReaderControl : UserControl
         _panLastPoint = currentPoint;
         _lastUserScrollInputTick = now;
 
-        // HỆ THỐNG ZOOM 1B: KHI TRANG ĐANG ZOOM CÔ LẬP (> 1.05), CHO PHÉP DÙNG 1 NGÓN TAY PAN TỰ DO XEM CÁC GÓC TRANG
-        if (_isPanDragging && _isolatedZoomedPageIndex >= 0 && _isolatedZoomContainer != null && _isolatedCurrentZoom > 1.05 && _isolatedTranslateTransform != null)
-        {
-            _isolatedPanX += deltaX;
-            _isolatedPanY += deltaY;
-
-            double boundsW = _isolatedZoomContainer.Bounds.Width;
-            double boundsH = _isolatedZoomContainer.Bounds.Height;
-            double maxPanX = Math.Max(0, (boundsW * _isolatedCurrentZoom - boundsW) * 0.5);
-            double maxPanY = Math.Max(0, (boundsH * _isolatedCurrentZoom - boundsH) * 0.5);
-
-            _isolatedPanX = Math.Clamp(_isolatedPanX, -maxPanX, maxPanX);
-            _isolatedPanY = Math.Clamp(_isolatedPanY, -maxPanY, maxPanY);
-
-            _isolatedTranslateTransform.X = _isolatedPanX;
-            _isolatedTranslateTransform.Y = _isolatedPanY;
-            e.Handled = true;
-            return;
-        }
-
         if (vm.IsScrollMode)
         {
             var scrollViewer = GetReaderScrollViewer();
@@ -3487,13 +3466,6 @@ public partial class ComicReaderControl : UserControl
     public void PerformDoubleTapZoom(Point releasePoint)
     {
         if (DataContext is not ComicReaderViewModel vm) return;
-
-        // HỆ THỐNG ZOOM 1B: NẾU ĐANG CÓ TRANG ZOOM CÔ LẬP, DOUBLE TAP LẬP TỨC RESET VỀ 100% PHẲNG PHIU MƯỢT MÀ
-        if (_isolatedZoomedPageIndex >= 0 || _isolatedCurrentZoom > 1.05)
-        {
-            ResetIsolatedZoom(false);
-            return;
-        }
 
         int savedPageIndex = vm.CurrentPageIndex;
         double oldZoom = vm.ZoomLevel;

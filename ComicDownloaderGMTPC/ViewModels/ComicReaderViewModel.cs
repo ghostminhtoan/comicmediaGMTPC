@@ -1921,6 +1921,9 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
 
+    public double ViewportWidth => _viewportWidth;
+    public double ViewportHeight => _viewportHeight;
+
     public void UpdateViewportDimensions(double width, double height)
 
     {
@@ -6433,7 +6436,7 @@ public partial class ComicReaderViewModel : ViewModelBase
         }
     }
 
-    private void TriggerPrefetch(int centerIndex)
+    public void TriggerPrefetch(int centerIndex)
 
     {
 
@@ -6514,18 +6517,17 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     public async Task EnsureSinglePageLoadedAsync(ReaderPageItem? item)
-
     {
+        if (item == null || item.IsLoaded) return;
 
-        if (item == null || item.IsLoaded || IsPinchInteracting) return;
+        // Trong lúc đang co giãn 2 ngón tay, vẫn luôn ưu tiên nạp 4 trang xung quanh tâm viewport
+        if (IsPinchInteracting && Math.Abs(item.Index - CurrentPageIndex) > 3) return;
 
-        // Chống tràn hàng đợi giải mã khi Zoom Out: chỉ nạp các trang trong bán kính 8 trang quanh trang hiện tại
-        if (Math.Abs(item.Index - CurrentPageIndex) > 8) return;
+        // Bán kính nạp an toàn quanh trang đang đọc
+        if (Math.Abs(item.Index - CurrentPageIndex) > 12) return;
 
         var ct = _loadCts?.Token ?? CancellationToken.None;
-
         await _readerService.EnsurePageLoadedAsync(item, ct);
-
     }
 
 
