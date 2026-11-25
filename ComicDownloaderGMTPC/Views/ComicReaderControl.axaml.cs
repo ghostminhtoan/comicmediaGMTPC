@@ -134,6 +134,8 @@ public partial class ComicReaderControl : UserControl
     // TÍNH TOÁN ĐIỂM TỰA NEO CHO CỤM 4 TRANG XUNG QUANH TRANG ĐANG ZOOM
     private double _pinchStartAnchorX;
     private double _pinchStartAnchorY;
+    private double _pinchStartDocX;
+    private double _pinchStartDocY;
 
     public void ResetIsolatedZoom(bool animated = false)
     {
@@ -418,6 +420,8 @@ public partial class ComicReaderControl : UserControl
             if (ptSv.HasValue) pivotInSv = ptSv.Value;
         }
         _pinchStartPivot = pivotInSv;
+        _pinchStartDocX = _pinchStartOffset.X + _pinchStartPivot.X;
+        _pinchStartDocY = _pinchStartOffset.Y + _pinchStartPivot.Y;
 
         Point inLb = currentPivot;
         var lb = GetActiveReaderListBox();
@@ -488,12 +492,6 @@ public partial class ComicReaderControl : UserControl
         else
         {
             _pinchTargetNormX = 0.5;
-        }
-
-        // Khóa cứng trang đang đọc vào chính trang mà ngón tay đang chạm lên:
-        if (_pinchTargetPageIndex >= 0 && _pinchTargetPageIndex < vm.Pages.Count)
-        {
-            vm.CurrentPageIndex = _pinchTargetPageIndex;
         }
 
         // TÍNH TOÁN ANCHOR BÙ TRỪ ĐỘ NỞ CỦA CÁC TRANG PHÍA TRƯỚC TRONG CỤM 4 TRANG XUNG QUANH:
@@ -587,25 +585,28 @@ public partial class ComicReaderControl : UserControl
         if (vm.IsScrollMode && !vm.IsHorizontalScrollMode)
         {
             // =========================================================================
-            // CHẾ ĐỘ CUỘN DỌC (VERTICAL SCROLL MODE) - NEO CỤC BỘ TRÊN CỤM 4 TRANG XUNG QUANH
+            // CHẾ ĐỘ CUỘN DỌC (VERTICAL SCROLL MODE) - BẢO TOÀN TỌA ĐỘ VẬT LÝ TUYỆT ĐỐI
             // =========================================================================
-            // Tính toán trực tiếp tọa độ tuyệt đối của điểm neo tài liệu (Document Anchor)
-            // đảm bảo điểm chạm dưới ngón tay bám dính chính xác 100%, sai số Jitter = 0.0px!
             int safeCenter = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
-            double docY = 0;
-            for (int i = 0; i < safeCenter; i++)
+            int startIdx = Math.Max(0, safeCenter - 2);
+            double fixedTopHeight = 0;
+            for (int i = 0; i < startIdx && i < vm.Pages.Count; i++)
             {
-                docY += vm.Pages[i].DisplayHeight + vm.Pages[i].PageMargin.Top + vm.Pages[i].PageMargin.Bottom;
+                fixedTopHeight += vm.Pages[i].DisplayHeight + vm.Pages[i].PageMargin.Top + vm.Pages[i].PageMargin.Bottom;
             }
-            double targetPageHeight = vm.Pages[safeCenter].DisplayHeight;
-            double anchorDocY = docY + (_pinchTargetNormY * targetPageHeight);
-            double targetOffsetY = anchorDocY - currentPivotInSv.Y;
+
+            double relativeStartDocY = Math.Max(0, _pinchStartDocY - fixedTopHeight);
+            double currentDocY = fixedTopHeight + (relativeStartDocY * zoomRatio);
+            double targetOffsetY = currentDocY - currentPivotInSv.Y;
 
             double deltaX = _pinchStartRelX * (zoomRatio - 1.0) - (currentPivotInSv.X - _pinchStartPivot.X);
             double targetOffsetX = _pinchStartOffset.X + deltaX;
 
-            _pinchTargetOffsetX = Math.Max(0, targetOffsetX);
-            _pinchTargetOffsetY = Math.Max(0, targetOffsetY);
+            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+
+            _pinchTargetOffsetX = Math.Clamp(targetOffsetX, 0, Math.Max(0, maxX));
+            _pinchTargetOffsetY = Math.Clamp(targetOffsetY, 0, Math.Max(0, maxY));
 
             _isProgrammaticScroll = true;
             sv.Offset = new Vector(_pinchTargetOffsetX, _pinchTargetOffsetY);
@@ -629,33 +630,33 @@ public partial class ComicReaderControl : UserControl
                 }
             }, DispatcherPriority.Render);
 
-            // Khóa cứng trang đọc hiện tại, chống tua trang trong suốt cử chỉ Pinch
-            if (_pinchTargetPageIndex >= 0 && _pinchTargetPageIndex < vm.Pages.Count)
-            {
-                vm.CurrentPageIndex = _pinchTargetPageIndex;
-            }
             _suppressScrollChangedUntilTick = Environment.TickCount64 + 600;
         }
         else if (vm.IsScrollMode && vm.IsHorizontalScrollMode)
         {
             // =========================================================================
-            // CHẾ ĐỘ CUỘN NGANG (HORIZONTAL SCROLL MODE) - NEO CỤC BỘ TRÊN CỤM 4 TRANG XUNG QUANH
+            // CHẾ ĐỘ CUỘN NGANG (HORIZONTAL SCROLL MODE) - BẢO TOÀN TỌA ĐỘ VẬT LÝ TUYỆT ĐỐI
             // =========================================================================
             int safeCenter = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
-            double docX = 0;
-            for (int i = 0; i < safeCenter; i++)
+            int startIdx = Math.Max(0, safeCenter - 2);
+            double fixedLeftWidth = 0;
+            for (int i = 0; i < startIdx && i < vm.Pages.Count; i++)
             {
-                docX += vm.Pages[i].DisplayWidth + vm.Pages[i].PageMargin.Left + vm.Pages[i].PageMargin.Right;
+                fixedLeftWidth += vm.Pages[i].DisplayWidth + vm.Pages[i].PageMargin.Left + vm.Pages[i].PageMargin.Right;
             }
-            double targetPageWidth = vm.Pages[safeCenter].DisplayWidth;
-            double anchorDocX = docX + (_pinchTargetNormX * targetPageWidth);
-            double targetOffsetX = anchorDocX - currentPivotInSv.X;
+
+            double relativeStartDocX = Math.Max(0, _pinchStartDocX - fixedLeftWidth);
+            double currentDocX = fixedLeftWidth + (relativeStartDocX * zoomRatio);
+            double targetOffsetX = currentDocX - currentPivotInSv.X;
 
             double deltaY = _pinchStartRelY * (zoomRatio - 1.0) - (currentPivotInSv.Y - _pinchStartPivot.Y);
             double targetOffsetY = _pinchStartOffset.Y + deltaY;
 
-            _pinchTargetOffsetX = Math.Max(0, targetOffsetX);
-            _pinchTargetOffsetY = Math.Max(0, targetOffsetY);
+            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+
+            _pinchTargetOffsetX = Math.Clamp(targetOffsetX, 0, Math.Max(0, maxX));
+            _pinchTargetOffsetY = Math.Clamp(targetOffsetY, 0, Math.Max(0, maxY));
 
             _isProgrammaticScroll = true;
             sv.Offset = new Vector(_pinchTargetOffsetX, _pinchTargetOffsetY);
@@ -679,10 +680,6 @@ public partial class ComicReaderControl : UserControl
                 }
             }, DispatcherPriority.Render);
 
-            if (_pinchTargetPageIndex >= 0 && _pinchTargetPageIndex < vm.Pages.Count)
-            {
-                vm.CurrentPageIndex = _pinchTargetPageIndex;
-            }
             _suppressScrollChangedUntilTick = Environment.TickCount64 + 600;
         }
         else
@@ -701,10 +698,6 @@ public partial class ComicReaderControl : UserControl
 
             sv.Offset = new Vector(Math.Clamp(targetX, 0, Math.Max(0, maxX)), Math.Clamp(targetY, 0, Math.Max(0, maxY)));
 
-            if (_pinchTargetPageIndex >= 0 && _pinchTargetPageIndex < vm.Pages.Count)
-            {
-                vm.CurrentPageIndex = _pinchTargetPageIndex;
-            }
             _suppressScrollChangedUntilTick = Environment.TickCount64 + 600;
         }
     }
@@ -2524,11 +2517,14 @@ public partial class ComicReaderControl : UserControl
                     if (vm.RightFlipPage != null) _ = vm.EnsureSinglePageLoadedAsync(vm.RightFlipPage);
                 }
 
-                if (vm.IsScrollMode && vm.Pages.Count > 0 && vm.CurrentPageIndex >= 0)
+                if (!_isPinching && !vm.IsPinchInteracting && vm.IsScrollMode && vm.Pages.Count > 0 && vm.CurrentPageIndex >= 0)
                 {
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
-                        OnVmScrollToPageRequested(vm.CurrentPageIndex);
+                        if (!_isPinching && !vm.IsPinchInteracting)
+                        {
+                            OnVmScrollToPageRequested(vm.CurrentPageIndex);
+                        }
                     }, Avalonia.Threading.DispatcherPriority.Loaded);
                 }
             }
@@ -2831,6 +2827,7 @@ public partial class ComicReaderControl : UserControl
     {
         StopKineticScroll();
         if (DataContext is not ComicReaderViewModel vm) return;
+        if (_isPinching || vm.IsPinchInteracting) return;
         if (pageIndex < 0 || pageIndex >= vm.Pages.Count) return;
 
         var listBox = GetActiveReaderListBox();
