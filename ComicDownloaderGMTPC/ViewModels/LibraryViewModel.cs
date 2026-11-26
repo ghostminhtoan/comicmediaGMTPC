@@ -1096,20 +1096,71 @@ public partial class LibraryViewModel : ViewModelBase
                 catch { }
             }
 
-            // 4. Pinned Folders
+            // 4. Pinned Folders (Mặc định luôn pin sẵn Downloads và ComicDownloads)
+            var defaultPins = new List<(string Title, string Path, string IconText, string IconColor)>();
+
+            // A. Thư mục Downloads
+            string downloadsPath = OperatingSystem.IsAndroid()
+                ? "/storage/emulated/0/Download"
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            if (Directory.Exists(downloadsPath))
+            {
+                defaultPins.Add(("Downloads", downloadsPath, "📥", "#38BDF8"));
+            }
+
+            // B. Thư mục ComicDownloads
+            string comicDownloadsPath = !string.IsNullOrWhiteSpace(DownloadEngineService.Instance.DownloadRoot)
+                ? DownloadEngineService.Instance.DownloadRoot
+                : (OperatingSystem.IsAndroid()
+                    ? "/storage/emulated/0/comicdownloads"
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "comicdownloads"));
+            if (!string.IsNullOrWhiteSpace(comicDownloadsPath) && Directory.Exists(comicDownloadsPath) &&
+                !string.Equals(comicDownloadsPath, downloadsPath, StringComparison.OrdinalIgnoreCase))
+            {
+                defaultPins.Add(("ComicDownloads", comicDownloadsPath, "📚", "#F59E0B"));
+            }
+
+            // Tự động ghi nhận các thư mục mặc định vào Pinned store nếu chưa có
+            var existingPinned = ReadProgressStore.Instance.GetPinnedFolders();
+            foreach (var dp in defaultPins)
+            {
+                if (!existingPinned.Any(p => string.Equals(p, dp.Path, StringComparison.OrdinalIgnoreCase)))
+                {
+                    ReadProgressStore.Instance.AddPinnedFolder(dp.Path);
+                }
+            }
+
             var pinned = ReadProgressStore.Instance.GetPinnedFolders();
+            var addedPinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var p in pinned)
             {
+                if (string.IsNullOrWhiteSpace(p) || !Directory.Exists(p) || addedPinned.Contains(p)) continue;
+                addedPinned.Add(p);
+
                 string name = Path.GetFileName(p.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                 if (string.IsNullOrWhiteSpace(name)) name = p;
+
+                string icon = "📌";
+                string color = "#A78BFA";
+                if (string.Equals(p, downloadsPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    icon = "📥";
+                    color = "#38BDF8";
+                }
+                else if (string.Equals(p, comicDownloadsPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    icon = "📚";
+                    color = "#F59E0B";
+                }
 
                 StorageItems.Add(new StorageItemModel
                 {
                     Type = StorageItemType.PinnedFolder,
                     Title = name,
                     Path = p,
-                    IconText = "📁",
-                    IconColor = "#A78BFA"
+                    IconText = icon,
+                    IconColor = color
                 });
             }
         }
@@ -2037,6 +2088,67 @@ public partial class LibraryViewModel : ViewModelBase
             CurrentDirectoryPath = targetDir;
             LoadDirectory(targetDir);
             SelectSubTab("Directory");
+        }
+    }
+
+    /// <summary>
+    /// Mở thư mục chứa truyện/tệp ra File Explorer (Windows) hoặc Trình quản lý tệp tin (Android / Linux).
+    /// </summary>
+    [RelayCommand]
+    public void OpenInExplorer(object? param)
+    {
+        string? path = null;
+        if (param is string s && !string.IsNullOrWhiteSpace(s))
+        {
+            path = s;
+        }
+        else if (param is DirectoryItemModel dirItem)
+        {
+            path = dirItem.FullPath;
+        }
+        else if (param is HistoryItemModel histItem)
+        {
+            path = histItem.Path;
+        }
+        else if (param is StorageItemModel storageItem)
+        {
+            path = storageItem.Path;
+        }
+        else if (param is BookmarkGroupModel bmGroup)
+        {
+            path = bmGroup.ComicRootPath;
+        }
+        else if (param is BookmarkItemDisplayModel bmItem)
+        {
+            path = !string.IsNullOrWhiteSpace(bmItem.Bookmark?.ChapterLocalPath)
+                ? bmItem.Bookmark.ChapterLocalPath
+                : bmItem.Bookmark?.ComicRootPath;
+        }
+        else if (param is LibraryComicItem comicItem)
+        {
+            path = comicItem.RootFolderPath;
+        }
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            path = CurrentDirectoryPath;
+        }
+
+        if (string.IsNullOrWhiteSpace(path)) return;
+
+        if (File.Exists(path))
+        {
+            path = Path.GetDirectoryName(path) ?? path;
+        }
+
+        if (Directory.Exists(path))
+        {
+            DownloadEngineService.Instance.OpenDirectoryInExplorer(path);
+            StatusMessage = $"📂 Đã mở thư mục trong hệ thống: {path}";
+        }
+        else
+        {
+            StatusMessage = $"⚠️ Thư mục không tồn tại: {path}";
         }
     }
 

@@ -359,6 +359,10 @@
                                                               Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).SelectDirectoryItemCommand}"
                                                               CommandParameter="{Binding}" />
 
+                                                    <MenuItem Header="🗁 Mở trong Explorer (File Manager)"
+                                                              Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenInExplorerCommand}"
+                                                              CommandParameter="{Binding}" />
+
                                                     <Separator Background="#1E293B" Height="1" Margin="2,3" />
                                                     <MenuItem Header="🗑️ Xóa lịch sử truyện này"
                                                               Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
@@ -450,6 +454,10 @@
                                                         <MenuItem Header="📖 Đọc truyện"
                                                                   IsVisible="{Binding !IsFolder}"
                                                                   Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).SelectDirectoryItemCommand}"
+                                                                  CommandParameter="{Binding}" />
+
+                                                        <MenuItem Header="🗁 Mở trong Explorer (File Manager)"
+                                                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenInExplorerCommand}"
                                                                   CommandParameter="{Binding}" />
 
                                                         <Separator Background="#1E293B" Height="1" Margin="2,3" />
@@ -638,87 +646,114 @@
                                             PointerPressed="OnHistoryItemPointerPressed"
                                             PointerMoved="OnHistoryItemPointerMoved"
                                             PointerReleased="OnHistoryItemPointerReleased">
-                                        <Grid ColumnDefinitions="Auto, 64, 12, *, Auto">
-                                            <!-- Cột 0: Nút ▶ Đọc ở bên trái ảnh bìa truyện -->
-                                            <Button Grid.Column="0"
-                                                    Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenHistoryItemCommand}"
-                                                    CommandParameter="{Binding}"
-                                                    Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
-                                                    Padding="10,7" CornerRadius="6" Margin="0,0,10,0" VerticalAlignment="Center">
-                                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                    <TextBlock Text="▶" FontSize="11" Foreground="#FFFFFF" VerticalAlignment="Center" />
-                                                    <TextBlock Text="Đọc" FontSize="11.5" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-
-                                            <!-- Cột 1: Bìa truyện thu nhỏ -->
-                                            <Border Grid.Column="1" Width="64" Height="90" CornerRadius="4" Background="#090D16" ClipToBounds="True">
+                                        <Border.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="▶ Đọc tiếp"
+                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenHistoryItemCommand}"
+                                                          CommandParameter="{Binding}" />
+                                                <MenuItem Header="📂 Mở thư mục trong Tab Thư mục"
+                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenHistoryItemFolderCommand}"
+                                                          CommandParameter="{Binding}" />
+                                                <MenuItem Header="🗁 Mở trong Explorer (File Manager)"
+                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenInExplorerCommand}"
+                                                          CommandParameter="{Binding}" />
+                                                <Separator Background="#1E293B" Height="1" Margin="2,3" />
+                                                <MenuItem Header="🔄 Xóa vị trí đọc dở"
+                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicResumeCommand}"
+                                                          CommandParameter="{Binding}" />
+                                                <MenuItem Header="📑 Xóa dấu trang truyện này"
+                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicBookmarksCommand}"
+                                                          CommandParameter="{Binding}" />
+                                                <Separator Background="#1E293B" Height="1" Margin="2,3" />
+                                                <MenuItem Header="🗑️ Xóa khỏi lịch sử"
+                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
+                                                          CommandParameter="{Binding}" />
+                                            </ContextMenu>
+                                        </Border.ContextMenu>
+                                        <Grid ColumnDefinitions="56, 10, *, Auto">
+                                            <!-- Cột 0: Bìa truyện thu nhỏ (Cover Avatar) -->
+                                            <Border Grid.Column="0" Width="56" Height="80" CornerRadius="4" Background="#090D16" ClipToBounds="True" VerticalAlignment="Center">
                                                 <Panel>
-                                                    <TextBlock Text="📖" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                    <TextBlock Text="📖" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                Foreground="#64748B" />
                                                     <Image Source="{Binding Cover}" Stretch="UniformToFill" />
                                                 </Panel>
                                             </Border>
 
-                                            <!-- Cột 3: Chi tiết: Tên, dung lượng, ngày, progress bar hồng rực -->
-                                            <StackPanel Grid.Column="3" Spacing="3" VerticalAlignment="Center">
+                                            <!-- Cột 2: Chi tiết: Tên (wrap đầy đủ), chương, dung lượng, ngày, progress bar gọn gàng -->
+                                            <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center" ClipToBounds="True">
+                                                <!-- Tên truyện đầy đủ hỗ trợ wrap 2 dòng -->
                                                 <TextBlock Text="{Binding Title}" Foreground="#F8FAFC" FontSize="13" FontWeight="Bold"
-                                                           TextTrimming="CharacterEllipsis" />
+                                                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" LineHeight="17" />
 
-                                                <TextBlock Text="{Binding ChapterOrSubTitle}" Foreground="#94A3B8" FontSize="10.5"
+                                                <!-- Chương đang đọc dở -->
+                                                <TextBlock Text="{Binding ChapterOrSubTitle}" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold"
                                                            IsVisible="{Binding HasChapterOrSubTitle}" TextTrimming="CharacterEllipsis" />
 
                                                 <Grid ColumnDefinitions="Auto, *, Auto">
                                                     <TextBlock Grid.Column="0" Text="{Binding FileSizeText}" Foreground="#94A3B8" FontSize="10" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding LastReadDateText}" Foreground="#94A3B8" FontSize="10" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding LastReadDateText}" Foreground="#64748B" FontSize="10" />
                                                 </Grid>
 
-                                                <!-- Thanh Progress bar hồng/cyan chuẩn ComicScreen -->
+                                                <!-- Thanh Progress bar nằm gọn trong cột giữa, không bao giờ cắt qua avatar -->
                                                 <ProgressBar Value="{Binding ProgressPercent}" Minimum="0" Maximum="100"
                                                              Height="4" CornerRadius="2" Foreground="{Binding ProgressBarColor}"
-                                                             Background="#090D16" Margin="0,2" />
+                                                             Background="#090D16" Margin="0,2" HorizontalAlignment="Stretch" />
 
                                                 <!-- Tiến độ số trang và % -->
                                                 <TextBlock Text="{Binding ProgressText}" Foreground="#CBD5E1" FontSize="10.5" FontWeight="SemiBold" />
                                             </StackPanel>
 
-                                            <!-- Cột 4: Nút Xóa & Menu ⋮ -->
-                                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4" Margin="6,0,0,0">
-                                                <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
+                                            <!-- Cột 3: Cụm nút thao tác bên phải: [▶ Đọc] và hàng [🗑️] [⋮] không bao giờ bị overlap -->
+                                            <StackPanel Grid.Column="3" Orientation="Vertical" VerticalAlignment="Center" Spacing="6" Margin="8,0,0,0">
+                                                <!-- Nút ▶ Đọc -->
+                                                <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenHistoryItemCommand}"
                                                         CommandParameter="{Binding}"
-                                                        Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
-                                                        Foreground="#F87171" FontWeight="SemiBold"
-                                                        Padding="8,5" CornerRadius="6" VerticalAlignment="Center"
-                                                        ToolTip.Tip="Xóa bộ truyện này khỏi lịch sử đọc">
-                                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                                        <TextBlock Text="🗑️" FontSize="11" VerticalAlignment="Center" />
-                                                        <TextBlock Text="Xóa" FontSize="11" FontWeight="SemiBold" Foreground="#F87171" VerticalAlignment="Center" />
+                                                        Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
+                                                        Padding="10,6" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                        <TextBlock Text="▶" FontSize="11" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                                        <TextBlock Text="Đọc" FontSize="11.5" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
                                                     </StackPanel>
                                                 </Button>
-                                                <Button Background="Transparent" BorderThickness="0" Padding="6,4">
-                                                    <Button.Flyout>
-                                                        <MenuFlyout Placement="Bottom">
-                                                            <MenuItem Header="▶ Đọc tiếp"
-                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenHistoryItemCommand}"
-                                                                      CommandParameter="{Binding}" />
-                                                            <MenuItem Header="📂 Mở thư mục chứa"
-                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenHistoryItemFolderCommand}"
-                                                                      CommandParameter="{Binding}" />
-                                                            <Separator Background="#1E293B" Height="1" Margin="2,3" />
-                                                            <MenuItem Header="🔄 Xóa vị trí đọc dở"
-                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicResumeCommand}"
-                                                                      CommandParameter="{Binding}" />
-                                                            <MenuItem Header="📑 Xóa dấu trang truyện này"
-                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicBookmarksCommand}"
-                                                                      CommandParameter="{Binding}" />
-                                                            <Separator Background="#1E293B" Height="1" Margin="2,3" />
-                                                            <MenuItem Header="🗑️ Xóa khỏi lịch sử"
-                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
-                                                                      CommandParameter="{Binding}" />
-                                                        </MenuFlyout>
-                                                    </Button.Flyout>
-                                                    <TextBlock Text="⋮" FontSize="18" Foreground="#CBD5E1" />
-                                                </Button>
+
+                                                <!-- Hàng nút icon phụ: Xóa và Menu ⋮ -->
+                                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                                    <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
+                                                            Foreground="#F87171" Padding="6,3" CornerRadius="5"
+                                                            ToolTip.Tip="Xóa bộ truyện này khỏi lịch sử đọc">
+                                                        <TextBlock Text="🗑️" FontSize="11" />
+                                                    </Button>
+                                                    <Button Background="#1E293B" BorderBrush="#334155" BorderThickness="1" Padding="6,3" CornerRadius="5">
+                                                        <Button.Flyout>
+                                                            <MenuFlyout Placement="Bottom">
+                                                                <MenuItem Header="▶ Đọc tiếp"
+                                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenHistoryItemCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                                <MenuItem Header="📂 Mở thư mục trong Tab Thư mục"
+                                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenHistoryItemFolderCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                                <MenuItem Header="🗁 Mở trong Explorer (File Manager)"
+                                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenInExplorerCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                                <Separator Background="#1E293B" Height="1" Margin="2,3" />
+                                                                <MenuItem Header="🔄 Xóa vị trí đọc dở"
+                                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicResumeCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                                <MenuItem Header="📑 Xóa dấu trang truyện này"
+                                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicBookmarksCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                                <Separator Background="#1E293B" Height="1" Margin="2,3" />
+                                                                <MenuItem Header="🗑️ Xóa khỏi lịch sử"
+                                                                          Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                            </MenuFlyout>
+                                                        </Button.Flyout>
+                                                        <TextBlock Text="⋮" FontSize="12" Foreground="#CBD5E1" />
+                                                    </Button>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Grid>
                                     </Border>

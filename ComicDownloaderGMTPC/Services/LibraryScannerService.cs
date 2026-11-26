@@ -983,6 +983,47 @@ public sealed class LibraryScannerService
         return false;
     }
 
+    /// <summary>
+    /// Kiểm tra xem một thư mục có phải là Container / Category / Nhóm tải về (ví dụ [default], [subfolder], comicdownloads, truyenqq...) hay không.
+    /// Tuyệt đối KHÔNG BAO GIỜ nhận các thư mục này làm Parent Comic Root!
+    /// </summary>
+    public static bool IsCategoryOrContainerDirectory(string? dirPath)
+    {
+        if (string.IsNullOrWhiteSpace(dirPath)) return true;
+        try
+        {
+            string clean = dirPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string name = Path.GetFileName(clean);
+            if (string.IsNullOrWhiteSpace(name)) return true;
+
+            // Định dạng nhóm download: [default], [subfolder], [hentai], (default), ...
+            if ((name.StartsWith("[", StringComparison.Ordinal) && name.EndsWith("]", StringComparison.Ordinal)) ||
+                (name.StartsWith("(", StringComparison.Ordinal) && name.EndsWith(")", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+
+            var lower = name.ToLowerInvariant();
+            if (lower == "downloads" || lower == "comicdownloads" || lower == "comic downloads" ||
+                lower == "comics" || lower == "truyen" || lower == "manga" || lower == "webtoon" ||
+                lower == "default" || lower == "raw" || lower == "cache" || lower == ".tmp" ||
+                lower == "download" || lower == "comic" || lower == "truyentranh")
+            {
+                return true;
+            }
+
+            // Nếu thư mục này là thư mục tải gốc của app
+            string? downloadRoot = DownloadEngineService.Instance.DownloadRoot;
+            if (!string.IsNullOrWhiteSpace(downloadRoot) &&
+                string.Equals(clean, downloadRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
     public static bool TryGetParentComicRoot(string targetPath, out string parentComicRoot, out string chapterName)
     {
         parentComicRoot = string.Empty;
@@ -1014,54 +1055,33 @@ public sealed class LibraryScannerService
                         return false;
                     }
 
-                    var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
-                    int siblingImages = 0;
-                    try
-                    {
-                        siblingImages = Directory.EnumerateFiles(cleanFileDir, "*", enumOpts).Count(IsImageFile);
-                    }
-                    catch { }
                     string folderName = Path.GetFileName(cleanFileDir);
                     string? parent = Path.GetDirectoryName(cleanFileDir);
-                    bool isChapterFolder = IsChapterNamePattern(folderName) || ReadProgressStore.ExtractChapterNumber(folderName) >= 0;
+                    bool isChapterFolder = IsChapterNamePattern(folderName);
 
-                    if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent) && !IsCommonSystemOrUserDirectory(parent))
+                    // NẾU folder chứa ảnh này KHÔNG PHẢI là chương truyện (ví dụ ảnh nằm trực tiếp trong folder 'conan'):
+                    // Thì bản thân folder 'conan' này CHÍNH LÀ BỘ TRUYỆN MẸ! Tuyệt đối không nhảy lên parent ([default])!
+                    if (!isChapterFolder)
                     {
-                        bool parentHasMultipleChapters = false;
-                        try
-                        {
-                            var sibDirs = Directory.GetDirectories(parent, "*", enumOpts);
-                            if (sibDirs.Length >= 2 && (isChapterFolder || sibDirs.Count(d => IsChapterNamePattern(Path.GetFileName(d)) || ReadProgressStore.ExtractChapterNumber(Path.GetFileName(d)) >= 0) >= 2))
-                            {
-                                parentHasMultipleChapters = true;
-                            }
-                        }
-                        catch { }
-
-                        if (parentHasMultipleChapters || isChapterFolder)
-                        {
-                            parentComicRoot = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                            chapterName = folderName;
-                            return true;
-                        }
+                        parentComicRoot = cleanFileDir;
+                        chapterName = folderName;
+                        return true;
                     }
 
-                    if (siblingImages >= 1 && !IsCommonSystemOrUserDirectory(cleanFileDir))
+                    // Nếu folder chứa ảnh LÀ một chương truyện (ví dụ: 'conan\chap 1\001.jpg'):
+                    // Kiểm tra parent ('conan'). Parent KHÔNG ĐƯỢC là Container/Category hoặc CommonSystem
+                    if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent) &&
+                        !IsCommonSystemOrUserDirectory(parent) &&
+                        !IsCategoryOrContainerDirectory(parent))
                     {
-                        bool hasOtherIndependentComics = false;
-                        try
-                        {
-                            hasOtherIndependentComics = Directory.EnumerateFiles(cleanFileDir, "*", enumOpts).Any(f => IsArchiveFile(f) || IsPdfFile(f) || IsMobiFile(f));
-                        }
-                        catch { }
-
-                        if (!hasOtherIndependentComics && isChapterFolder)
-                        {
-                            parentComicRoot = cleanFileDir;
-                            chapterName = folderName;
-                            return true;
-                        }
+                        parentComicRoot = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                        chapterName = folderName;
+                        return true;
                     }
+
+                    parentComicRoot = cleanFileDir;
+                    chapterName = folderName;
+                    return true;
                 }
 
                 return false;
@@ -1074,8 +1094,8 @@ public sealed class LibraryScannerService
                 string? parent = Path.GetDirectoryName(cleanDir);
                 if (string.IsNullOrWhiteSpace(parent) || !Directory.Exists(parent)) return false;
 
-                // Không coi Root của ổ đĩa hoặc thư mục hệ thống (Downloads, Desktop...) là Comic Root
-                if (IsCommonSystemOrUserDirectory(parent))
+                // Không coi Root của ổ đĩa, thư mục hệ thống hoặc Container/Category ([default], comicdownloads...) là Comic Root
+                if (IsCommonSystemOrUserDirectory(parent) || IsCategoryOrContainerDirectory(parent))
                 {
                     return false;
                 }
@@ -1091,37 +1111,41 @@ public sealed class LibraryScannerService
                 }
 
                 string currentFolderName = Path.GetFileName(cleanDir);
-                bool isChapterName = IsChapterNamePattern(currentFolderName) || ReadProgressStore.ExtractChapterNumber(currentFolderName) >= 0;
 
+                // KIỂM TRA QUAN TRỌNG:
+                // Nếu bản thân cleanDir (ví dụ 'conan') ĐÃ CHỨA các subfolder con là chapters
+                // hoặc chứa ảnh trực tiếp và subfolders, THÌ cleanDir CHÍNH LÀ BỘ TRUYỆN MẸ!
+                // TUYỆT ĐỐI KHÔNG ĐƯỢC GỘP LÊN PARENT ([default])!
                 var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
-                var siblingDirs = Directory.GetDirectories(parent, "*", enumOpts);
-                int siblingWithImages = 0;
-                int siblingChapterCount = 0;
-
-                foreach (var sib in siblingDirs)
+                try
                 {
-                    string sibName = Path.GetFileName(sib);
-                    if (sibName.StartsWith(".", StringComparison.Ordinal)) continue;
-                    if (IsChapterNamePattern(sibName) || ReadProgressStore.ExtractChapterNumber(sibName) >= 0) siblingChapterCount++;
-
-                    try
+                    var subDirs = Directory.GetDirectories(cleanDir, "*", enumOpts);
+                    if (subDirs.Any(d => IsChapterNamePattern(Path.GetFileName(d)) || ReadProgressStore.ExtractChapterNumber(Path.GetFileName(d)) >= 0))
                     {
-                        if (Directory.EnumerateFiles(sib, "*", enumOpts).Any(IsImageFile))
-                        {
-                            siblingWithImages++;
-                        }
+                        // cleanDir chứa các chapter bên trong -> nó chính là Bộ truyện mẹ!
+                        return false;
                     }
-                    catch { }
+                }
+                catch { }
+
+                // Chỉ khi currentFolderName thực sự mang tên Chapter (ví dụ: 'chap 1', 'chương 2', 'vol 3'...)
+                // THÌ MỚI ĐƯỢC PHÉP xem xét gộp lên parent!
+                bool isChapterName = IsChapterNamePattern(currentFolderName);
+                if (!isChapterName)
+                {
+                    // Tên folder không phải là chapter (ví dụ 'conan', 'naruto'...) -> Nó là Bộ truyện mẹ!
+                    return false;
                 }
 
-                // Quy tắc tối thượng: Chỉ có thư mục/file ảnh mới được phép gộp về parent folder!
-                // Chỉ quy về parent khi:
-                // 1. Tên folder là chapter pattern VÀ parent có chứa từ 2 chapter sibling trở lên
-                // 2. Hoặc trong parent có từ 2 chapter con trở lên chứa ảnh
-                // 3. Hoặc có từ 2 sibling mang tên chapter
-                if ((isChapterName && siblingDirs.Length > 1) ||
-                    siblingWithImages >= 2 ||
-                    siblingChapterCount >= 2)
+                var siblingDirs = Directory.GetDirectories(parent, "*", enumOpts);
+                int siblingChapterCount = siblingDirs.Count(sib =>
+                {
+                    string sibName = Path.GetFileName(sib);
+                    return !sibName.StartsWith(".", StringComparison.Ordinal) &&
+                           (IsChapterNamePattern(sibName) || ReadProgressStore.ExtractChapterNumber(sibName) >= 0);
+                });
+
+                if (siblingChapterCount >= 1)
                 {
                     parentComicRoot = parent;
                     chapterName = currentFolderName;
@@ -1213,13 +1237,13 @@ public sealed class LibraryScannerService
                             new List<(string, List<string>)> { (dir, directImgs) },
                             new List<string>(),
                             new List<string>());
-                        comic.Title = Path.GetFileName(targetPath);
-                        comic.RootFolderPath = targetPath;
-                        comic.SourceLocationLabel = BuildShortLocationBadge(targetPath, isExternal: true);
+                        comic.Title = Path.GetFileName(dir);
+                        comic.RootFolderPath = dir;
+                        comic.SourceLocationLabel = BuildShortLocationBadge(dir, isExternal: true);
                         if (comic.Chapters.Count > 0)
                         {
-                            comic.Chapters[0].Title = Path.GetFileName(targetPath);
-                            comic.Chapters[0].LocalPath = targetPath;
+                            comic.Chapters[0].Title = Path.GetFileName(dir);
+                            comic.Chapters[0].LocalPath = dir;
                             comic.Chapters[0].LastReadPage = initialPage;
                         }
                         return comic;
@@ -1234,8 +1258,9 @@ public sealed class LibraryScannerService
                     new List<(string, List<string>)> { (parent, singleList) },
                     new List<string>(),
                     new List<string>());
-                singleComic.Title = Path.GetFileName(targetPath);
-                singleComic.SourceLocationLabel = BuildShortLocationBadge(targetPath, isExternal: true);
+                singleComic.Title = Path.GetFileName(parent);
+                singleComic.RootFolderPath = parent;
+                singleComic.SourceLocationLabel = BuildShortLocationBadge(parent, isExternal: true);
                 return singleComic;
             }
         }
