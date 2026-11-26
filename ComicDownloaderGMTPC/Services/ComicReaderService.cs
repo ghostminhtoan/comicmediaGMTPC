@@ -1369,25 +1369,20 @@ public sealed class ComicReaderService
 
 
 
-        // 1. QUẢN LÝ BỘ NHỚ THEO CHUẨN COMIC SCREEN:
-
-        // Nếu chương có <= 80 trang (chiếm 99% các chương truyện tranh thông thường 20-50 trang):
-
-        // TUYỆT ĐỐI KHÔNG UNLOAD BẤT KỲ TRANG NÀO TRONG CHƯƠNG!
-
-        // Toàn bộ chương được giữ nguyên vẹn trong RAM, lướt tới lướt lui 0ms mượt mà tuyệt đối!
-
+        // 1. QUẢN LÝ BỘ NHỚ SIÊU TỐI ƯU (TIẾT KIỆM RAM & CPU TUYỆT ĐỐI):
+        // Giữ cửa sổ trang quanh tầm nhìn (Sliding Window Cache), giải phóng các trang ở xa
+        // để RAM luôn gọn nhẹ (~150MB thay vì hàng GB) và CPU không bị quá tải khi render
         bool isLowRamWindow = (AndroidIsLowRamDevice?.Invoke() ?? false) || (AndroidGetAvailableMemoryMb?.Invoke() ?? 1024) < 512;
 
-        int keepThreshold = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 15 : 30) : 80;
+        int keepThreshold = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 10 : 15) : (isEcoMode ? 14 : 20);
 
         if (total > keepThreshold)
 
         {
 
-            int keepAhead = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 4 : 8) : (isScrollMode ? 40 : 25);
+            int keepAhead = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 4 : 6) : (isScrollMode ? 10 : 7);
 
-            int keepBehind = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 2 : 4) : (isScrollMode ? 25 : 15);
+            int keepBehind = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 2 : 3) : (isScrollMode ? 5 : 4);
 
             int minKeep = Math.Max(0, safeCurrent - keepBehind);
 

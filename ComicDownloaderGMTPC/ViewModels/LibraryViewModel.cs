@@ -819,11 +819,21 @@ public partial class LibraryViewModel : ViewModelBase
                 void OnInlineClose()
                 {
                     readerVm.CloseRequested -= OnInlineClose;
+                    readerVm.Cleanup();
                     IsInlineReaderVisible = false;
                     InlineReaderVm = null;
                     comic?.RefreshReadStatus();
                     ApplyFilter();
                     _ = LoadHistoryItemsAsync();
+                    Task.Run(() =>
+                    {
+                        try
+                        {
+                            GC.Collect(2, GCCollectionMode.Optimized, false);
+                            GC.WaitForPendingFinalizers();
+                        }
+                        catch { }
+                    });
                 }
 
                 readerVm.CloseRequested += OnInlineClose;
@@ -838,11 +848,21 @@ public partial class LibraryViewModel : ViewModelBase
             void OnInlineClose()
             {
                 readerVm.CloseRequested -= OnInlineClose;
+                readerVm.Cleanup();
                 IsInlineReaderVisible = false;
                 InlineReaderVm = null;
                 comic?.RefreshReadStatus();
                 ApplyFilter();
                 _ = LoadHistoryItemsAsync();
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        GC.Collect(2, GCCollectionMode.Optimized, false);
+                        GC.WaitForPendingFinalizers();
+                    }
+                    catch { }
+                });
             }
 
             readerVm.CloseRequested += OnInlineClose;
@@ -2693,6 +2713,16 @@ public partial class LibraryViewModel : ViewModelBase
                 {
                     var history = ReadProgressStore.Instance.GetUnifiedHistoryItems();
                     latestPath = history.FirstOrDefault(h => h.HasLocalPath && !string.IsNullOrWhiteSpace(h.Path) && (File.Exists(h.Path) || Directory.Exists(h.Path)))?.Path;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(latestPath))
+            {
+                var comic = AllComics.OrderByDescending(c => c.LastReadOrder).FirstOrDefault(c => c.LastReadOrder > 0)
+                            ?? AllComics.FirstOrDefault();
+                if (comic != null && !string.IsNullOrWhiteSpace(comic.RootFolderPath))
+                {
+                    latestPath = comic.RootFolderPath;
                 }
             }
 

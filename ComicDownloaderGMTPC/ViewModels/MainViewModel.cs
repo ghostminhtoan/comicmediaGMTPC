@@ -4905,42 +4905,33 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     public async Task OpenRecentReadingComicAsync()
     {
-        SelectedRootTabIndex = 3;
-        await LibraryVm.ScanLibraryAsync();
-
-        // 1. Ưu tiên lấy truyện có LastReadOrder lớn nhất (đang đọc gần đây nhất)
-        var recentComic = LibraryVm.AllComics
-            .Where(c => c.LastReadOrder > 0)
-            .OrderByDescending(c => c.LastReadOrder)
-            .FirstOrDefault();
-
-        // 2. Nếu chưa có LastReadOrder, kiểm tra từ lịch sử UnifiedHistoryItems
-        if (recentComic == null)
+        try
         {
-            var historyItems = ReadProgressStore.Instance.GetUnifiedHistoryItems();
-            var firstHistory = historyItems.FirstOrDefault();
-            if (firstHistory != null)
+            if (SelectedRootTabIndex != 3)
             {
-                recentComic = LibraryVm.AllComics.FirstOrDefault(c =>
-                    (!string.IsNullOrWhiteSpace(firstHistory.Path) &&
-                     string.Equals(c.RootFolderPath, firstHistory.Path, StringComparison.OrdinalIgnoreCase)) ||
-                    (!string.IsNullOrWhiteSpace(firstHistory.Title) &&
-                     string.Equals(c.Title, firstHistory.Title, StringComparison.OrdinalIgnoreCase)));
+                SelectedRootTabIndex = 3;
             }
-        }
 
-        // 3. Fallback: truyện đầu tiên trong thư viện
-        recentComic ??= LibraryVm.AllComics.FirstOrDefault();
+            // Nếu đang mở Inline Reader của truyện khác, dọn dẹp và đóng trước để mở truyện mới liền mạch
+            if (LibraryVm.IsInlineReaderVisible && LibraryVm.InlineReaderVm != null)
+            {
+                LibraryVm.InlineReaderVm.Cleanup();
+                LibraryVm.IsInlineReaderVisible = false;
+                LibraryVm.InlineReaderVm = null;
+            }
 
-        if (recentComic != null)
-        {
-            LibraryVm.SelectedComic = recentComic;
-            await LibraryVm.ContinueReadingSelectedComicAsync(recentComic);
-            AddLog("INFO", $"Tiếp tục đọc truyện gần đây: {recentComic.Title}");
+            // Kích hoạt trực tiếp luồng mở truyện đọc gần đây nhất (tự động nạp và mở Reader)
+            await LibraryVm.OpenMostRecentComicAsync();
+            AddLog("INFO", "Đã kích hoạt mở truyện đọc gần đây nhất từ Quick Float Button.");
         }
-        else
+        catch (Exception ex)
         {
-            AddLog("WARN", "Chưa có dữ liệu truyện trong thư viện để đọc tiếp.");
+            AddLog("ERROR", $"Lỗi mở truyện gần đây: {ex.Message}");
+        }
+        finally
+        {
+            // Đảm bảo nút luôn có thể bấm lại bất kỳ lúc nào, không bao giờ bị khóa CanExecute
+            OpenRecentReadingComicCommand.NotifyCanExecuteChanged();
         }
     }
 

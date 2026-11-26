@@ -89,6 +89,21 @@
             <Setter Property="Foreground" Value="#4FC3F7" />
             <Setter Property="Background" Value="#475569" />
         </Style>
+        <!-- Style thanh trượt dọc tua chương dạng Vertical Scroll Bar bán nguyệt -->
+        <Style Selector="Slider.verticalChapterSlider">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Foreground" Value="#38BDF8" />
+            <Setter Property="Background" Value="#1E293B" />
+        </Style>
+        <Style Selector="Slider.verticalChapterSlider /template/ Thumb">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="CornerRadius" Value="13" />
+            <Setter Property="Background" Value="#38BDF8" />
+        </Style>
+        <Style Selector="Slider.verticalChapterSlider /template/ Thumb:pointerover, Slider.verticalChapterSlider /template/ Thumb:pressed">
+            <Setter Property="Background" Value="#0284C7" />
+        </Style>
         <!-- Style cho nút trên thanh công cụ 1-5 / 6-10 -->
         <Style Selector="Button.toolbarBtn">
             <Setter Property="Background" Value="Transparent" />
@@ -2178,7 +2193,7 @@
                 <!-- ============================================================= -->
                 <Border IsVisible="{Binding IsChapterDrawerOpen}"
                         HorizontalAlignment="Left" VerticalAlignment="Top"
-                        Margin="8,6,0,0" Width="320"
+                        Margin="8,6,0,0" Width="350"
                         Background="#F5181C22"
                         BorderBrush="#4FC3F7" BorderThickness="1"
                         CornerRadius="6" Padding="12"
@@ -2207,48 +2222,59 @@
                             <TextBlock Text="Đọc liền mạch (tự động chuyển chương)" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" />
                         </CheckBox>
 
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Chọn chương:" Foreground="#94A3B8" FontSize="11.5" />
-                            <ComboBox Classes="chapterSelector"
-                                      ItemsSource="{Binding ChapterList}"
-                                      SelectedItem="{Binding CurrentChapter}"
-                                      HorizontalAlignment="Stretch" Height="34"
-                                      MaxDropDownHeight="360"
-                                      Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#4FC3F7" FontSize="12">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:LibraryChapterItem">
-                                        <Grid ColumnDefinitions="*, Auto" Margin="2,3">
-                                            <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold"
-                                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="{Binding ProgressStatusText}" Foreground="#94A3B8"
-                                                       FontSize="10.5" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
+                        <!-- Khung Chọn chương kết hợp Thanh tua chương dọc (Vertical Scrubber Bar chuẩn ảnh người dùng yêu cầu) -->
+                        <Grid ColumnDefinitions="*, Auto" Margin="0,2">
+                            <!-- Cột 0: Chọn chương (ComboBox) & Badge thông tin tua chương -->
+                            <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="Chọn chương:" Foreground="#94A3B8" FontSize="11.5" />
+                                <ComboBox Classes="chapterSelector"
+                                          ItemsSource="{Binding ChapterList}"
+                                          SelectedItem="{Binding CurrentChapter}"
+                                          HorizontalAlignment="Stretch" Height="36"
+                                          MaxDropDownHeight="360"
+                                          Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#4FC3F7" FontSize="12">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:LibraryChapterItem">
+                                            <Grid ColumnDefinitions="*, Auto" Margin="2,3">
+                                                <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold"
+                                                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding ProgressStatusText}" Foreground="#94A3B8"
+                                                           FontSize="10.5" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
 
-                        <!-- Thanh Slider tua nhanh chương (Quick Chapter Scrubber Slider) khi có nhiều chương -->
-                        <Border Background="#131B2E" BorderBrush="#334155" BorderThickness="1" CornerRadius="6"
-                                Padding="8,6" Margin="0,2,0,0"
-                                IsVisible="{Binding HasMultipleChapters}">
-                            <StackPanel Spacing="4">
-                                <Grid ColumnDefinitions="Auto, *, Auto">
-                                    <TextBlock Grid.Column="0" Text="🚀 Tua nhanh chương:" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="{Binding ChapterScrubDisplayText}" Foreground="#F59E0B" FontSize="10.5" FontWeight="Bold"
-                                               TextTrimming="CharacterEllipsis" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                </Grid>
-                                <Slider Classes="comicSlider"
+                                <!-- Khung hiển thị số chương đang tua / đang đọc -->
+                                <Border Background="#131B2E" BorderBrush="#334155" BorderThickness="1" CornerRadius="6"
+                                        Padding="8,6" IsVisible="{Binding HasMultipleChapters}">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="🚀 Đang tua / chọn chương:" Foreground="#38BDF8" FontSize="10.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding ChapterScrubDisplayText}" Foreground="#F59E0B" FontSize="11" FontWeight="Bold"
+                                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Cột 1: Thanh Slider dọc kiểu Vertical Scroll Bar (chuẩn ảnh mẫu) để tua nhanh qua hàng nghìn chương -->
+                            <Border Grid.Column="1" Background="#0B132B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8"
+                                    Width="36" Height="130" Margin="8,0,0,0" Padding="2"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding HasMultipleChapters}"
+                                    ToolTip.Tip="Kéo thanh trượt dọc để tua nhanh qua hàng nghìn chương">
+                                <Slider Classes="verticalChapterSlider"
+                                        Orientation="Vertical"
+                                        IsDirectionReversed="True"
                                         Minimum="0"
                                         Maximum="{Binding ChapterScrubMaximum}"
                                         Value="{Binding ChapterScrubIndex}"
                                         SmallChange="1"
                                         LargeChange="10"
-                                        Margin="0,-2"
-                                        ToolTip.Tip="Kéo thanh trượt để tua nhanh qua hàng nghìn chương" />
-                            </StackPanel>
-                        </Border>
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Stretch" />
+                            </Border>
+                        </Grid>
 
                         <StackPanel Spacing="4" IsVisible="{Binding HasPdfBookmarks}">
                             <TextBlock Text="📑 Mục lục PDF:" Foreground="#FB7185" FontSize="11.5" FontWeight="Bold" />
