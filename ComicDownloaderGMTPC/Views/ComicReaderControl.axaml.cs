@@ -1565,6 +1565,10 @@ public partial class ComicReaderControl : UserControl
         e.Handled = true;
         if (DataContext is not ComicReaderViewModel vm || !vm.IsScrollMode) return;
 
+        _isAutoScrollInteracting = false;
+        _autoScrollVx = 0;
+        _autoScrollVy = 0;
+
         if (vm.IsAutoScrolling && vm.IsAutoScrollReversed)
         {
             vm.StopAutoScroll();
@@ -1581,6 +1585,10 @@ public partial class ComicReaderControl : UserControl
     {
         e.Handled = true;
         if (DataContext is not ComicReaderViewModel vm || !vm.IsScrollMode) return;
+
+        _isAutoScrollInteracting = false;
+        _autoScrollVx = 0;
+        _autoScrollVy = 0;
 
         if (vm.IsAutoScrolling && !vm.IsAutoScrollReversed)
         {
@@ -1599,6 +1607,10 @@ public partial class ComicReaderControl : UserControl
         e.Handled = true;
         if (DataContext is not ComicReaderViewModel vm || !vm.IsScrollMode) return;
 
+        _isAutoScrollInteracting = false;
+        _autoScrollVx = 0;
+        _autoScrollVy = 0;
+
         if (vm.IsAutoScrolling && vm.IsAutoScrollReversed)
         {
             vm.StopAutoScroll();
@@ -1615,6 +1627,10 @@ public partial class ComicReaderControl : UserControl
     {
         e.Handled = true;
         if (DataContext is not ComicReaderViewModel vm || !vm.IsScrollMode) return;
+
+        _isAutoScrollInteracting = false;
+        _autoScrollVx = 0;
+        _autoScrollVy = 0;
 
         if (vm.IsAutoScrolling && !vm.IsAutoScrollReversed)
         {
@@ -1655,7 +1671,33 @@ public partial class ComicReaderControl : UserControl
             if (vertContainer != null) vertContainer.IsVisible = true;
             if (horizContainer != null) horizContainer.IsVisible = false;
 
-            if (Math.Abs(dy) <= DeadZone && (!vm.IsAutoScrolling || vm.IsHorizontalScrollMode))
+            if (vm.IsAutoScrolling)
+            {
+                // Khi đang ở chế độ Tự Cuộn Rảnh Tay (Hands-free Smooth Auto-Scroll):
+                // Tuyệt đối không để Loop Timer can thiệp vào ScrollViewer.Offset (_autoScrollVy = 0, _autoScrollVx = 0)
+                _autoScrollVx = 0;
+                _autoScrollVy = 0;
+
+                if (!vm.IsAutoScrollReversed)
+                {
+                    // Cuộn xuống: Nút dưới sáng xanh, nút trên mờ
+                    if (vertDownBtn != null) vertDownBtn.Background = activeBgBrush;
+                    if (vertDownPath != null) vertDownPath.Fill = Brushes.White;
+                    if (vertUpBtn != null) vertUpBtn.Background = Brushes.Transparent;
+                    if (vertUpPath != null) vertUpPath.Fill = inactiveTextBrush;
+                }
+                else
+                {
+                    // Cuộn lên: Nút trên sáng xanh, nút dưới mờ
+                    if (vertUpBtn != null) vertUpBtn.Background = activeBgBrush;
+                    if (vertUpPath != null) vertUpPath.Fill = Brushes.White;
+                    if (vertDownBtn != null) vertDownBtn.Background = Brushes.Transparent;
+                    if (vertDownPath != null) vertDownPath.Fill = inactiveTextBrush;
+                }
+                return;
+            }
+
+            if (Math.Abs(dy) <= DeadZone)
             {
                 // Ở giữa / Chờ: Cả 2 nút bình thường
                 if (vertUpBtn != null) vertUpBtn.Background = Brushes.Transparent;
@@ -1666,17 +1708,9 @@ public partial class ComicReaderControl : UserControl
             }
             else
             {
-                bool isScrollDown;
-                if (vm.IsAutoScrolling)
-                {
-                    isScrollDown = !vm.IsAutoScrollReversed;
-                }
-                else
-                {
-                    bool isTouchDrag = OperatingSystem.IsAndroid() || _isAutoScrollInteracting;
-                    bool isSwipeUp = dy < -DeadZone;
-                    isScrollDown = isTouchDrag ? isSwipeUp : !isSwipeUp;
-                }
+                bool isTouchDrag = OperatingSystem.IsAndroid() || _isAutoScrollInteracting;
+                bool isSwipeUp = dy < -DeadZone;
+                bool isScrollDown = isTouchDrag ? isSwipeUp : !isSwipeUp;
 
                 double delta = Math.Max(0, Math.Abs(dy) - DeadZone);
                 double speed = Math.Clamp(delta * 0.35 * _autoScrollSpeedMultiplier, 0.0, 60.0 * _autoScrollSpeedMultiplier);
@@ -1707,7 +1741,32 @@ public partial class ComicReaderControl : UserControl
             if (vertContainer != null) vertContainer.IsVisible = false;
             if (horizContainer != null) horizContainer.IsVisible = true;
 
-            if (Math.Abs(dx) <= DeadZone && (!vm.IsAutoScrolling || !vm.IsHorizontalScrollMode))
+            if (vm.IsAutoScrolling)
+            {
+                // Khi đang ở chế độ Tự Cuộn Rảnh Tay (Hands-free Smooth Auto-Scroll):
+                // Tuyệt đối không để Loop Timer can thiệp vào ScrollViewer.Offset (_autoScrollVx = 0, _autoScrollVy = 0)
+                _autoScrollVx = 0;
+                _autoScrollVy = 0;
+
+                bool isScrollRight = !vm.IsAutoScrollReversed;
+                if (isScrollRight)
+                {
+                    if (horizRightBtn != null) horizRightBtn.Background = activeBgBrush;
+                    if (horizRightPath != null) horizRightPath.Fill = Brushes.White;
+                    if (horizLeftBtn != null) horizLeftBtn.Background = Brushes.Transparent;
+                    if (horizLeftPath != null) horizLeftPath.Fill = inactiveTextBrush;
+                }
+                else
+                {
+                    if (horizLeftBtn != null) horizLeftBtn.Background = activeBgBrush;
+                    if (horizLeftPath != null) horizLeftPath.Fill = Brushes.White;
+                    if (horizRightBtn != null) horizRightBtn.Background = Brushes.Transparent;
+                    if (horizRightPath != null) horizRightPath.Fill = inactiveTextBrush;
+                }
+                return;
+            }
+
+            if (Math.Abs(dx) <= DeadZone)
             {
                 if (horizLeftBtn != null) horizLeftBtn.Background = Brushes.Transparent;
                 if (horizLeftPath != null) horizLeftPath.Fill = defaultTextBrush;
@@ -1717,23 +1776,16 @@ public partial class ComicReaderControl : UserControl
             }
             else
             {
+                bool isTouchDrag = OperatingSystem.IsAndroid() || _isAutoScrollInteracting;
+                bool isSwipeLeft = dx < -DeadZone;
                 bool isScrollRight;
-                if (vm.IsAutoScrolling)
+                if (!vm.IsRightToLeft)
                 {
-                    isScrollRight = !vm.IsAutoScrollReversed;
+                    isScrollRight = isTouchDrag ? isSwipeLeft : !isSwipeLeft;
                 }
                 else
                 {
-                    bool isTouchDrag = OperatingSystem.IsAndroid() || _isAutoScrollInteracting;
-                    bool isSwipeLeft = dx < -DeadZone;
-                    if (!vm.IsRightToLeft)
-                    {
-                        isScrollRight = isTouchDrag ? isSwipeLeft : !isSwipeLeft;
-                    }
-                    else
-                    {
-                        isScrollRight = isTouchDrag ? !isSwipeLeft : isSwipeLeft;
-                    }
+                    isScrollRight = isTouchDrag ? !isSwipeLeft : isSwipeLeft;
                 }
 
                 double delta = Math.Max(0, Math.Abs(dx) - DeadZone);
@@ -1763,6 +1815,14 @@ public partial class ComicReaderControl : UserControl
     private void OnAutoScrollLoopTick(object? sender, EventArgs e)
     {
         if (!_isAutoScrollActive) return;
+        if (DataContext is ComicReaderViewModel vm && vm.IsAutoScrolling)
+        {
+            // Bảo vệ cứng: Khi đang ở chế độ Tự Cuộn Rảnh Tay (bằng nút mũi tên),
+            // Loop Timer tuyệt đối không được phép cuộn và không được cập nhật _lastUserScrollInputTick!
+            _autoScrollVx = 0;
+            _autoScrollVy = 0;
+            return;
+        }
         if (_autoScrollVx == 0 && _autoScrollVy == 0) return;
 
         var sv = GetReaderScrollViewer();
@@ -1890,7 +1950,7 @@ public partial class ComicReaderControl : UserControl
             _autoScrollStopwatch.Restart();
 
             // Vận tốc cuộn pixel/giây: Tốc độ 1.0x tương đương 45 px/s (rất êm dịu, không giật rung chữ)
-            double pixelsPerSec = vm.AutoScrollSpeed * 45.0;
+            double pixelsPerSec = vm.AutoScrollSpeed * 45.0 * _autoScrollSpeedMultiplier;
             double step = pixelsPerSec * dt;
 
             if (!vm.IsHorizontalScrollMode)
@@ -3310,6 +3370,14 @@ public partial class ComicReaderControl : UserControl
 
         if (_isAutoScrollActive)
         {
+            if (DataContext is ComicReaderViewModel vmAuto && vmAuto.IsAutoScrolling)
+            {
+                // Đang trong chế độ tự động cuộn rảnh tay bằng nút mũi tên:
+                // Chuột di chuyển tự do không được thay đổi vận tốc hay làm giật cuộn!
+                e.Handled = true;
+                return;
+            }
+
             double dx = currentPoint.X - _autoScrollAnchor.X;
             double dy = currentPoint.Y - _autoScrollAnchor.Y;
             UpdateAutoScrollVisualState(dx, dy);
@@ -3522,6 +3590,18 @@ public partial class ComicReaderControl : UserControl
 
         if (_isAutoScrollActive)
         {
+            if (DataContext is ComicReaderViewModel vmAuto && vmAuto.IsAutoScrolling)
+            {
+                // Đang tự cuộn rảnh tay bằng nút mũi tên: nhấc tay trên cảm ứng không reset visual state và không hủy cuộn
+                _isAutoScrollInteracting = false;
+                _isPointerTapCandidate = false;
+                _isPanHolding = false;
+                _isPanDragging = false;
+                _lastTapTick = 0;
+                e.Handled = true;
+                return;
+            }
+
             if (e.Pointer.Type == PointerType.Touch || OperatingSystem.IsAndroid())
             {
                 _isAutoScrollInteracting = false;
