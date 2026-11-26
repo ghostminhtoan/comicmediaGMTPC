@@ -89,20 +89,24 @@
             <Setter Property="Foreground" Value="#4FC3F7" />
             <Setter Property="Background" Value="#475569" />
         </Style>
-        <!-- Style thanh trượt dọc tua chương dạng Vertical Scroll Bar bán nguyệt -->
+        <!-- Style thanh cuộn dọc nhỏ gọn kiểu Windows Explorer / Trình duyệt -->
         <Style Selector="Slider.verticalChapterSlider">
-            <Setter Property="Width" Value="32" />
-            <Setter Property="Foreground" Value="#38BDF8" />
+            <Setter Property="Width" Value="12" />
+            <Setter Property="MinWidth" Value="12" />
+            <Setter Property="Foreground" Value="#64748B" />
             <Setter Property="Background" Value="#1E293B" />
         </Style>
         <Style Selector="Slider.verticalChapterSlider /template/ Thumb">
-            <Setter Property="Width" Value="26" />
-            <Setter Property="Height" Value="38" />
-            <Setter Property="CornerRadius" Value="13" />
-            <Setter Property="Background" Value="#38BDF8" />
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="#64748B" />
         </Style>
-        <Style Selector="Slider.verticalChapterSlider /template/ Thumb:pointerover, Slider.verticalChapterSlider /template/ Thumb:pressed">
-            <Setter Property="Background" Value="#0284C7" />
+        <Style Selector="Slider.verticalChapterSlider /template/ Thumb:pointerover">
+            <Setter Property="Background" Value="#94A3B8" />
+        </Style>
+        <Style Selector="Slider.verticalChapterSlider /template/ Thumb:pressed">
+            <Setter Property="Background" Value="#38BDF8" />
         </Style>
         <!-- Style cho nút trên thanh công cụ 1-5 / 6-10 -->
         <Style Selector="Button.toolbarBtn">
@@ -141,30 +145,33 @@
             <Setter Property="BorderBrush" Value="#FFFFFF" />
         </Style>
 
-        <!-- Style tối ưu riêng cho ComboBox Bộ chọn chương: ScrollBar to bản màu Cyan #38BDF8 và Padding đáy chống che khuất bởi navigation bar -->
+        <!-- Style tối ưu riêng cho ComboBox Bộ chọn chương: ScrollBar nhỏ gọn kiểu Windows Explorer / Trình duyệt -->
         <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer">
             <Setter Property="VerticalScrollBarVisibility" Value="Visible" />
+            <Setter Property="IsScrollInertiaEnabled" Value="True" />
+            <Setter Property="AllowAutoHide" Value="False" />
             <Setter Property="Padding" Value="0,0,0,52" />
         </Style>
         <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical">
-            <Setter Property="MinWidth" Value="22" />
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Opacity" Value="1.0" />
-            <Setter Property="Background" Value="#150F172A" />
+            <Setter Property="MinWidth" Value="12" />
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Opacity" Value="0.9" />
+            <Setter Property="Background" Value="#0F172A" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
         <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb">
-            <Setter Property="MinWidth" Value="16" />
-            <Setter Property="Width" Value="16" />
-            <Setter Property="MinHeight" Value="44" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Background" Value="#38BDF8" />
+            <Setter Property="MinWidth" Value="8" />
+            <Setter Property="Width" Value="8" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="#64748B" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
-        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pointerover, ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pressed">
-            <Setter Property="MinWidth" Value="22" />
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Background" Value="#0284C7" />
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pointerover">
+            <Setter Property="Background" Value="#94A3B8" />
+        </Style>
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pressed">
+            <Setter Property="Background" Value="#38BDF8" />
         </Style>
 
         <!-- Style chuẩn cho Hitbox nút chuyển trang ảo vô hình chuẩn ComicScreen -->
@@ -2193,7 +2200,7 @@
                 <!-- ============================================================= -->
                 <Border IsVisible="{Binding IsChapterDrawerOpen}"
                         HorizontalAlignment="Left" VerticalAlignment="Top"
-                        Margin="8,6,0,0" Width="350"
+                        Margin="8,6,0,0" Width="320"
                         Background="#F5181C22"
                         BorderBrush="#4FC3F7" BorderThickness="1"
                         CornerRadius="6" Padding="12"
@@ -2222,15 +2229,15 @@
                             <TextBlock Text="Đọc liền mạch (tự động chuyển chương)" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" />
                         </CheckBox>
 
-                        <!-- Khung Chọn chương kết hợp Thanh tua chương dọc (Vertical Scrubber Bar chuẩn ảnh người dùng yêu cầu) -->
-                        <Grid ColumnDefinitions="*, Auto" Margin="0,2">
-                            <!-- Cột 0: Chọn chương (ComboBox) & Badge thông tin tua chương -->
-                            <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Center">
-                                <TextBlock Text="Chọn chương:" Foreground="#94A3B8" FontSize="11.5" />
-                                <ComboBox Classes="chapterSelector"
+                        <!-- Cụm chọn chương & thanh cuộn tua nhanh nhỏ gọn kiểu Windows Explorer / Trình duyệt -->
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Chọn chương:" Foreground="#94A3B8" FontSize="11.5" />
+                            <Grid ColumnDefinitions="*, Auto">
+                                <!-- ComboBox chọn chương -->
+                                <ComboBox Grid.Column="0" Classes="chapterSelector"
                                           ItemsSource="{Binding ChapterList}"
                                           SelectedItem="{Binding CurrentChapter}"
-                                          HorizontalAlignment="Stretch" Height="36"
+                                          HorizontalAlignment="Stretch" Height="34"
                                           MaxDropDownHeight="360"
                                           Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#4FC3F7" FontSize="12">
                                     <ComboBox.ItemTemplate>
@@ -2246,35 +2253,30 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
 
-                                <!-- Khung hiển thị số chương đang tua / đang đọc -->
-                                <Border Background="#131B2E" BorderBrush="#334155" BorderThickness="1" CornerRadius="6"
-                                        Padding="8,6" IsVisible="{Binding HasMultipleChapters}">
-                                    <StackPanel Spacing="3">
-                                        <TextBlock Text="🚀 Đang tua / chọn chương:" Foreground="#38BDF8" FontSize="10.5" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding ChapterScrubDisplayText}" Foreground="#F59E0B" FontSize="11" FontWeight="Bold"
-                                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
+                                <!-- Vertical Scroll Bar nhỏ gọn kiểu Windows Explorer / Trình duyệt -->
+                                <Border Grid.Column="1" Background="#0F172A" BorderBrush="#334155" BorderThickness="1"
+                                        CornerRadius="4" Width="14" Height="34" Margin="5,0,0,0" Padding="1"
+                                        VerticalAlignment="Center"
+                                        IsVisible="{Binding HasMultipleChapters}"
+                                        ToolTip.Tip="Vertical Scroll Bar: Kéo để tua chương nhanh kiểu Windows Explorer">
+                                    <Slider Classes="verticalChapterSlider"
+                                            Orientation="Vertical"
+                                            IsDirectionReversed="True"
+                                            Minimum="0"
+                                            Maximum="{Binding ChapterScrubMaximum}"
+                                            Value="{Binding ChapterScrubIndex}"
+                                            SmallChange="1"
+                                            LargeChange="10"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Stretch" />
                                 </Border>
-                            </StackPanel>
+                            </Grid>
 
-                            <!-- Cột 1: Thanh Slider dọc kiểu Vertical Scroll Bar (chuẩn ảnh mẫu) để tua nhanh qua hàng nghìn chương -->
-                            <Border Grid.Column="1" Background="#0B132B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8"
-                                    Width="36" Height="130" Margin="8,0,0,0" Padding="2"
-                                    VerticalAlignment="Center"
-                                    IsVisible="{Binding HasMultipleChapters}"
-                                    ToolTip.Tip="Kéo thanh trượt dọc để tua nhanh qua hàng nghìn chương">
-                                <Slider Classes="verticalChapterSlider"
-                                        Orientation="Vertical"
-                                        IsDirectionReversed="True"
-                                        Minimum="0"
-                                        Maximum="{Binding ChapterScrubMaximum}"
-                                        Value="{Binding ChapterScrubIndex}"
-                                        SmallChange="1"
-                                        LargeChange="10"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Stretch" />
-                            </Border>
-                        </Grid>
+                            <!-- Dòng chữ nhỏ hiển thị chương đang tua khi dùng scroll bar -->
+                            <TextBlock Text="{Binding ChapterScrubDisplayText}" Foreground="#F59E0B" FontSize="10.5"
+                                       FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding HasMultipleChapters}" />
+                        </StackPanel>
 
                         <StackPanel Spacing="4" IsVisible="{Binding HasPdfBookmarks}">
                             <TextBlock Text="📑 Mục lục PDF:" Foreground="#FB7185" FontSize="11.5" FontWeight="Bold" />

@@ -35,31 +35,32 @@
             <Setter Property="CornerRadius" Value="4" />
         </Style>
 
-        <!-- Tối ưu ScrollBar & Fling Inertia trong Dropdown Popup của ComboBox: hiển thị rõ nét màu xanh #38BDF8, to bản dễ vuốt chạm trên Android & Desktop, cuộn quán tính mượt mà không bị hãm -->
+        <!-- Tối ưu ScrollBar trong Dropdown Popup của ComboBox: nhỏ gọn, thanh lịch kiểu Trình duyệt & Windows Explorer, cuộn quán tính mượt mà -->
         <Style Selector="ComboBox /template/ ScrollViewer#PART_ScrollViewer">
             <Setter Property="VerticalScrollBarVisibility" Value="Visible" />
             <Setter Property="IsScrollInertiaEnabled" Value="True" />
             <Setter Property="AllowAutoHide" Value="False" />
         </Style>
         <Style Selector="ComboBox /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical">
-            <Setter Property="MinWidth" Value="28" />
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Opacity" Value="0.95" />
-            <Setter Property="Background" Value="#150F172A" />
+            <Setter Property="MinWidth" Value="12" />
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Opacity" Value="0.9" />
+            <Setter Property="Background" Value="#0F172A" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
         <Style Selector="ComboBox /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb">
-            <Setter Property="MinWidth" Value="24" />
-            <Setter Property="Width" Value="24" />
-            <Setter Property="MinHeight" Value="42" />
-            <Setter Property="CornerRadius" Value="12, 0, 0, 12" />
-            <Setter Property="Background" Value="#38BDF8" />
+            <Setter Property="MinWidth" Value="8" />
+            <Setter Property="Width" Value="8" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="#64748B" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
-        <Style Selector="ComboBox /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pointerover, ComboBox /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pressed">
-            <Setter Property="MinWidth" Value="28" />
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Background" Value="#0284C7" />
+        <Style Selector="ComboBox /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pointerover">
+            <Setter Property="Background" Value="#94A3B8" />
+        </Style>
+        <Style Selector="ComboBox /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pressed">
+            <Setter Property="Background" Value="#38BDF8" />
         </Style>
 
         <!-- Cho phép các Header của TabControl tự động xuống hàng (Wrap) linh hoạt trên màn hình hẹp / Android và tối ưu không gian -->
