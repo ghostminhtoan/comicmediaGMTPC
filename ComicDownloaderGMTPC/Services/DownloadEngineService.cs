@@ -2507,16 +2507,39 @@ public class DownloadEngineService
 
                                     foreach (var altExt in allowedExts)
                                     {
+                                        // 1. Tìm file gốc đổi đuôi
                                         string altPath = Path.Combine(chapterDir, $"{matchBase}{altExt}");
-                                        if (File.Exists(altPath))
+                                        if (File.Exists(altPath) && new FileInfo(altPath).Length > 512)
                                         {
-                                            var fi = new FileInfo(altPath);
-                                            if (fi.Length > 512)
+                                            foundValidFile = altPath;
+                                            break;
+                                        }
+
+                                        // 2. Tìm file có hậu tố -convert (do tính năng Xử lý ảnh khi tải tạo ra)
+                                        string convertPath = Path.Combine(chapterDir, $"{matchBase}-convert{altExt}");
+                                        if (File.Exists(convertPath) && new FileInfo(convertPath).Length > 512)
+                                        {
+                                            foundValidFile = convertPath;
+                                            break;
+                                        }
+                                    }
+
+                                    // 3. Quét mở rộng nếu file ảnh có tên -convert với định dạng khác
+                                    if (foundValidFile == null && Directory.Exists(chapterDir))
+                                    {
+                                        try
+                                        {
+                                            var cvFiles = Directory.GetFiles(chapterDir, $"{matchBase}-convert.*");
+                                            foreach (var cv in cvFiles)
                                             {
-                                                foundValidFile = altPath;
-                                                break;
+                                                if (LibraryScannerService.IsImageFile(cv) && new FileInfo(cv).Length > 512)
+                                                {
+                                                    foundValidFile = cv;
+                                                    break;
+                                                }
                                             }
                                         }
+                                        catch { }
                                     }
 
                                     // Chỉ với Rule34: nếu là video mp4 mà còn file webm cũ trên đĩa, tự động xoá file webm rác
@@ -2535,9 +2558,21 @@ public class DownloadEngineService
                                 {
                                     string foundName = Path.GetFileName(foundValidFile);
                                     bool isForceResumeChapter = isResumeFromLatestDownloaded && chIdx == 0;
-                                    if (!isForceResumeChapter && (manifest.ContainsKey(pageFileName) || manifest.ContainsKey(foundName) || manifest.ContainsValue(pageUrl)))
+                                    if (!isForceResumeChapter)
                                     {
-                                        isExistingValid = true;
+                                        string foundBaseWithoutConvert = Path.GetFileNameWithoutExtension(foundName);
+                                        if (foundBaseWithoutConvert.EndsWith("-convert", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            foundBaseWithoutConvert = foundBaseWithoutConvert.Substring(0, foundBaseWithoutConvert.Length - 8);
+                                        }
+
+                                        if (manifest.ContainsKey(pageFileName) ||
+                                            manifest.ContainsKey(foundName) ||
+                                            manifest.ContainsValue(pageUrl) ||
+                                            manifest.Keys.Any(k => Path.GetFileNameWithoutExtension(k).Equals(foundBaseWithoutConvert, StringComparison.OrdinalIgnoreCase)))
+                                        {
+                                            isExistingValid = true;
+                                        }
                                     }
                                 }
 
@@ -4062,52 +4097,80 @@ public class DownloadEngineService
 
 
 
-    private static bool AreAllManifestFilesValid(string chapterDir, Dictionary<string, string> manifest)
-
+    public static bool IsChapterFileValid(string chapterDir, string fileName)
     {
+        if (string.IsNullOrWhiteSpace(fileName) || !Directory.Exists(chapterDir)) return false;
 
+        string fullPath = Path.Combine(chapterDir, fileName);
+        var fi = new FileInfo(fullPath);
+        if (fi.Exists && fi.Length > 512) return true;
+
+        // Xử lý trường hợp ảnh đã được tối ưu / đổi định dạng bằng ImageEnhancerService (hậu tố -convert)
+        string baseName = Path.GetFileNameWithoutExtension(fileName);
+        string originalExt = Path.GetExtension(fileName).ToLowerInvariant();
+
+        var candidateNames = new[]
+        {
+            $"{baseName}-convert{originalExt}",
+            $"{baseName}-convert.webp",
+            $"{baseName}-convert.jpg",
+            $"{baseName}-convert.jpeg",
+            $"{baseName}-convert.png",
+            $"{baseName}.webp",
+            $"{baseName}.jpg",
+            $"{baseName}.jpeg",
+            $"{baseName}.png"
+        };
+
+        foreach (var cName in candidateNames)
+        {
+            string cPath = Path.Combine(chapterDir, cName);
+            var cFi = new FileInfo(cPath);
+            if (cFi.Exists && cFi.Length > 512) return true;
+        }
+
+        // Quét mở rộng theo tiền tố baseName (ví dụ 001-convert.* hoặc 001.*)
+        try
+        {
+            var matchedFiles = Directory.GetFiles(chapterDir, $"{baseName}-convert.*");
+            if (matchedFiles.Any(f => LibraryScannerService.IsImageFile(f) && new FileInfo(f).Length > 512))
+            {
+                return true;
+            }
+            var plainMatched = Directory.GetFiles(chapterDir, $"{baseName}.*");
+            if (plainMatched.Any(f => LibraryScannerService.IsImageFile(f) && new FileInfo(f).Length > 512))
+            {
+                return true;
+            }
+        }
+        catch { }
+
+        return false;
+    }
+
+    private static bool AreAllManifestFilesValid(string chapterDir, Dictionary<string, string> manifest)
+    {
         if (manifest == null || manifest.Count == 0 || !Directory.Exists(chapterDir))
-
             return false;
 
-
-
         try
-
         {
-
             foreach (var fileName in manifest.Keys)
-
             {
-
                 if (string.IsNullOrWhiteSpace(fileName)) return false;
 
-                string fullPath = Path.Combine(chapterDir, fileName);
-
-                var fi = new FileInfo(fullPath);
-
-                if (!fi.Exists || fi.Length <= 512)
-
+                if (!IsChapterFileValid(chapterDir, fileName))
                 {
-
                     return false;
-
                 }
-
             }
 
             return true;
-
         }
-
         catch
-
         {
-
             return false;
-
         }
-
     }
 
 
@@ -4219,34 +4282,68 @@ public class DownloadEngineService
         if (chapters == null || chapters.Count == 0) return -1;
 
         var searchDirs = new List<string>();
-        if (!string.IsNullOrWhiteSpace(bookDir) && Directory.Exists(bookDir))
+
+        void AddDirIfValid(string? d)
         {
-            searchDirs.Add(bookDir);
+            if (!string.IsNullOrWhiteSpace(d) && Directory.Exists(d) && !searchDirs.Contains(d, StringComparer.OrdinalIgnoreCase))
+            {
+                searchDirs.Add(d);
+            }
         }
-        if (!string.IsNullOrWhiteSpace(book.LocalDirectory) && Directory.Exists(book.LocalDirectory) && !searchDirs.Contains(book.LocalDirectory))
+
+        AddDirIfValid(bookDir);
+        AddDirIfValid(book.LocalDirectory);
+
+        // Tìm thêm các thư mục khả dĩ của bộ truyện trong targetServerDir (đối chiếu tên truyện có/không có OrderPrefix)
+        if (!string.IsNullOrWhiteSpace(targetServerDir) && Directory.Exists(targetServerDir))
         {
-            searchDirs.Add(book.LocalDirectory);
+            try
+            {
+                var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
+                string safeName = MakeSafeFilename(book.Title, 80);
+                string rawSafeName = !string.IsNullOrWhiteSpace(book.RawTitle) ? MakeSafeFilename(book.RawTitle, 80) : string.Empty;
+
+                foreach (var sd in Directory.GetDirectories(targetServerDir, "*", enumOpts))
+                {
+                    string sdName = Path.GetFileName(sd);
+                    if (string.Equals(sdName, safeName, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrEmpty(rawSafeName) && string.Equals(sdName, rawSafeName, StringComparison.OrdinalIgnoreCase)) ||
+                        sdName.Contains(safeName, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrEmpty(rawSafeName) && sdName.Contains(rawSafeName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        AddDirIfValid(sd);
+                    }
+                }
+            }
+            catch { }
         }
-        if (!string.IsNullOrWhiteSpace(targetServerDir) && Directory.Exists(targetServerDir) && !searchDirs.Contains(targetServerDir))
+
+        // Nếu là MultiMode hoặc SingleGallery, thêm cả targetServerDir
+        bool isMultiMode = mode != null && (mode.Contains("Multi", StringComparison.OrdinalIgnoreCase) || mode.Contains("Nhiều", StringComparison.OrdinalIgnoreCase));
+        if (isMultiMode)
         {
-            searchDirs.Add(targetServerDir);
+            AddDirIfValid(targetServerDir);
         }
 
         if (searchDirs.Count == 0) return -1;
 
         var downloadedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var downloadedNumbers = new HashSet<double>();
-        var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
+        var enumOptsSub = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
 
         foreach (var dir in searchDirs)
         {
             try
             {
-                // Quét các thư mục con chứa ảnh hoặc manifest
-                foreach (var sub in Directory.GetDirectories(dir, "*", enumOpts))
+                // 1. Quét các thư mục con (các chapter)
+                foreach (var sub in Directory.GetDirectories(dir, "*", enumOptsSub))
                 {
-                    bool hasContent = Directory.EnumerateFiles(sub, "*", enumOpts).Any(f =>
-                        LibraryScannerService.IsImageFile(f) || f.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase));
+                    // Thư mục hợp lệ nếu chứa ít nhất 1 file ảnh (kể cả ảnh có hậu tố -convert) hoặc manifest
+                    bool hasContent = Directory.EnumerateFiles(sub, "*", enumOptsSub).Any(f =>
+                        LibraryScannerService.IsImageFile(f) ||
+                        f.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase) ||
+                        f.Contains("-convert", StringComparison.OrdinalIgnoreCase));
+
                     if (hasContent)
                     {
                         string sName = Path.GetFileName(sub);
@@ -4259,11 +4356,21 @@ public class DownloadEngineService
                     }
                 }
 
-                // Quét các file nén (zip, cbz, pdf, mobi, epub)
-                foreach (var f in Directory.GetFiles(dir, "*", enumOpts))
+                // 2. Quét các file nén (zip, cbz, pdf, mobi, epub) hoặc file ảnh độc lập (với MultiMode)
+                foreach (var f in Directory.GetFiles(dir, "*", enumOptsSub))
                 {
                     string ext = Path.GetExtension(f).ToLowerInvariant();
                     if (ext is ".zip" or ".cbz" or ".pdf" or ".mobi" or ".epub")
+                    {
+                        string fName = Path.GetFileNameWithoutExtension(f);
+                        downloadedNames.Add(fName);
+                        double num = ReadProgressStore.ExtractChapterNumber(fName);
+                        if (num >= 0)
+                        {
+                            downloadedNumbers.Add(num);
+                        }
+                    }
+                    else if (isMultiMode && (LibraryScannerService.IsImageFile(f) || f.Contains("-convert", StringComparison.OrdinalIgnoreCase)))
                     {
                         string fName = Path.GetFileNameWithoutExtension(f);
                         downloadedNames.Add(fName);
@@ -4302,6 +4409,12 @@ public class DownloadEngineService
 
             double chNum = ReadProgressStore.ExtractChapterNumber(ch.Title);
             if (chNum >= 0 && downloadedNumbers.Contains(chNum))
+            {
+                return i;
+            }
+
+            // Đối chiếu theo số thứ tự index nếu tên thư mục khớp số i + 1
+            if (downloadedNumbers.Contains(i + 1))
             {
                 return i;
             }
