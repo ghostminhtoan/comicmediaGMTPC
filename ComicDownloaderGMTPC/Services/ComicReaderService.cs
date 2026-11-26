@@ -46,7 +46,11 @@ using System.Threading;
 
 using System.Threading.Tasks;
 
+using Avalonia;
+
 using Avalonia.Media.Imaging;
+
+using Avalonia.Platform;
 
 using Avalonia.Threading;
 
@@ -102,7 +106,7 @@ public sealed class ReaderVisualEffectSettings
 
     public bool IsMonochromeManga { get; set; }
 
-    public bool Prefer16BitColor { get; set; } = true;
+    public bool Prefer16BitColor { get; set; } = false;
 
 
 
@@ -135,8 +139,6 @@ public sealed class ReaderVisualEffectSettings
         IsSepiaFilter ||
 
         IsMonochromeManga ||
-
-        (OperatingSystem.IsAndroid() && Prefer16BitColor) ||
 
         (IsSaturationEnabled && Math.Abs(SaturationValue - 100.0) > 1.0);
 
@@ -1761,14 +1763,28 @@ public sealed class ComicReaderService
 
             bool needsSplit = page.SplitMode != PageSplitMode.None;
 
-            // Nếu có hiệu ứng màu sắc hoặc cần xẻ đôi ảnh: decode qua Skia
-            if (effects.HasAnyEffect || needsSplit)
+            // NGUYÊN TẮC BẢO TOÀN NGUYÊN BẢN:
+            // Nếu người dùng KHÔNG bật bộ lọc hình ảnh và KHÔNG yêu cầu xẻ đôi trang:
+            // Nạp trực tiếp byte stream gốc (JPEG, WebP, PNG...) vào Avalonia Bitmap mà KHÔNG QUA BẤT KỲ BƯỚC CONVERT NÀO.
+            // Giữ nguyên 100% chất lượng ảnh gốc của tác giả/nguồn truyện, tiết kiệm tối đa RAM và CPU.
+            if (!effects.HasAnyEffect && !needsSplit)
             {
-                var processedBmp = DecodeAndApplyEffectsWithSkia(rawBytes, page, effects);
-                if (processedBmp != null)
+                try
                 {
-                    return processedBmp;
+                    using var ms = new MemoryStream(rawBytes, writable: false);
+                    return new Bitmap(ms);
                 }
+                catch
+                {
+                    // Fallback sang Skia nếu byte stream có header đặc biệt
+                }
+            }
+
+            // Chỉ can thiệp Skia khi người dùng chủ động bật hiệu ứng hoặc trang yêu cầu xẻ đôi (Left/Right half)
+            var processedBmp = DecodeAndApplyEffectsWithSkia(rawBytes, page, effects);
+            if (processedBmp != null)
+            {
+                return processedBmp;
             }
 
 
@@ -1848,9 +1864,7 @@ public sealed class ComicReaderService
             int maxDimW = OperatingSystem.IsAndroid() ? 4096 : 8192;
             int maxDimH = OperatingSystem.IsAndroid() ? 8192 : 16384;
 
-            SKColorType colorType = (effects.IsGrayScale || effects.IsMonochromeManga || (OperatingSystem.IsAndroid() && effects.Prefer16BitColor))
-                ? SKColorType.Rgb565
-                : SKColorType.Bgra8888;
+            SKColorType colorType = SKColorType.Bgra8888;
 
             SKImageInfo decodeInfo;
             if (origW > maxDimW || origH > maxDimH)
@@ -1916,7 +1930,7 @@ public sealed class ComicReaderService
 
 
 
-            var targetInfo = new SKImageInfo(cropW, cropH, colorType, SKAlphaType.Opaque);
+            var targetInfo = new SKImageInfo(cropW, cropH, colorType, SKAlphaType.Premul);
 
             using var dstBitmap = new SKBitmap(targetInfo);
 
@@ -2082,17 +2096,32 @@ public sealed class ComicReaderService
 
 
 
-            using var skImage = SKImage.FromBitmap(dstBitmap);
+            // TRIỆT TIÊU 100% VIỆC CONVERT THÀNH FILE/STREAM PNG:
+            // Chuyển đổi trực tiếp dstBitmap sang Avalonia WriteableBitmap qua unmanaged memory copy.
+            // Tiết kiệm hoàn toàn CPU và hàng chục MB RAM/LOH cho mỗi trang.
+            var wb = new WriteableBitmap(
+                new PixelSize(cropW, cropH),
+                new Vector(96, 96),
+                Avalonia.Platform.PixelFormat.Bgra8888,
+                Avalonia.Platform.AlphaFormat.Premul);
 
-            using var encoded = skImage.Encode(SKEncodedImageFormat.Png, 100);
+            using (var locked = wb.Lock())
+            {
+                int dstRowBytes = locked.RowBytes;
+                int srcRowBytes = dstBitmap.RowBytes;
+                int copyBytesPerRow = Math.Min(srcRowBytes, dstRowBytes);
+                unsafe
+                {
+                    byte* pSrc = (byte*)dstBitmap.GetPixels();
+                    byte* pDst = (byte*)locked.Address;
+                    for (int y = 0; y < cropH; y++)
+                    {
+                        Buffer.MemoryCopy(pSrc + (y * srcRowBytes), pDst + (y * dstRowBytes), copyBytesPerRow, copyBytesPerRow);
+                    }
+                }
+            }
 
-            if (encoded == null) return null;
-
-
-
-            using var outMs = new MemoryStream(encoded.ToArray(), writable: false);
-
-            return new Bitmap(outMs);
+            return wb;
 
         }
 

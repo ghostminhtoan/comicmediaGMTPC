@@ -1622,6 +1622,14 @@
                         <CheckBox Classes="comicCheck" IsChecked="{Binding IsWarmFilter}" Content="Warm Eye-Care (Vàng ấm)" />
                         <CheckBox Classes="comicCheck" IsChecked="{Binding IsSepiaFilter}" Content="Sepia (Giấy cổ)" />
                         <CheckBox Classes="comicCheck" IsChecked="{Binding IsBlueLightEnabled}" Content="Blue Light" />
+
+                        <Button Classes="comicBtn" Command="{Binding ResetAllVisualEffectsCommand}"
+                                HorizontalAlignment="Stretch" Margin="0,6,0,2" Padding="6,6"
+                                Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="4"
+                                ToolTip.Tip="Tắt tất cả hiệu ứng và bộ lọc, hiển thị 100% ảnh gốc của truyện">
+                            <TextBlock Text="🌿 Giữ nguyên gốc (Tắt bộ lọc)" FontSize="11" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" Foreground="#38BDF8" />
+                        </Button>
                     </StackPanel>
                 </Border>
 

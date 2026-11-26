@@ -2943,7 +2943,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     [NotifyPropertyChangedFor(nameof(Button7IconTint))]
 
-    private bool _isUpscaling = true;
+    private bool _isUpscaling = false;
 
 
 
@@ -3154,6 +3154,46 @@ public partial class ComicReaderViewModel : ViewModelBase
     [RelayCommand]
 
     public void OpenFilterPopup() => TogglePopup("Filter");
+
+
+
+    [RelayCommand]
+
+    public void ResetAllVisualEffects()
+
+    {
+
+        IsGrayScale = false;
+
+        IsAutoContrast = false;
+
+        IsUpscaling = false;
+
+        IsSharpenFilter = false;
+
+        IsDenoiseFilter = false;
+
+        IsInvertColor = false;
+
+        IsWarmFilter = false;
+
+        IsSepiaFilter = false;
+
+        IsBlueLightEnabled = false;
+
+        AppliedCropLeft = 0;
+
+        AppliedCropTop = 0;
+
+        AppliedCropRight = 0;
+
+        AppliedCropBottom = 0;
+
+        SyncAndRefreshVisualEffects();
+
+        ShowTransientToast("🌿 Đã tắt toàn bộ hiệu ứng — Giữ nguyên 100% chất lượng gốc");
+
+    }
 
 
 
