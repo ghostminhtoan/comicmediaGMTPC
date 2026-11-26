@@ -1279,6 +1279,7 @@ public partial class ComicReaderControl : UserControl
     private static double _autoScrollButtonSize = 48.0;
     private static double _autoScrollButtonOpacity = 0.65;
     private static double _autoScrollSpeedMultiplier = 1.0;
+    private static bool _showSpeedButtonsOnScrollHelper = true;
     private static readonly string AutoScrollSettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ComicDownloaderGMTPC",
@@ -1304,6 +1305,10 @@ public partial class ComicReaderControl : UserControl
                 {
                     _autoScrollSpeedMultiplier = Math.Clamp(Math.Round(sp * 5.0) / 5.0, 0.2, 4.0);
                 }
+                if (doc.RootElement.TryGetProperty("showSpeedBtns", out var sbProp))
+                {
+                    _showSpeedButtonsOnScrollHelper = sbProp.GetBoolean();
+                }
             }
         }
         catch { }
@@ -1318,7 +1323,7 @@ public partial class ComicReaderControl : UserControl
             {
                 Directory.CreateDirectory(dir);
             }
-            var json = $"{{\"size\":{_autoScrollButtonSize:F1},\"opacity\":{_autoScrollButtonOpacity:F2},\"speed\":{_autoScrollSpeedMultiplier:F1}}}";
+            var json = $"{{\"size\":{_autoScrollButtonSize:F1},\"opacity\":{_autoScrollButtonOpacity:F2},\"speed\":{_autoScrollSpeedMultiplier:F1},\"showSpeedBtns\":{(_showSpeedButtonsOnScrollHelper ? "true" : "false")}}}";
             File.WriteAllText(AutoScrollSettingsPath, json);
         }
         catch { }
@@ -1329,7 +1334,13 @@ public partial class ComicReaderControl : UserControl
         var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
         if (border != null)
         {
-            border.Width = _autoScrollButtonSize;
+            var speedContainer = this.FindControl<Grid>("AutoScrollSpeedContainer");
+            var speedSep = this.FindControl<Border>("AutoScrollSpeedSeparator");
+            if (speedContainer != null) speedContainer.IsVisible = _showSpeedButtonsOnScrollHelper;
+            if (speedSep != null) speedSep.IsVisible = _showSpeedButtonsOnScrollHelper;
+
+            double baseWidth = _autoScrollButtonSize;
+            border.Width = _showSpeedButtonsOnScrollHelper ? baseWidth + 28.0 : baseWidth;
             border.Height = _autoScrollButtonSize * 1.35;
             border.Opacity = _autoScrollButtonOpacity;
 
@@ -1350,6 +1361,12 @@ public partial class ComicReaderControl : UserControl
         UpdatePillState(this.FindControl<Button>("BtnScrollOp75"), Math.Abs(_autoScrollButtonOpacity - 0.75) < 0.10);
         UpdatePillState(this.FindControl<Button>("BtnScrollOp100"), Math.Abs(_autoScrollButtonOpacity - 1.00) < 0.10);
 
+        var chkSpeed = this.FindControl<CheckBox>("ChkShowSpeedButtonsOnScrollHelper");
+        if (chkSpeed != null)
+        {
+            chkSpeed.IsChecked = _showSpeedButtonsOnScrollHelper;
+        }
+
         UpdateSpeedDisplayAndButtons();
     }
 
@@ -1359,6 +1376,12 @@ public partial class ComicReaderControl : UserControl
         if (txt != null)
         {
             txt.Text = $"{_autoScrollSpeedMultiplier:F1}x";
+        }
+
+        var indicatorTxt = this.FindControl<TextBlock>("AutoScrollIndicatorSpeedText");
+        if (indicatorTxt != null)
+        {
+            indicatorTxt.Text = $"{_autoScrollSpeedMultiplier:F1}x";
         }
 
         var slider = this.FindControl<Slider>("SliderScrollSpeed");
@@ -1479,6 +1502,38 @@ public partial class ComicReaderControl : UserControl
     private void OnScrollSpeedPlusClick(object? sender, RoutedEventArgs e)
     {
         SetAutoScrollSpeed(_autoScrollSpeedMultiplier + 0.2);
+    }
+
+    private void OnAutoScrollIndicatorSpeedPlusPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        e.Handled = true;
+        _autoScrollFadeTimer.Stop();
+        SetAutoScrollSpeed(_autoScrollSpeedMultiplier + 0.2);
+        if (OperatingSystem.IsAndroid() && !_isAutoScrollInteracting)
+        {
+            _autoScrollFadeTimer.Start();
+        }
+    }
+
+    private void OnAutoScrollIndicatorSpeedMinusPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        e.Handled = true;
+        _autoScrollFadeTimer.Stop();
+        SetAutoScrollSpeed(_autoScrollSpeedMultiplier - 0.2);
+        if (OperatingSystem.IsAndroid() && !_isAutoScrollInteracting)
+        {
+            _autoScrollFadeTimer.Start();
+        }
+    }
+
+    private void OnShowSpeedButtonsOnScrollHelperChanged(object? sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox chk)
+        {
+            _showSpeedButtonsOnScrollHelper = chk.IsChecked == true;
+            SaveAutoScrollSettings();
+            ApplyAutoScrollAppearance();
+        }
     }
 
     private void OnSpeedPresetClick(object? sender, RoutedEventArgs e)
@@ -1971,6 +2026,12 @@ public partial class ComicReaderControl : UserControl
                 if (!vm.IsAutoScrollReversed)
                 {
                     // 1. TỰ CUỘN XUỐNG:
+                    // Tự động nạp ngầm trước chương sau khi tiến vào nửa sau chương (>= 40% chiều dài)
+                    if (maxY > 0 && _subpixelScrollOffsetY >= maxY * 0.40 && vm.CanGoNextChapter)
+                    {
+                        _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: true);
+                    }
+
                     _subpixelScrollOffsetY += step;
                     if (_subpixelScrollOffsetY >= maxY)
                     {
@@ -1981,19 +2042,39 @@ public partial class ComicReaderControl : UserControl
 
                         if (vm.IsContinuousChaptersMode && vm.CanGoNextChapter)
                         {
-                            _isWaitingForChapterLoadAfterAutoScroll = true;
-                            vm.NextChapter();
+                            if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: true))
+                            {
+                                _subpixelScrollOffsetY = 0;
+                                _isProgrammaticScroll = true;
+                                sv.Offset = new Vector(sv.Offset.X, 0);
+                                _isProgrammaticScroll = false;
+                                _isWaitingForChapterLoadAfterAutoScroll = false;
+                                _autoScrollStopwatch.Restart();
+                                return;
+                            }
+                            else
+                            {
+                                _isWaitingForChapterLoadAfterAutoScroll = true;
+                                vm.NextChapter();
+                                return;
+                            }
                         }
                         else
                         {
                             vm.StopAutoScroll();
+                            return;
                         }
-                        return;
                     }
                 }
                 else
                 {
                     // 2. TỰ CUỘN LÊN:
+                    // Tự động nạp ngầm trước chương trước khi tiến vào nửa đầu chương (<= 60% chiều dài)
+                    if (maxY > 0 && _subpixelScrollOffsetY <= maxY * 0.60 && vm.CanGoPrevChapter)
+                    {
+                        _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: false);
+                    }
+
                     _subpixelScrollOffsetY -= step;
                     if (_subpixelScrollOffsetY <= 0)
                     {
@@ -2004,14 +2085,29 @@ public partial class ComicReaderControl : UserControl
 
                         if (vm.IsContinuousChaptersMode && vm.CanGoPrevChapter)
                         {
-                            _isWaitingForChapterLoadAfterAutoScroll = true;
-                            vm.PrevChapter();
+                            if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: false))
+                            {
+                                double newMaxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+                                _subpixelScrollOffsetY = newMaxY;
+                                _isProgrammaticScroll = true;
+                                sv.Offset = new Vector(sv.Offset.X, newMaxY);
+                                _isProgrammaticScroll = false;
+                                _isWaitingForChapterLoadAfterAutoScroll = false;
+                                _autoScrollStopwatch.Restart();
+                                return;
+                            }
+                            else
+                            {
+                                _isWaitingForChapterLoadAfterAutoScroll = true;
+                                vm.PrevChapter();
+                                return;
+                            }
                         }
                         else
                         {
                             vm.StopAutoScroll();
+                            return;
                         }
-                        return;
                     }
                 }
 
@@ -2031,6 +2127,19 @@ public partial class ComicReaderControl : UserControl
                     _subpixelScrollOffsetX = sv.Offset.X;
                 }
 
+                if (maxX > 0)
+                {
+                    double hRatio = vm.IsRightToLeft ? (maxX - _subpixelScrollOffsetX) / maxX : _subpixelScrollOffsetX / maxX;
+                    if (hRatio >= 0.40 && vm.CanGoNextChapter)
+                    {
+                        _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: true);
+                    }
+                    else if (hRatio <= 0.60 && vm.CanGoPrevChapter)
+                    {
+                        _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: false);
+                    }
+                }
+
                 double dir = vm.IsRightToLeft ? -1.0 : 1.0;
                 if (vm.IsAutoScrollReversed)
                 {
@@ -2048,15 +2157,43 @@ public partial class ComicReaderControl : UserControl
                     {
                         if (isAdvance && vm.CanGoNextChapter)
                         {
-                            _isWaitingForChapterLoadAfterAutoScroll = true;
-                            vm.NextChapter();
-                            return;
+                            if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: true))
+                            {
+                                double targetX = vm.IsRightToLeft ? Math.Max(0, sv.Extent.Width - sv.Viewport.Width) : 0;
+                                _subpixelScrollOffsetX = targetX;
+                                _isProgrammaticScroll = true;
+                                sv.Offset = new Vector(targetX, sv.Offset.Y);
+                                _isProgrammaticScroll = false;
+                                _isWaitingForChapterLoadAfterAutoScroll = false;
+                                _autoScrollStopwatch.Restart();
+                                return;
+                            }
+                            else
+                            {
+                                _isWaitingForChapterLoadAfterAutoScroll = true;
+                                vm.NextChapter();
+                                return;
+                            }
                         }
                         else if (!isAdvance && vm.CanGoPrevChapter)
                         {
-                            _isWaitingForChapterLoadAfterAutoScroll = true;
-                            vm.PrevChapter();
-                            return;
+                            if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: false))
+                            {
+                                double targetX = vm.IsRightToLeft ? 0 : Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+                                _subpixelScrollOffsetX = targetX;
+                                _isProgrammaticScroll = true;
+                                sv.Offset = new Vector(targetX, sv.Offset.Y);
+                                _isProgrammaticScroll = false;
+                                _isWaitingForChapterLoadAfterAutoScroll = false;
+                                _autoScrollStopwatch.Restart();
+                                return;
+                            }
+                            else
+                            {
+                                _isWaitingForChapterLoadAfterAutoScroll = true;
+                                vm.PrevChapter();
+                                return;
+                            }
                         }
                     }
                     vm.StopAutoScroll();

@@ -619,7 +619,7 @@
                 IsVisible="False"
                 ZIndex="1850">
             <Border x:Name="AutoScrollIndicatorBorder"
-                    Width="52" Height="72"
+                    Width="82" Height="72"
                     Opacity="0.85"
                     Background="#F1F5F9"
                     BorderBrush="#94A3B8"
@@ -630,61 +630,105 @@
                     VerticalAlignment="Top"
                     IsHitTestVisible="True"
                     ClipToBounds="True">
-                <Panel>
-                    <!-- Chế độ Cuộn Dọc: Grid 2 hàng (Nửa trên = Mũi tên lên, Nửa dưới = Mũi tên xuống) -->
-                    <Grid x:Name="AutoScrollVertContainer"
-                          RowDefinitions="*, 1, *"
+                <Grid ColumnDefinitions="*, Auto, Auto">
+                    <!-- Cụm mũi tên điều hướng cuộn (Dọc / Ngang) -->
+                    <Panel Grid.Column="0">
+                        <!-- Chế độ Cuộn Dọc: Grid 2 hàng (Nửa trên = Mũi tên lên, Nửa dưới = Mũi tên xuống) -->
+                        <Grid x:Name="AutoScrollVertContainer"
+                              RowDefinitions="*, 1, *"
+                              IsVisible="True">
+                            <Border x:Name="AutoScrollBtn_Up"
+                                    Grid.Row="0"
+                                    Background="Transparent"
+                                    PointerPressed="OnAutoScrollArrowUpPointerPressed"
+                                    Cursor="Hand">
+                                <Path x:Name="AutoScrollVertUpPath"
+                                      Data="M 11 2 C 11.8 0.6 13.2 0.6 14 2 L 23.5 15 C 24.5 16.5 23.5 18 21.8 18 L 3.2 18 C 1.5 18 0.5 16.5 1.5 15 Z"
+                                      Fill="#334155" Width="18" Height="13" Stretch="Uniform"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Rectangle Grid.Row="1" Fill="#CBD5E1" Height="1" Margin="6,0" />
+                            <Border x:Name="AutoScrollBtn_Down"
+                                    Grid.Row="2"
+                                    Background="Transparent"
+                                    PointerPressed="OnAutoScrollArrowDownPointerPressed"
+                                    Cursor="Hand">
+                                <Path x:Name="AutoScrollVertDownPath"
+                                      Data="M 11 16 C 11.8 17.4 13.2 17.4 14 16 L 23.5 3 C 24.5 1.5 23.5 0 21.8 0 L 3.2 0 C 1.5 0 0.5 1.5 1.5 3 Z"
+                                      Fill="#334155" Width="18" Height="13" Stretch="Uniform"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+
+                        <!-- Chế độ Cuộn Ngang: Grid 2 cột (Nửa trái = Mũi tên trái, Nửa phải = Mũi tên phải) -->
+                        <Grid x:Name="AutoScrollHorizContainer"
+                              ColumnDefinitions="*, 1, *"
+                              IsVisible="False">
+                            <Border x:Name="AutoScrollBtn_Left"
+                                    Grid.Column="0"
+                                    Background="Transparent"
+                                    PointerPressed="OnAutoScrollArrowLeftPointerPressed"
+                                    Cursor="Hand">
+                                <Path x:Name="AutoScrollHorizLeftPath"
+                                      Data="M 2 11 C 0.6 11.8 0.6 13.2 2 14 L 15 23.5 C 16.5 24.5 18 23.5 18 21.8 L 18 3.2 C 18 1.5 16.5 0.5 15 1.5 Z"
+                                      Fill="#334155" Width="13" Height="18" Stretch="Uniform"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Rectangle Grid.Column="1" Fill="#CBD5E1" Width="1" Margin="0,6" />
+                            <Border x:Name="AutoScrollBtn_Right"
+                                    Grid.Column="2"
+                                    Background="Transparent"
+                                    PointerPressed="OnAutoScrollArrowRightPointerPressed"
+                                    Cursor="Hand">
+                                <Path x:Name="AutoScrollHorizRightPath"
+                                      Data="M 16 11 C 17.4 11.8 17.4 13.2 16 14 L 3 23.5 C 1.5 24.5 0 23.5 0 21.8 L 0 3.2 C 0 1.5 1.5 0.5 3 1.5 Z"
+                                      Fill="#334155" Width="13" Height="18" Stretch="Uniform"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                    </Panel>
+
+                    <!-- Đường kẻ phân cách giữa nút điều hướng và cụm tốc độ -->
+                    <Border x:Name="AutoScrollSpeedSeparator" Grid.Column="1"
+                            Background="#CBD5E1" Width="1" Margin="0,6"
+                            IsVisible="True" />
+
+                    <!-- Cụm nút + / - tăng giảm tốc độ và hiển thị tốc độ trực tiếp trên nút cuộn -->
+                    <Grid x:Name="AutoScrollSpeedContainer" Grid.Column="2"
+                          RowDefinitions="*, Auto, *"
+                          Width="28"
                           IsVisible="True">
-                        <Border x:Name="AutoScrollBtn_Up"
+                        <!-- Nút Tăng tốc (+) -->
+                        <Border x:Name="AutoScrollBtn_SpeedPlus"
                                 Grid.Row="0"
                                 Background="Transparent"
-                                PointerPressed="OnAutoScrollArrowUpPointerPressed"
-                                Cursor="Hand">
-                            <Path x:Name="AutoScrollVertUpPath"
-                                  Data="M 11 2 C 11.8 0.6 13.2 0.6 14 2 L 23.5 15 C 24.5 16.5 23.5 18 21.8 18 L 3.2 18 C 1.5 18 0.5 16.5 1.5 15 Z"
-                                  Fill="#334155" Width="18" Height="13" Stretch="Uniform"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                PointerPressed="OnAutoScrollIndicatorSpeedPlusPointerPressed"
+                                Cursor="Hand"
+                                ToolTip.Tip="Tăng tốc độ cuộn (+0.2x)">
+                            <TextBlock Text="+" FontSize="16" FontWeight="Bold" Foreground="#0284C7"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <Rectangle Grid.Row="1" Fill="#CBD5E1" Height="1" Margin="6,0" />
-                        <Border x:Name="AutoScrollBtn_Down"
+
+                        <!-- Text hiển thị tốc độ hiện tại -->
+                        <TextBlock x:Name="AutoScrollIndicatorSpeedText"
+                                   Grid.Row="1"
+                                   Text="1.0x"
+                                   FontSize="9" FontWeight="Bold" Foreground="#334155"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Margin="1,0" />
+
+                        <!-- Nút Giảm tốc (-) -->
+                        <Border x:Name="AutoScrollBtn_SpeedMinus"
                                 Grid.Row="2"
                                 Background="Transparent"
-                                PointerPressed="OnAutoScrollArrowDownPointerPressed"
-                                Cursor="Hand">
-                            <Path x:Name="AutoScrollVertDownPath"
-                                  Data="M 11 16 C 11.8 17.4 13.2 17.4 14 16 L 23.5 3 C 24.5 1.5 23.5 0 21.8 0 L 3.2 0 C 1.5 0 0.5 1.5 1.5 3 Z"
-                                  Fill="#334155" Width="18" Height="13" Stretch="Uniform"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                PointerPressed="OnAutoScrollIndicatorSpeedMinusPointerPressed"
+                                Cursor="Hand"
+                                ToolTip.Tip="Giảm tốc độ cuộn (-0.2x)">
+                            <TextBlock Text="−" FontSize="16" FontWeight="Bold" Foreground="#0284C7"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </Grid>
-
-                    <!-- Chế độ Cuộn Ngang: Grid 2 cột (Nửa trái = Mũi tên trái, Nửa phải = Mũi tên phải) -->
-                    <Grid x:Name="AutoScrollHorizContainer"
-                          ColumnDefinitions="*, 1, *"
-                          IsVisible="False">
-                        <Border x:Name="AutoScrollBtn_Left"
-                                Grid.Column="0"
-                                Background="Transparent"
-                                PointerPressed="OnAutoScrollArrowLeftPointerPressed"
-                                Cursor="Hand">
-                            <Path x:Name="AutoScrollHorizLeftPath"
-                                  Data="M 2 11 C 0.6 11.8 0.6 13.2 2 14 L 15 23.5 C 16.5 24.5 18 23.5 18 21.8 L 18 3.2 C 18 1.5 16.5 0.5 15 1.5 Z"
-                                  Fill="#334155" Width="13" Height="18" Stretch="Uniform"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <Rectangle Grid.Column="1" Fill="#CBD5E1" Width="1" Margin="0,6" />
-                        <Border x:Name="AutoScrollBtn_Right"
-                                Grid.Column="2"
-                                Background="Transparent"
-                                PointerPressed="OnAutoScrollArrowRightPointerPressed"
-                                Cursor="Hand">
-                            <Path x:Name="AutoScrollHorizRightPath"
-                                  Data="M 16 11 C 17.4 11.8 17.4 13.2 16 14 L 3 23.5 C 1.5 24.5 0 23.5 0 21.8 L 0 3.2 C 0 1.5 1.5 0.5 3 1.5 Z"
-                                  Fill="#334155" Width="13" Height="18" Stretch="Uniform"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                    </Grid>
-                </Panel>
+                </Grid>
             </Border>
         </Canvas>
 
@@ -811,6 +855,13 @@
                                 CornerRadius="5" FontSize="10" />
                     </UniformGrid>
                 </StackPanel>
+
+                <!-- Hàng 4: Tùy chỉnh hiển thị cụm nút tốc độ (+ -) trên nút cuộn -->
+                <CheckBox x:Name="ChkShowSpeedButtonsOnScrollHelper"
+                          IsCheckedChanged="OnShowSpeedButtonsOnScrollHelperChanged"
+                          Content="Hiện nút + − tốc độ trên nút cuộn"
+                          Foreground="#F1F5F9" FontSize="11" Margin="0,3,0,0"
+                          Cursor="Hand" />
             </StackPanel>
         </Border>
 

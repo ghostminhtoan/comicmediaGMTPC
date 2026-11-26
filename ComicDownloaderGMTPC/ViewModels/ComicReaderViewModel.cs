@@ -5625,6 +5625,11 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         ChapterTitle = chapter.Title;
 
+        _preloadedNextChapter = null;
+        _preloadedPrevChapter = null;
+        _lastPrefetchedChapterIndex = -1;
+        _lastPrefetchedPrevChapterIndex = -1;
+
         DisposeLoadedBitmaps();
 
         Pages.Clear();
@@ -6399,79 +6404,174 @@ public partial class ComicReaderViewModel : ViewModelBase
     private int _lastPrefetchedChapterIndex = -1;
     private int _lastPrefetchedPrevChapterIndex = -1;
 
+    // Bộ nhớ đệm nạp ngầm chương liền kề (Prefetch L1) phục vụ tính năng tự cuộn và chuyển chương liền mạch 0ms
+    private (LibraryChapterItem chapter, List<ReaderPageItem> pages)? _preloadedNextChapter;
+    private (LibraryChapterItem chapter, List<ReaderPageItem> pages)? _preloadedPrevChapter;
+    private bool _isPreloadingNextChapter = false;
+    private bool _isPreloadingPrevChapter = false;
+
+    public async Task PreloadAdjacentChapterInBackgroundAsync(bool isNext)
+    {
+        if (CurrentChapter == null || ChapterList.Count == 0) return;
+        int currentChapIdx = ChapterList.IndexOf(CurrentChapter);
+        if (currentChapIdx < 0) return;
+
+        int targetIdx = isNext ? currentChapIdx + 1 : currentChapIdx - 1;
+        if (targetIdx < 0 || targetIdx >= ChapterList.Count) return;
+
+        var targetChap = ChapterList[targetIdx];
+        if (targetChap == null || string.IsNullOrWhiteSpace(targetChap.LocalPath) || LibraryScannerService.IsVideoFile(targetChap.LocalPath)) return;
+
+        if (isNext)
+        {
+            if (_preloadedNextChapter.HasValue && ReferenceEquals(_preloadedNextChapter.Value.chapter, targetChap)) return;
+            if (_isPreloadingNextChapter) return;
+            _isPreloadingNextChapter = true;
+        }
+        else
+        {
+            if (_preloadedPrevChapter.HasValue && ReferenceEquals(_preloadedPrevChapter.Value.chapter, targetChap)) return;
+            if (_isPreloadingPrevChapter) return;
+            _isPreloadingPrevChapter = true;
+        }
+
+        try
+        {
+            await Task.Run(async () =>
+            {
+                var pages = await _readerService.LoadChapterPagesAsync(targetChap, null, CancellationToken.None).ConfigureAwait(false);
+                if (pages != null && pages.Count > 0)
+                {
+                    Thickness margin = CalculateCurrentPageItemMargin();
+                    for (int i = 0; i < pages.Count; i++)
+                    {
+                        pages[i].PageMargin = margin;
+                    }
+
+                    if (isNext)
+                    {
+                        int preloadCount = Math.Min(6, pages.Count);
+                        for (int i = 0; i < preloadCount; i++)
+                        {
+                            if (pages[i] != null && !LibraryScannerService.IsVideoFile(pages[i].SourcePath))
+                            {
+                                await _readerService.EnsurePageLoadedAsync(pages[i], CancellationToken.None).ConfigureAwait(false);
+                            }
+                        }
+                        _preloadedNextChapter = (targetChap, pages);
+                    }
+                    else
+                    {
+                        int totalP = pages.Count;
+                        int startP = Math.Max(0, totalP - 6);
+                        for (int i = startP; i < totalP; i++)
+                        {
+                            if (pages[i] != null && !LibraryScannerService.IsVideoFile(pages[i].SourcePath))
+                            {
+                                await _readerService.EnsurePageLoadedAsync(pages[i], CancellationToken.None).ConfigureAwait(false);
+                            }
+                        }
+                        _preloadedPrevChapter = (targetChap, pages);
+                    }
+                }
+            });
+        }
+        catch { }
+        finally
+        {
+            if (isNext) _isPreloadingNextChapter = false;
+            else _isPreloadingPrevChapter = false;
+        }
+    }
+
+    public bool TrySeamlessTransitionToAdjacentChapter(bool isNext)
+    {
+        if (CurrentChapter == null || ChapterList.Count == 0) return false;
+        int currentChapIdx = ChapterList.IndexOf(CurrentChapter);
+        if (currentChapIdx < 0) return false;
+
+        int targetIdx = isNext ? currentChapIdx + 1 : currentChapIdx - 1;
+        if (targetIdx < 0 || targetIdx >= ChapterList.Count) return false;
+
+        var targetChap = ChapterList[targetIdx];
+        var preloaded = isNext ? _preloadedNextChapter : _preloadedPrevChapter;
+
+        if (!preloaded.HasValue || !ReferenceEquals(preloaded.Value.chapter, targetChap) || preloaded.Value.pages == null || preloaded.Value.pages.Count == 0)
+        {
+            return false;
+        }
+
+        var newPages = preloaded.Value.pages;
+        if (isNext) _preloadedNextChapter = null;
+        else _preloadedPrevChapter = null;
+
+        // Lưu phiên đọc chương cũ
+        SaveChapterReadingSession(CurrentChapter);
+
+        // Chuyển đổi trạng thái nguyên tử 0ms không gián đoạn timer
+        _suppressChapterSelectionChanged = true;
+        CurrentChapter = targetChap;
+        _suppressChapterSelectionChanged = false;
+
+        ChapterTitle = targetChap.Title;
+        TotalPages = newPages.Count;
+        targetChap.TotalPages = TotalPages;
+
+        _suppressScrollSync = true;
+        DisposeLoadedBitmaps();
+        Pages.Clear();
+        Pages.AddRange(newPages);
+        ApplyFitModeLayout();
+
+        int initialIndex = isNext ? 0 : Math.Max(0, TotalPages - 1);
+        CurrentPageIndex = initialIndex;
+        targetChap.LastReadPage = initialIndex + 1;
+
+        OnPropertyChanged(nameof(CurrentPageIndex));
+        OnPropertyChanged(nameof(TotalPages));
+        OnPropertyChanged(nameof(MaxPageIndex));
+        OnPropertyChanged(nameof(ComicScreenPageBadgeText));
+        OnPropertyChanged(nameof(PageCounterText));
+        OnPropertyChanged(nameof(ProgressPercentText));
+        OnPropertyChanged(nameof(CanGoPrevChapter));
+        OnPropertyChanged(nameof(CanGoNextChapter));
+        OnPropertyChanged(nameof(CanGoPrevPage));
+        OnPropertyChanged(nameof(CanGoNextPage));
+
+        UpdateCurrentFlipPages();
+        RequestRefreshScrubber();
+
+        TriggerPrefetch(initialIndex);
+        _readerService.StartBackgroundChapterPrecaching(Pages, initialIndex, IsEcoMode);
+
+        ShowTransientToast(isNext ? $"⏭ Tự cuộn sang: {targetChap.Title}" : $"⏮ Tự cuộn sang: {targetChap.Title}");
+
+        // Tiếp tục nạp ngầm trước chương tiếp theo để chuỗi cuộn luôn duy trì liền mạch
+        _ = PreloadAdjacentChapterInBackgroundAsync(isNext);
+
+        return true;
+    }
+
     private void CheckAndPrefetchAdjacentChapters(int currentPageIndex)
     {
         if (TotalPages <= 0 || CurrentChapter == null || ChapterList.Count == 0) return;
         int currentChapIdx = ChapterList.IndexOf(CurrentChapter);
         if (currentChapIdx < 0) return;
 
-        // 1. PREFETCH CHƯƠNG SAU KHI ĐỌC VỀ CUỐI (>= 70%):
-        int nextThreshold = Math.Max(1, (int)(TotalPages * 0.70));
+        // 1. PREFETCH CHƯƠNG SAU KHI ĐỌC VỀ NỬA CUỐI (>= 50%):
+        int nextThreshold = Math.Max(1, (int)(TotalPages * 0.50));
         if (currentPageIndex >= nextThreshold && CanGoNextChapter && currentChapIdx != _lastPrefetchedChapterIndex)
         {
             _lastPrefetchedChapterIndex = currentChapIdx;
-            int nextIdx = currentChapIdx + 1;
-            if (nextIdx < ChapterList.Count)
-            {
-                var nextChap = ChapterList[nextIdx];
-                if (nextChap != null && !string.IsNullOrWhiteSpace(nextChap.LocalPath) && !LibraryScannerService.IsVideoFile(nextChap.LocalPath))
-                {
-                    Task.Run(async () =>
-                    {
-                        try
-                        {
-                            var nextPages = await _readerService.LoadChapterPagesAsync(nextChap, null, CancellationToken.None).ConfigureAwait(false);
-                            if (nextPages != null && nextPages.Count > 0)
-                            {
-                                int preloadCount = Math.Min(4, nextPages.Count);
-                                for (int i = 0; i < preloadCount; i++)
-                                {
-                                    if (nextPages[i] != null && !LibraryScannerService.IsVideoFile(nextPages[i].SourcePath))
-                                    {
-                                        ComicReaderService.ReadRawPageBytes(nextPages[i]);
-                                    }
-                                }
-                            }
-                        }
-                        catch { }
-                    });
-                }
-            }
+            _ = PreloadAdjacentChapterInBackgroundAsync(isNext: true);
         }
 
-        // 2. PREFETCH CHƯƠNG TRƯỚC KHI ĐỌC Ở ĐẦU (<= 30%):
-        int prevThreshold = Math.Max(2, (int)(TotalPages * 0.30));
+        // 2. PREFETCH CHƯƠNG TRƯỚC KHI ĐỌC Ở NỬA ĐẦU (<= 50%):
+        int prevThreshold = Math.Max(2, (int)(TotalPages * 0.50));
         if (currentPageIndex <= prevThreshold && CanGoPrevChapter && currentChapIdx != _lastPrefetchedPrevChapterIndex)
         {
             _lastPrefetchedPrevChapterIndex = currentChapIdx;
-            int prevIdx = currentChapIdx - 1;
-            if (prevIdx >= 0)
-            {
-                var prevChap = ChapterList[prevIdx];
-                if (prevChap != null && !string.IsNullOrWhiteSpace(prevChap.LocalPath) && !LibraryScannerService.IsVideoFile(prevChap.LocalPath))
-                {
-                    Task.Run(async () =>
-                    {
-                        try
-                        {
-                            var prevPages = await _readerService.LoadChapterPagesAsync(prevChap, null, CancellationToken.None).ConfigureAwait(false);
-                            if (prevPages != null && prevPages.Count > 0)
-                            {
-                                int totalP = prevPages.Count;
-                                int startP = Math.Max(0, totalP - 4);
-                                for (int i = startP; i < totalP; i++)
-                                {
-                                    if (prevPages[i] != null && !LibraryScannerService.IsVideoFile(prevPages[i].SourcePath))
-                                    {
-                                        ComicReaderService.ReadRawPageBytes(prevPages[i]);
-                                    }
-                                }
-                            }
-                        }
-                        catch { }
-                    });
-                }
-            }
+            _ = PreloadAdjacentChapterInBackgroundAsync(isNext: false);
         }
     }
 
