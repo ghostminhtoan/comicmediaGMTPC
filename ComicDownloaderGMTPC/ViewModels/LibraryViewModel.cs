@@ -2003,14 +2003,90 @@ public partial class LibraryViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Xóa lịch sử đọc và tiến độ của riêng một bộ truyện hoặc tệp tin cụ thể (Clean Single Comic History).
+    /// Hỗ trợ tham số đa năng: HistoryItemModel, DirectoryItemModel, LibraryComicItem hoặc chuỗi đường dẫn.
+    /// </summary>
+    [RelayCommand]
+    public void RemoveSingleComicHistory(object? param)
+    {
+        string? path = null;
+        string? title = null;
+        HistoryItemModel? historyModel = null;
+
+        if (param is HistoryItemModel h)
+        {
+            historyModel = h;
+            path = h.Path;
+            title = h.Title;
+        }
+        else if (param is DirectoryItemModel d)
+        {
+            path = d.FullPath;
+            title = d.Name;
+            d.ReadingProgressText = string.Empty;
+            d.ProgressPercent = 0;
+        }
+        else if (param is LibraryComicItem c)
+        {
+            path = c.RootFolderPath;
+            title = c.Title;
+        }
+        else if (param is string s)
+        {
+            path = s;
+            title = Path.GetFileName(s.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        }
+
+        if (string.IsNullOrWhiteSpace(path) && string.IsNullOrWhiteSpace(title)) return;
+
+        string targetKey = !string.IsNullOrWhiteSpace(path) ? path : title!;
+
+        // 1. Xóa trong ReadProgressStore (bao gồm cập nhật history.md và resume.md trên đĩa)
+        ReadProgressStore.Instance.RemoveHistory(targetKey, alsoClearResumeProgress: true);
+
+        // 2. Xóa khỏi danh sách HistoryItems hiển thị trên UI
+        if (historyModel != null)
+        {
+            HistoryItems.Remove(historyModel);
+        }
+        else
+        {
+            var matchedItems = HistoryItems.Where(item =>
+                (!string.IsNullOrWhiteSpace(path) && string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(title) && string.Equals(item.Title, title, StringComparison.OrdinalIgnoreCase))).ToList();
+            foreach (var item in matchedItems)
+            {
+                HistoryItems.Remove(item);
+            }
+        }
+
+        // 3. Reset trạng thái trong bộ nhớ RAM của AllComics
+        var matchedComic = AllComics.FirstOrDefault(c =>
+            (!string.IsNullOrWhiteSpace(path) && string.Equals(c.RootFolderPath, path, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(title) && string.Equals(c.Title, title, StringComparison.OrdinalIgnoreCase)));
+
+        if (matchedComic != null)
+        {
+            matchedComic.LastReadOrder = 0;
+            foreach (var ch in matchedComic.Chapters)
+            {
+                ch.LastReadPage = 0;
+            }
+            matchedComic.RefreshReadStatus();
+        }
+
+        // 4. Đồng bộ lại bộ lọc và hiển thị Storage
+        ApplyFilter();
+        LoadStorageItems();
+
+        StatusMessage = $"🗑️ Đã xóa lịch sử đọc của truyện '{title ?? Path.GetFileName(path)}'.";
+    }
+
     [RelayCommand]
     public void RemoveHistoryItem(HistoryItemModel? item)
     {
-        if (item == null) return;
-        ReadProgressStore.Instance.RemoveHistory(item.Path);
-        HistoryItems.Remove(item);
-        LoadStorageItems();
-        StatusMessage = $"🗑️ Đã xóa '{item.Title}' khỏi Lịch sử đọc.";
+        RemoveSingleComicHistory(item);
     }
 
     [RelayCommand]

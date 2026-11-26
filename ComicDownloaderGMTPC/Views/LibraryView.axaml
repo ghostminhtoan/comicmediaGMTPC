@@ -360,6 +360,9 @@
                                                               CommandParameter="{Binding}" />
 
                                                     <Separator Background="#1E293B" Height="1" Margin="2,3" />
+                                                    <MenuItem Header="🗑️ Xóa lịch sử truyện này"
+                                                              Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
+                                                              CommandParameter="{Binding}" />
                                                     <MenuItem Header="🔄 Xóa vị trí đọc dở"
                                                               Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicResumeCommand}"
                                                               CommandParameter="{Binding}" />
@@ -450,6 +453,9 @@
                                                                   CommandParameter="{Binding}" />
 
                                                         <Separator Background="#1E293B" Height="1" Margin="2,3" />
+                                                        <MenuItem Header="🗑️ Xóa lịch sử truyện này"
+                                                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
+                                                                  CommandParameter="{Binding}" />
                                                         <MenuItem Header="🔄 Xóa vị trí đọc dở"
                                                                   Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicResumeCommand}"
                                                                   CommandParameter="{Binding}" />
@@ -676,8 +682,19 @@
                                                 <TextBlock Text="{Binding ProgressText}" Foreground="#CBD5E1" FontSize="10.5" FontWeight="SemiBold" />
                                             </StackPanel>
 
-                                            <!-- Cột 4: Menu ⋮ -->
-                                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                            <!-- Cột 4: Nút Xóa & Menu ⋮ -->
+                                            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4" Margin="6,0,0,0">
+                                                <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
+                                                        Foreground="#F87171" FontWeight="SemiBold"
+                                                        Padding="8,5" CornerRadius="6" VerticalAlignment="Center"
+                                                        ToolTip.Tip="Xóa bộ truyện này khỏi lịch sử đọc">
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                        <TextBlock Text="🗑️" FontSize="11" VerticalAlignment="Center" />
+                                                        <TextBlock Text="Xóa" FontSize="11" FontWeight="SemiBold" Foreground="#F87171" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
                                                 <Button Background="Transparent" BorderThickness="0" Padding="6,4">
                                                     <Button.Flyout>
                                                         <MenuFlyout Placement="Bottom">
@@ -696,7 +713,7 @@
                                                                       CommandParameter="{Binding}" />
                                                             <Separator Background="#1E293B" Height="1" Margin="2,3" />
                                                             <MenuItem Header="🗑️ Xóa khỏi lịch sử"
-                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveHistoryItemCommand}"
+                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveSingleComicHistoryCommand}"
                                                                       CommandParameter="{Binding}" />
                                                         </MenuFlyout>
                                                     </Button.Flyout>

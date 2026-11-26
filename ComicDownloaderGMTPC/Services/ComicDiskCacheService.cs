@@ -1,4 +1,4 @@
-﻿// ====================================================================================================
+// ====================================================================================================
 // FILE SUMMARY: ComicDiskCacheService.cs
 // ----------------------------------------------------------------------------------------------------
 // VAI TRÒ & MỤC ĐÍCH:
@@ -739,6 +739,11 @@ public sealed class ComicDiskCacheService
     public void ClearHistory()
     {
         ReadProgressStore.Instance.ClearAllHistory();
+    }
+
+    public void ClearHistory(string comicRootOrFilePath)
+    {
+        ReadProgressStore.Instance.RemoveHistory(comicRootOrFilePath, alsoClearResumeProgress: true);
     }
 
     public void ClearAllCache()

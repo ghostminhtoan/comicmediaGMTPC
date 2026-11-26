@@ -1240,7 +1240,7 @@ public sealed class ReadProgressStore
         }
     }
 
-    public void RemoveHistory(string comicRootOrFilePath)
+    public void RemoveHistory(string comicRootOrFilePath, bool alsoClearResumeProgress = true)
     {
         if (string.IsNullOrWhiteSpace(comicRootOrFilePath)) return;
         string cleanPath = NormalizeKey(comicRootOrFilePath);
@@ -1254,13 +1254,33 @@ public sealed class ReadProgressStore
             {
                 string candidatePath = key.Substring(HistoryPrefix.Length);
                 string candidateLeaf = Path.GetFileName(candidatePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                if (string.Equals(leafName, candidateLeaf, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(leafName, candidateLeaf, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(cleanPath, candidatePath, StringComparison.OrdinalIgnoreCase))
                 {
                     _progressMap.TryRemove(key, out _);
                 }
             }
         }
-        MarkDirtyAndScheduleFlush();
+
+        // Xóa khỏi danh sách cross-device entries
+        lock (_crossDeviceLock)
+        {
+            _crossDeviceEntries.RemoveAll(e =>
+                (!string.IsNullOrWhiteSpace(e.RelativePath) && (string.Equals(e.RelativePath, cleanPath, StringComparison.OrdinalIgnoreCase) || e.RelativePath.Contains(cleanPath, StringComparison.OrdinalIgnoreCase) || (!string.IsNullOrWhiteSpace(leafName) && e.RelativePath.Contains(leafName, StringComparison.OrdinalIgnoreCase)))) ||
+                (!string.IsNullOrWhiteSpace(e.ComicTitle) && (!string.IsNullOrWhiteSpace(leafName) && string.Equals(e.ComicTitle, leafName, StringComparison.OrdinalIgnoreCase))));
+        }
+
+        // Xóa cả tiến độ đọc dở (Resume) nếu được yêu cầu
+        if (alsoClearResumeProgress)
+        {
+            ClearProgressForComic(cleanPath);
+        }
+
+        // Lưu ngay lập tức file history.md ra đĩa
+        SaveHistoryToDisk();
+
+        // Bắn sự kiện cập nhật lịch sử theo thời gian thực
+        NotifyHistoryUpdated();
     }
 
     /// <summary>

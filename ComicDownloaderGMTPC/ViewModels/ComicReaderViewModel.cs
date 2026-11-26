@@ -8158,6 +8158,34 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     [RelayCommand]
 
+    public void ClearCurrentComicHistory()
+
+    {
+
+        string? rootPath = ParentComic?.RootFolderPath ?? CurrentChapter?.LocalPath;
+
+        if (string.IsNullOrWhiteSpace(rootPath))
+
+        {
+
+            ShowTransientToast("Không tìm thấy đường dẫn truyện hiện tại để xóa lịch sử");
+
+            return;
+
+        }
+
+
+
+        ComicDiskCacheService.Instance.ClearHistory(rootPath);
+
+        ShowTransientToast("✓ Đã xóa lịch sử đọc của truyện này");
+
+    }
+
+
+
+    [RelayCommand]
+
     public void SelectSettingsTab(string? tabStr)
 
     {
