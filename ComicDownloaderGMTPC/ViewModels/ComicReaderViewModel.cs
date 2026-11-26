@@ -5183,9 +5183,9 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     public int? TargetInitialPageIndex { get; set; }
 
-    public async Task InitializeAsync(LibraryComicItem? comic, LibraryChapterItem targetChapter, int initialPageIndex = 0)
+    public async Task InitializeAsync(LibraryComicItem? comic, LibraryChapterItem targetChapter, int initialPageIndex = -1)
     {
-        if (initialPageIndex > 0)
+        if (initialPageIndex >= 0)
         {
             TargetInitialPageIndex = initialPageIndex;
         }
@@ -5283,7 +5283,10 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         _readerService.SetReaderActive(true);
 
-        await LoadChapterInternalAsync(targetChapter);
+        if (targetChapter != null)
+        {
+            await LoadChapterInternalAsync(targetChapter);
+        }
     }
 
     private void PopulateSiblingFolderChaptersIfNeeded(LibraryChapterItem currentChap)
@@ -5345,6 +5348,23 @@ public partial class ComicReaderViewModel : ViewModelBase
                 {
                     CurrentChapter = matched;
                 }
+
+                string parentComicTitle = Path.GetFileName(parentDir);
+                if (ParentComic != null)
+                {
+                    ParentComic.RootFolderPath = parentDir;
+                    if (!string.IsNullOrWhiteSpace(parentComicTitle))
+                    {
+                        ParentComic.Title = parentComicTitle;
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(parentComicTitle))
+                {
+                    ComicTitle = parentComicTitle;
+                }
+                ReadProgressStore.Instance.RegisterLocalComicPath(ComicTitle, parentDir);
+                ReadProgressStore.Instance.RegisterReadComic(parentDir, touchTimestamp: true);
+
                 OnPropertyChanged(nameof(CanGoPrevChapter));
                 OnPropertyChanged(nameof(CanGoNextChapter));
             }
@@ -5818,8 +5838,43 @@ public partial class ComicReaderViewModel : ViewModelBase
             Pages.AddRange(cachedPages);
             ApplyFitModeLayout();
 
-            int initIndex = TargetInitialPageIndex ?? (_isNavigatingToPreviousChapter ? Math.Max(0, TotalPages - 1) : 0);
-            TargetInitialPageIndex = null;
+            int initIndex;
+            if (_isNavigatingToPreviousChapter)
+            {
+                initIndex = Math.Max(0, TotalPages - 1);
+            }
+            else if (TargetInitialPageIndex.HasValue)
+            {
+                initIndex = Math.Clamp(TargetInitialPageIndex.Value, 0, Math.Max(0, TotalPages - 1));
+                TargetInitialPageIndex = null;
+            }
+            else
+            {
+                int lastSaved1Based = _progressStore.GetLastReadPage(chapter.EffectiveProgressKey);
+                if (lastSaved1Based <= 0 && !string.IsNullOrWhiteSpace(chapter.LocalPath))
+                {
+                    lastSaved1Based = _progressStore.GetLastReadPage(chapter.LocalPath);
+                }
+                if (lastSaved1Based <= 0 && chapter.LastReadPage > 0)
+                {
+                    lastSaved1Based = chapter.LastReadPage;
+                }
+                string? comicRootPath = ParentComic?.RootFolderPath;
+                if (lastSaved1Based <= 0 && !string.IsNullOrWhiteSpace(comicRootPath))
+                {
+                    lastSaved1Based = _progressStore.GetLastReadPage(comicRootPath);
+                }
+                if (lastSaved1Based <= 0 && ParentComic != null)
+                {
+                    var resumeEntry = _progressStore.FindResumeEntryForComic(ParentComic.Title, ParentComic.RootFolderPath);
+                    if (resumeEntry != null && resumeEntry.LastReadPage > 0)
+                    {
+                        lastSaved1Based = resumeEntry.LastReadPage;
+                    }
+                }
+                initIndex = lastSaved1Based > 0 ? Math.Clamp(lastSaved1Based - 1, 0, Math.Max(0, TotalPages - 1)) : 0;
+            }
+            _isNavigatingToPreviousChapter = false;
             CurrentPageIndex = initIndex;
             chapter.LastReadPage = initIndex + 1;
 
@@ -5835,7 +5890,7 @@ public partial class ComicReaderViewModel : ViewModelBase
             OnPropertyChanged(nameof(CanGoNextPage));
 
             IsLoadingChapter = false;
-            NavigationState = ReaderNavigationState.Idle;
+            NavigationState = ReaderNavigationState.IdleReading;
             UpdateCurrentFlipPages();
             RequestRefreshScrubber();
             RequestScrollToPage(initIndex);
@@ -6007,21 +6062,29 @@ public partial class ComicReaderViewModel : ViewModelBase
             else
             {
                 // Đọc lại vị trí đọc dở đã lưu của chương (nếu có) thay vì luôn luôn ép về 0
-                int lastSaved = _progressStore.GetLastReadPage(chapter.EffectiveProgressKey);
-                if (lastSaved <= 0 && !string.IsNullOrWhiteSpace(chapter.LocalPath))
+                int lastSaved1Based = _progressStore.GetLastReadPage(chapter.EffectiveProgressKey);
+                if (lastSaved1Based <= 0 && !string.IsNullOrWhiteSpace(chapter.LocalPath))
                 {
-                    lastSaved = _progressStore.GetLastReadPage(chapter.LocalPath);
+                    lastSaved1Based = _progressStore.GetLastReadPage(chapter.LocalPath);
                 }
-                if (lastSaved <= 0 && chapter.LastReadPage > 0)
+                if (lastSaved1Based <= 0 && chapter.LastReadPage > 0)
                 {
-                    lastSaved = chapter.LastReadPage - 1;
+                    lastSaved1Based = chapter.LastReadPage;
                 }
                 string? comicRootPath = ParentComic?.RootFolderPath;
-                if (lastSaved <= 0 && !string.IsNullOrWhiteSpace(comicRootPath))
+                if (lastSaved1Based <= 0 && !string.IsNullOrWhiteSpace(comicRootPath))
                 {
-                    lastSaved = _progressStore.GetLastReadPage(comicRootPath);
+                    lastSaved1Based = _progressStore.GetLastReadPage(comicRootPath);
                 }
-                savedPageIndex = (lastSaved > 0 && lastSaved < TotalPages) ? lastSaved : 0;
+                if (lastSaved1Based <= 0 && ParentComic != null)
+                {
+                    var resumeEntry = _progressStore.FindResumeEntryForComic(ParentComic.Title, ParentComic.RootFolderPath);
+                    if (resumeEntry != null && resumeEntry.LastReadPage > 0)
+                    {
+                        lastSaved1Based = resumeEntry.LastReadPage;
+                    }
+                }
+                savedPageIndex = lastSaved1Based > 0 ? Math.Clamp(lastSaved1Based - 1, 0, Math.Max(0, TotalPages - 1)) : 0;
             }
 
 

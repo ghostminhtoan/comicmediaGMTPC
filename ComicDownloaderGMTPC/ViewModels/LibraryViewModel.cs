@@ -677,8 +677,10 @@ public partial class LibraryViewModel : ViewModelBase
         SelectedComic = targetComic;
 
         var targetChapter = targetComic.GetBestResumeChapter() ?? targetComic.Chapters[0];
+        int savedPage1Based = targetChapter.LastReadPage > 0 ? targetChapter.LastReadPage : ReadProgressStore.Instance.GetLastReadPage(targetChapter.EffectiveProgressKey);
+        int initPage = savedPage1Based > 0 ? Math.Max(0, savedPage1Based - 1) : 0;
 
-        await OpenChapterInternalAsync(targetComic, targetChapter, forceSeparateWindow: false);
+        await OpenChapterInternalAsync(targetComic, targetChapter, forceSeparateWindow: false, initialPageIndex: initPage);
     }
 
     [RelayCommand]
@@ -690,8 +692,10 @@ public partial class LibraryViewModel : ViewModelBase
         SelectedComic = targetComic;
 
         var targetChapter = targetComic.GetBestResumeChapter() ?? targetComic.Chapters[0];
+        int savedPage1Based = targetChapter.LastReadPage > 0 ? targetChapter.LastReadPage : ReadProgressStore.Instance.GetLastReadPage(targetChapter.EffectiveProgressKey);
+        int initPage = savedPage1Based > 0 ? Math.Max(0, savedPage1Based - 1) : 0;
 
-        await OpenChapterInternalAsync(targetComic, targetChapter, forceSeparateWindow: true);
+        await OpenChapterInternalAsync(targetComic, targetChapter, forceSeparateWindow: true, initialPageIndex: initPage);
     }
 
     [RelayCommand]
@@ -752,7 +756,7 @@ public partial class LibraryViewModel : ViewModelBase
         }
     }
 
-    private async Task OpenChapterInternalAsync(LibraryComicItem? comic, LibraryChapterItem chapter, bool forceSeparateWindow = false, int initialPageIndex = 0)
+    private async Task OpenChapterInternalAsync(LibraryComicItem? comic, LibraryChapterItem chapter, bool forceSeparateWindow = false, int initialPageIndex = -1)
     {
         // 1. Dọn dẹp triệt để Reader cũ nếu đang mở để tránh rò rỉ state, timer và xung đột khi mở truyện mới
         if (InlineReaderVm != null)
@@ -780,6 +784,26 @@ public partial class LibraryViewModel : ViewModelBase
             ReadProgressStore.Instance.RegisterReadComic(chapter.LocalPath, touchTimestamp: true);
         }
 
+        // Tự động khôi phục chính xác 100% trang đọc dở (0-based) nếu không có chỉ định ép buộc
+        int targetPage0Based = initialPageIndex;
+        if (targetPage0Based < 0)
+        {
+            int savedPage1Based = chapter.LastReadPage > 0 ? chapter.LastReadPage : ReadProgressStore.Instance.GetLastReadPage(chapter.EffectiveProgressKey);
+            if (savedPage1Based <= 0 && !string.IsNullOrWhiteSpace(chapter.LocalPath))
+            {
+                savedPage1Based = ReadProgressStore.Instance.GetLastReadPage(chapter.LocalPath);
+            }
+            if (savedPage1Based <= 0 && comic != null && !string.IsNullOrWhiteSpace(comic.RootFolderPath))
+            {
+                var resumeEntry = ReadProgressStore.Instance.FindResumeEntryForComic(comic.Title, comic.RootFolderPath);
+                if (resumeEntry != null && resumeEntry.LastReadPage > 0)
+                {
+                    savedPage1Based = resumeEntry.LastReadPage;
+                }
+            }
+            targetPage0Based = savedPage1Based > 0 ? savedPage1Based - 1 : 0;
+        }
+
         var readerVm = new ComicReaderViewModel();
         bool useSeparateWindow = forceSeparateWindow || IsSeparateReaderWindowEnabled;
 
@@ -797,7 +821,7 @@ public partial class LibraryViewModel : ViewModelBase
                 _ = LoadHistoryItemsAsync();
             };
             win.Show();
-            await readerVm.InitializeAsync(comic, chapter, initialPageIndex);
+            await readerVm.InitializeAsync(comic, chapter, targetPage0Based);
         }
         else if (useSeparateWindow && ComicReaderService.AndroidLaunchSeparateReaderTask != null)
         {
@@ -827,7 +851,7 @@ public partial class LibraryViewModel : ViewModelBase
             try
             {
                 ComicReaderService.AndroidLaunchSeparateReaderTask.Invoke(readerVm);
-                await readerVm.InitializeAsync(comic, chapter, initialPageIndex);
+                await readerVm.InitializeAsync(comic, chapter, targetPage0Based);
             }
             catch (Exception ex)
             {
@@ -856,7 +880,7 @@ public partial class LibraryViewModel : ViewModelBase
                 readerVm.CloseRequested += OnInlineClose;
                 InlineReaderVm = readerVm;
                 IsInlineReaderVisible = true;
-                await readerVm.InitializeAsync(comic, chapter, initialPageIndex);
+                await readerVm.InitializeAsync(comic, chapter, targetPage0Based);
             }
         }
         else
@@ -885,7 +909,7 @@ public partial class LibraryViewModel : ViewModelBase
             readerVm.CloseRequested += OnInlineClose;
             InlineReaderVm = readerVm;
             IsInlineReaderVisible = true;
-            await readerVm.InitializeAsync(comic, chapter, initialPageIndex);
+            await readerVm.InitializeAsync(comic, chapter, targetPage0Based);
         }
     }
 
@@ -1909,13 +1933,16 @@ public partial class LibraryViewModel : ViewModelBase
     {
         if (item == null) return;
 
+        int prefIndex = item.CurrentPage > 0 ? item.CurrentPage - 1 : -1;
+        string? prefChapter = !string.IsNullOrWhiteSpace(item.ChapterOrSubTitle) ? item.ChapterOrSubTitle : null;
+
         // BƯỚC 1: Kiểm tra trực tiếp đường dẫn lưu trong item.Path
         if (!string.IsNullOrWhiteSpace(item.Path))
         {
             if (File.Exists(item.Path) || Directory.Exists(item.Path))
             {
                 ReadProgressStore.Instance.RegisterLocalComicPath(item.Title, item.Path);
-                await OpenPathToReadAsync(item.Path);
+                await OpenPathToReadInternalAsync(item.Path, targetPageIndex: prefIndex, preferredChapterTitle: prefChapter);
                 return;
             }
 
@@ -1932,7 +1959,7 @@ public partial class LibraryViewModel : ViewModelBase
                     
                     item.IsCloudSynced = false;
                     ReadProgressStore.Instance.RegisterLocalComicPath(item.Title, dir);
-                    await OpenPathToReadAsync(dir);
+                    await OpenPathToReadInternalAsync(dir, targetPageIndex: prefIndex, preferredChapterTitle: prefChapter);
                     _ = LoadHistoryItemsAsync();
                     return;
                 }
@@ -1967,7 +1994,7 @@ public partial class LibraryViewModel : ViewModelBase
             item.CloudDeviceName = string.Empty;
             ReadProgressStore.Instance.RegisterLocalComicPath(item.Title, resolved);
             ReadProgressStore.Instance.RegisterReadComic(resolved, touchTimestamp: true);
-            await OpenPathToReadAsync(resolved);
+            await OpenPathToReadInternalAsync(resolved, targetPageIndex: prefIndex, preferredChapterTitle: prefChapter);
             _ = LoadHistoryItemsAsync();
             return;
         }
@@ -1990,7 +2017,7 @@ public partial class LibraryViewModel : ViewModelBase
                     
                     item.IsCloudSynced = false;
                     ReadProgressStore.Instance.RegisterLocalComicPath(item.Title, candidateDir);
-                    await OpenPathToReadAsync(candidateDir);
+                    await OpenPathToReadInternalAsync(candidateDir, targetPageIndex: prefIndex, preferredChapterTitle: prefChapter);
                     _ = LoadHistoryItemsAsync();
                     return;
                 }
@@ -2004,7 +2031,7 @@ public partial class LibraryViewModel : ViewModelBase
                         
                         item.IsCloudSynced = false;
                         ReadProgressStore.Instance.RegisterLocalComicPath(item.Title, candidateNoExt);
-                        await OpenPathToReadAsync(candidateNoExt);
+                        await OpenPathToReadInternalAsync(candidateNoExt, targetPageIndex: prefIndex, preferredChapterTitle: prefChapter);
                         _ = LoadHistoryItemsAsync();
                         return;
                     }
@@ -2024,7 +2051,7 @@ public partial class LibraryViewModel : ViewModelBase
                         
                         item.IsCloudSynced = false;
                         ReadProgressStore.Instance.RegisterLocalComicPath(item.Title, f);
-                        await OpenPathToReadAsync(f);
+                        await OpenPathToReadInternalAsync(f, targetPageIndex: prefIndex, preferredChapterTitle: prefChapter);
                         _ = LoadHistoryItemsAsync();
                         return;
                     }
@@ -2041,7 +2068,7 @@ public partial class LibraryViewModel : ViewModelBase
                         
                         item.IsCloudSynced = false;
                         ReadProgressStore.Instance.RegisterLocalComicPath(item.Title, sd);
-                        await OpenPathToReadAsync(sd);
+                        await OpenPathToReadInternalAsync(sd, targetPageIndex: prefIndex, preferredChapterTitle: prefChapter);
                         _ = LoadHistoryItemsAsync();
                         return;
                     }
@@ -2053,7 +2080,7 @@ public partial class LibraryViewModel : ViewModelBase
                         
                         item.IsCloudSynced = false;
                         ReadProgressStore.Instance.RegisterLocalComicPath(item.Title, subNested);
-                        await OpenPathToReadAsync(subNested);
+                        await OpenPathToReadInternalAsync(subNested, targetPageIndex: prefIndex, preferredChapterTitle: prefChapter);
                         _ = LoadHistoryItemsAsync();
                         return;
                     }
@@ -2877,7 +2904,7 @@ public partial class LibraryViewModel : ViewModelBase
         await OpenPathToReadInternalAsync(path);
     }
 
-    private async Task OpenPathToReadInternalAsync(string path, int targetPageIndex = -1)
+    private async Task OpenPathToReadInternalAsync(string path, int targetPageIndex = -1, string? preferredChapterTitle = null)
     {
         if (string.IsNullOrWhiteSpace(path)) return;
         if (LibraryScannerService.IsVideoFile(path))
@@ -2898,7 +2925,6 @@ public partial class LibraryViewModel : ViewModelBase
         try
         {
             string actualComicPath = path;
-            int pageToJump = targetPageIndex;
 
             var quickComic = await Task.Run(() => _scanner.CreateQuickComicFromPath(actualComicPath));
             if ((quickComic == null || quickComic.Chapters.Count == 0) && OperatingSystem.IsAndroid() && actualComicPath.Contains("/storage/"))
@@ -2925,25 +2951,79 @@ public partial class LibraryViewModel : ViewModelBase
                 ReadProgressStore.Instance.SaveHistoryToDisk();
 
                 LibraryChapterItem? targetChap = null;
-                string chDir = Directory.Exists(path) ? path : (Path.GetDirectoryName(path) ?? string.Empty);
-                if (!string.IsNullOrWhiteSpace(chDir))
+
+                // 1. Ưu tiên 1: Tìm theo preferredChapterTitle nếu được truyền từ History
+                if (!string.IsNullOrWhiteSpace(preferredChapterTitle))
                 {
+                    string normPref = ReadProgressStore.NormalizeChapterName(preferredChapterTitle);
                     targetChap = quickComic.Chapters.FirstOrDefault(c =>
-                        string.Equals(c.LocalPath.TrimEnd('\\', '/'), chDir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(c.Title, Path.GetFileName(chDir), StringComparison.OrdinalIgnoreCase));
+                        string.Equals(ReadProgressStore.NormalizeChapterName(c.Title), normPref, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(c.Title, preferredChapterTitle, StringComparison.OrdinalIgnoreCase) ||
+                        c.Title.Contains(preferredChapterTitle, StringComparison.OrdinalIgnoreCase));
                 }
 
+                // 2. Ưu tiên 2: Khôi phục chính xác chương đang xem gần nhất (Best Resume Chapter) nếu không chỉ định ảnh lẻ cụ thể
+                if (targetChap == null && targetPageIndex < 0)
+                {
+                    targetChap = quickComic.GetBestResumeChapter();
+                }
+
+                // 3. Ưu tiên 3: Nếu mở lần đầu chưa từng đọc, hoặc người dùng chỉ định click file ảnh cụ thể trong folder
+                if (targetChap == null)
+                {
+                    string chDir = Directory.Exists(path) ? path : (Path.GetDirectoryName(path) ?? string.Empty);
+                    if (!string.IsNullOrWhiteSpace(chDir))
+                    {
+                        targetChap = quickComic.Chapters.FirstOrDefault(c =>
+                            string.Equals(c.LocalPath.TrimEnd('\\', '/'), chDir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(c.Title, Path.GetFileName(chDir), StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+
+                // 4. Fallback cuối cùng: Chương đầu tiên
                 targetChap ??= quickComic.GetBestResumeChapter() ?? quickComic.Chapters[0];
 
-                if (pageToJump >= 0)
+                // Xác định chính xác vị trí trang cần mở (0-based)
+                int pageToOpen0Based = -1;
+                if (targetPageIndex >= 0)
                 {
-                    ReadProgressStore.Instance.SaveProgress(targetChap.EffectiveProgressKey, pageToJump);
-                    targetChap.LastReadPage = pageToJump + 1;
+                    pageToOpen0Based = targetPageIndex;
+                }
+                else
+                {
+                    int savedPage1Based = targetChap.LastReadPage;
+                    if (savedPage1Based <= 0)
+                    {
+                        savedPage1Based = ReadProgressStore.Instance.GetLastReadPage(targetChap.EffectiveProgressKey);
+                    }
+                    if (savedPage1Based <= 0 && !string.IsNullOrWhiteSpace(targetChap.LocalPath))
+                    {
+                        savedPage1Based = ReadProgressStore.Instance.GetLastReadPage(targetChap.LocalPath);
+                    }
+                    if (savedPage1Based <= 0 && !string.IsNullOrWhiteSpace(quickComic.RootFolderPath))
+                    {
+                        var resumeEntry = ReadProgressStore.Instance.FindResumeEntryForComic(quickComic.Title, quickComic.RootFolderPath);
+                        if (resumeEntry != null && resumeEntry.LastReadPage > 0)
+                        {
+                            savedPage1Based = resumeEntry.LastReadPage;
+                        }
+                    }
+
+                    if (savedPage1Based > 0)
+                    {
+                        pageToOpen0Based = Math.Max(0, savedPage1Based - 1);
+                    }
+                }
+
+                if (pageToOpen0Based >= 0)
+                {
+                    targetChap.LastReadPage = pageToOpen0Based + 1;
+                    ReadProgressStore.Instance.SaveProgress(targetChap.EffectiveProgressKey, pageToOpen0Based);
                 }
 
                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
                 {
-                    await OpenChapterInternalAsync(quickComic, targetChap);
+                    await OpenChapterInternalAsync(quickComic, targetChap, forceSeparateWindow: false, initialPageIndex: pageToOpen0Based);
                     _ = LoadHistoryItemsAsync();
                     LoadStorageItems();
                 });
