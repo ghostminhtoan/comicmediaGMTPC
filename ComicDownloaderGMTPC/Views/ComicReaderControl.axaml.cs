@@ -980,13 +980,20 @@ public partial class ComicReaderControl : UserControl
 
         _autoScrollFadeTimer = new DispatcherTimer(DispatcherPriority.Normal)
         {
-            Interval = TimeSpan.FromSeconds(2.5) // Tự động đóng sau 2.5s nếu nhấc tay không chạm tiếp
+            Interval = TimeSpan.FromSeconds(2.5) // Tự động đóng hoặc thu nhỏ sau 2.5s nếu nhấc tay không chạm tiếp
         };
         _autoScrollFadeTimer.Tick += (s, e) =>
         {
             _autoScrollFadeTimer.Stop();
             var configPanel = this.FindControl<Border>("AutoScrollConfigPanel");
             if (configPanel != null && configPanel.IsVisible) return; // Đang mở bảng tùy chỉnh thì không ẩn
+
+            bool isCurrentlyAutoScrolling = DataContext is ComicReaderViewModel vm && vm.IsAutoScrolling;
+            if (isCurrentlyAutoScrolling && _showMiniFloatIconWhenAutoScrolling)
+            {
+                CollapseToMiniFloatIcon();
+                return;
+            }
 
             if (_isAutoScrollActive && !_isAutoScrollInteracting && (OperatingSystem.IsAndroid() || e is not null))
             {
@@ -1213,13 +1220,12 @@ public partial class ComicReaderControl : UserControl
         _autoScrollFadeTimer.Stop();
         SetReaderInterpolationMode(Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
 
+        HideMiniFloatIcon();
         var canvas = this.FindControl<Canvas>("AutoScrollCanvas");
         var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
         if (canvas != null && border != null)
         {
-            border.Width = _autoScrollButtonSize;
-            border.Height = _autoScrollButtonSize * 1.35;
-            border.Opacity = _autoScrollButtonOpacity;
+            ApplyAutoScrollAppearance();
 
             double halfH = border.Height / 2.0;
             // Đặt nút scroll ở sát rìa phải (Right Edge) để không bị bàn tay che khuất
@@ -1228,6 +1234,8 @@ public partial class ComicReaderControl : UserControl
             double top = Math.Clamp(anchorPoint.Y - halfH, 60.0, Math.Max(60.0, Bounds.Height - border.Height - 60.0));
             Canvas.SetLeft(border, left);
             Canvas.SetTop(border, top);
+            _lastAutoScrollHelperTop = top;
+            border.IsVisible = true;
             canvas.IsVisible = true;
 
             // Neo anchor trực tiếp vào tâm của icon helper trên màn hình (chống trượt và nhận ngay lần chạm đầu)
@@ -1263,6 +1271,14 @@ public partial class ComicReaderControl : UserControl
             canvas.IsVisible = false;
         }
 
+        var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
+        if (border != null)
+        {
+            border.IsVisible = false;
+        }
+
+        HideMiniFloatIcon();
+
         var configToggleBtn = this.FindControl<Button>("AutoScrollConfigToggleBtn");
         if (configToggleBtn != null)
         {
@@ -1280,6 +1296,8 @@ public partial class ComicReaderControl : UserControl
     private static double _autoScrollButtonOpacity = 0.65;
     private static double _autoScrollSpeedMultiplier = 1.0;
     private static bool _showSpeedButtonsOnScrollHelper = true;
+    private static bool _showMiniFloatIconWhenAutoScrolling = true;
+    private double _lastAutoScrollHelperTop = 160.0;
     private static readonly string AutoScrollSettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ComicDownloaderGMTPC",
@@ -1309,6 +1327,14 @@ public partial class ComicReaderControl : UserControl
                 {
                     _showSpeedButtonsOnScrollHelper = sbProp.GetBoolean();
                 }
+                if (doc.RootElement.TryGetProperty("showMiniFloat", out var mfProp))
+                {
+                    _showMiniFloatIconWhenAutoScrolling = mfProp.GetBoolean();
+                }
+                else
+                {
+                    _showMiniFloatIconWhenAutoScrolling = true;
+                }
             }
         }
         catch { }
@@ -1323,7 +1349,7 @@ public partial class ComicReaderControl : UserControl
             {
                 Directory.CreateDirectory(dir);
             }
-            var json = $"{{\"size\":{_autoScrollButtonSize:F1},\"opacity\":{_autoScrollButtonOpacity:F2},\"speed\":{_autoScrollSpeedMultiplier:F1},\"showSpeedBtns\":{(_showSpeedButtonsOnScrollHelper ? "true" : "false")}}}";
+            var json = $"{{\"size\":{_autoScrollButtonSize:F1},\"opacity\":{_autoScrollButtonOpacity:F2},\"speed\":{_autoScrollSpeedMultiplier:F1},\"showSpeedBtns\":{(_showSpeedButtonsOnScrollHelper ? "true" : "false")},\"showMiniFloat\":{(_showMiniFloatIconWhenAutoScrolling ? "true" : "false")}}}";
             File.WriteAllText(AutoScrollSettingsPath, json);
         }
         catch { }
@@ -1365,6 +1391,12 @@ public partial class ComicReaderControl : UserControl
         if (chkSpeed != null)
         {
             chkSpeed.IsChecked = _showSpeedButtonsOnScrollHelper;
+        }
+
+        var chkMiniFloat = this.FindControl<CheckBox>("ChkShowMiniFloatIcon");
+        if (chkMiniFloat != null)
+        {
+            chkMiniFloat.IsChecked = _showMiniFloatIconWhenAutoScrolling;
         }
 
         UpdateSpeedDisplayAndButtons();
@@ -1533,6 +1565,92 @@ public partial class ComicReaderControl : UserControl
             _showSpeedButtonsOnScrollHelper = chk.IsChecked == true;
             SaveAutoScrollSettings();
             ApplyAutoScrollAppearance();
+        }
+    }
+
+    private void CollapseToMiniFloatIcon()
+    {
+        var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
+        var miniBorder = this.FindControl<Border>("AutoScrollMiniFloatBorder");
+        var canvas = this.FindControl<Canvas>("AutoScrollCanvas");
+        var configToggleBtn = this.FindControl<Button>("AutoScrollConfigToggleBtn");
+        var configPanel = this.FindControl<Border>("AutoScrollConfigPanel");
+
+        if (configToggleBtn != null) configToggleBtn.IsVisible = false;
+        if (configPanel != null) configPanel.IsVisible = false;
+        if (border != null) border.IsVisible = false;
+
+        if (miniBorder != null && canvas != null)
+        {
+            double marginR = 12.0;
+            double left = Math.Max(0, Bounds.Width - miniBorder.Width - marginR);
+            double top = Math.Clamp(_lastAutoScrollHelperTop + 16.0, 60.0, Math.Max(60.0, Bounds.Height - miniBorder.Height - 60.0));
+            Canvas.SetLeft(miniBorder, left);
+            Canvas.SetTop(miniBorder, top);
+            miniBorder.IsVisible = true;
+            canvas.IsVisible = true;
+        }
+    }
+
+    private void RestoreFullAutoScrollHelper()
+    {
+        var border = this.FindControl<Border>("AutoScrollIndicatorBorder");
+        var miniBorder = this.FindControl<Border>("AutoScrollMiniFloatBorder");
+        var canvas = this.FindControl<Canvas>("AutoScrollCanvas");
+        var configToggleBtn = this.FindControl<Button>("AutoScrollConfigToggleBtn");
+
+        if (miniBorder != null) miniBorder.IsVisible = false;
+
+        if (border != null && canvas != null)
+        {
+            ApplyAutoScrollAppearance();
+            double marginR = 12.0;
+            double left = Math.Max(0, Bounds.Width - border.Width - marginR);
+            double top = Math.Clamp(_lastAutoScrollHelperTop, 60.0, Math.Max(60.0, Bounds.Height - border.Height - 60.0));
+            Canvas.SetLeft(border, left);
+            Canvas.SetTop(border, top);
+            border.IsVisible = true;
+            canvas.IsVisible = true;
+            _autoScrollAnchor = new Point(left + border.Width / 2.0, top + border.Height / 2.0);
+        }
+
+        if (configToggleBtn != null)
+        {
+            configToggleBtn.IsVisible = OperatingSystem.IsAndroid();
+        }
+
+        _isAutoScrollActive = true;
+        _isAutoScrollInteracting = false;
+        UpdateSpeedDisplayAndButtons();
+        _autoScrollFadeTimer.Stop();
+        _autoScrollFadeTimer.Start();
+    }
+
+    private void HideMiniFloatIcon()
+    {
+        var miniBorder = this.FindControl<Border>("AutoScrollMiniFloatBorder");
+        if (miniBorder != null)
+        {
+            miniBorder.IsVisible = false;
+        }
+    }
+
+    private void OnAutoScrollMiniFloatPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        e.Handled = true;
+        RestoreFullAutoScrollHelper();
+    }
+
+    private void OnShowMiniFloatIconChanged(object? sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox chk)
+        {
+            _showMiniFloatIconWhenAutoScrolling = chk.IsChecked == true;
+            SaveAutoScrollSettings();
+            if (!_showMiniFloatIconWhenAutoScrolling)
+            {
+                HideMiniFloatIcon();
+            }
         }
     }
 
@@ -1934,6 +2052,7 @@ public partial class ComicReaderControl : UserControl
         _autoScrollRenderTimer.Stop();
         _autoScrollStopwatch.Reset();
         SetReaderInterpolationMode(Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
+        HideMiniFloatIcon();
     }
 
     private void OnAutoScrollRenderTick(object? sender, EventArgs e)
@@ -3292,6 +3411,14 @@ public partial class ComicReaderControl : UserControl
     }
     private void OnViewportPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        // 0. Nếu click/tap trúng Float Icon thu nhỏ: mở lại nút cuộn đầy đủ ngay lập tức mà vẫn tiếp tục cuộn
+        if (e.Source is Visual v && (v == this.FindControl<Border>("AutoScrollMiniFloatBorder") || v.FindAncestorOfType<Border>()?.Name == "AutoScrollMiniFloatBorder"))
+        {
+            RestoreFullAutoScrollHelper();
+            e.Handled = true;
+            return;
+        }
+
         // 1. Nếu chế độ Auto-Scroll Helper đang kích hoạt:
         if (_isAutoScrollActive)
         {

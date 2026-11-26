@@ -730,6 +730,31 @@
                     </Grid>
                 </Grid>
             </Border>
+
+            <!-- Float Icon thu nhỏ khi đang tự cuộn (Mini Floating Icon) -->
+            <Border x:Name="AutoScrollMiniFloatBorder"
+                    Width="34" Height="34"
+                    Opacity="0.85"
+                    Background="#E60F172A"
+                    BorderBrush="#38BDF8"
+                    BorderThickness="1.5"
+                    CornerRadius="17"
+                    BoxShadow="0 4 12 0 #70000000"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    IsHitTestVisible="True"
+                    IsVisible="False"
+                    Cursor="Hand"
+                    PointerPressed="OnAutoScrollMiniFloatPointerPressed"
+                    ToolTip.Tip="Bấm để mở lại bảng điều khiển tự cuộn (Vẫn đang cuộn)">
+                <Panel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Path Data="M 6 7 L 12 12 L 18 7 M 6 12 L 12 17 L 18 12"
+                          Stroke="#38BDF8" StrokeThickness="2.0"
+                          StrokeLineCap="Round" StrokeJoin="Round"
+                          Width="15" Height="15" Stretch="Uniform"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Panel>
+            </Border>
         </Canvas>
 
         <!-- NÚT CẤU HÌNH SIZE & OPACITY NÚT CUỘN (GÓC TRÊN BÊN PHẢI) -->
@@ -860,6 +885,13 @@
                 <CheckBox x:Name="ChkShowSpeedButtonsOnScrollHelper"
                           IsCheckedChanged="OnShowSpeedButtonsOnScrollHelperChanged"
                           Content="Hiện nút + − tốc độ trên nút cuộn"
+                          Foreground="#F1F5F9" FontSize="11" Margin="0,3,0,0"
+                          Cursor="Hand" />
+
+                <!-- Hàng 5: Tùy chỉnh hiển thị Float Icon thu nhỏ khi đang tự cuộn -->
+                <CheckBox x:Name="ChkShowMiniFloatIcon"
+                          IsCheckedChanged="OnShowMiniFloatIconChanged"
+                          Content="Hiện icon thu nhỏ (Float Icon) khi nút cuộn ẩn"
                           Foreground="#F1F5F9" FontSize="11" Margin="0,3,0,0"
                           Cursor="Hand" />
             </StackPanel>
