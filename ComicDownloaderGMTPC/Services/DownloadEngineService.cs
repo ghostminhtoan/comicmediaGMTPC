@@ -1611,7 +1611,7 @@ public class DownloadEngineService
 
 
 
-    private async Task DownloadComicBookAsync(ComicBookItem book, string mode, int imageThreads, CancellationToken ct)
+    public async Task DownloadComicBookAsync(ComicBookItem book, string mode, int imageThreads, CancellationToken ct)
 
     {
 
@@ -1755,9 +1755,12 @@ public class DownloadEngineService
             // XỬ LÝ CHỌN SỐ CHAPTER ĐỂ TẢI (CHẤP NHẬN CHỮ, SỐ NGUYÊN, SỐ THẬP PHÂN)
             List<ChapterItem> targetChapters = book.Chapters ?? new List<ChapterItem>();
 
+            bool isFromLatestOnly = IsDownloadLatestChapterOnly || book.IsDownloadFromLatestOnly;
+            book.IsDownloadFromLatestOnly = false;
             bool isResumeFromLatestDownloaded = false;
+            int initialSkippedChapters = 0;
 
-            if (IsDownloadLatestChapterOnly && targetChapters != null && targetChapters.Count > 0)
+            if (isFromLatestOnly && targetChapters != null && targetChapters.Count > 0)
             {
                 // TẢI TỪ CHƯƠNG MỚI NHẤT ĐÃ TẢI:
                 // Tìm chương mới nhất (cao nhất) đã có trong máy (vd: chương 88), và tải tiếp nối từ chương đó trở đi đến hết (chương 1000).
@@ -1767,6 +1770,7 @@ public class DownloadEngineService
                 if (latestLocalIdx >= 0 && latestLocalIdx < targetChapters.Count)
                 {
                     isResumeFromLatestDownloaded = true;
+                    initialSkippedChapters = latestLocalIdx;
                     var startCh = targetChapters[latestLocalIdx];
                     targetChapters = targetChapters.Skip(latestLocalIdx).ToList();
                     LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Tải từ chương mới nhất đã tải: '{startCh.Title}' (tải từ ảnh đầu) trở đi đến hết ({targetChapters.Count} chương).");
@@ -1808,52 +1812,33 @@ public class DownloadEngineService
             // KHỬ TRÙNG CHAPTER (DEDUPLICATION DEFENSE-IN-DEPTH):
             // Bảo vệ tuyệt đối không bao giờ tải trùng số chapter kể cả khi danh sách từ queue / autosave.md có bản ghi trùng lặp
             if (targetChapters != null && targetChapters.Count > 1)
-
             {
-
                 var dedupedList = new List<ChapterItem>();
-
                 var seenNumbers = new HashSet<double>();
-
                 foreach (var c in targetChapters)
-
                 {
-
                     if (c.ChapterNumber > 0)
-
                     {
-
                         if (seenNumbers.Add(c.ChapterNumber))
-
                         {
-
                             dedupedList.Add(c);
-
                         }
-
                     }
-
                     else
-
                     {
-
                         dedupedList.Add(c);
-
                     }
-
                 }
-
                 targetChapters = dedupedList;
-
             }
 
-
-
             targetChapters ??= new List<ChapterItem>();
-            int totalChapters = Math.Max(1, targetChapters.Count);
+            int fullBookTotalChapters = (book.Chapters != null && book.Chapters.Count > 0)
+                ? book.Chapters.Count
+                : (book.TotalChapters > 0 ? book.TotalChapters : (targetChapters.Count + initialSkippedChapters));
+            int totalChapters = Math.Max(1, fullBookTotalChapters);
 
-            int completedChapters = 0;
-
+            int completedChapters = initialSkippedChapters;
             int consecutiveExtractErrors = 0;
 
 
@@ -2569,9 +2554,14 @@ public class DownloadEngineService
                                         if (manifest.ContainsKey(pageFileName) ||
                                             manifest.ContainsKey(foundName) ||
                                             manifest.ContainsValue(pageUrl) ||
-                                            manifest.Keys.Any(k => Path.GetFileNameWithoutExtension(k).Equals(foundBaseWithoutConvert, StringComparison.OrdinalIgnoreCase)))
+                                            manifest.Keys.Any(k => Path.GetFileNameWithoutExtension(k).Equals(foundBaseWithoutConvert, StringComparison.OrdinalIgnoreCase)) ||
+                                            (File.Exists(foundValidFile) && new FileInfo(foundValidFile).Length > 512))
                                         {
                                             isExistingValid = true;
+                                            lock (manifest)
+                                            {
+                                                manifest[foundName] = pageUrl;
+                                            }
                                         }
                                     }
                                 }
@@ -2637,6 +2627,11 @@ public class DownloadEngineService
                                             if (File.Exists(Path.Combine(chapterDir, altName)))
                                             {
                                                 manifest[altName] = pageUrl;
+                                            }
+                                            string convertName = $"{matchBase}-convert{altExt}";
+                                            if (File.Exists(Path.Combine(chapterDir, convertName)))
+                                            {
+                                                manifest[convertName] = pageUrl;
                                             }
                                         }
                                     }
@@ -4277,7 +4272,7 @@ public class DownloadEngineService
 
     }
 
-    private int FindLatestDownloadedChapterIndex(ComicBookItem book, List<ChapterItem> chapters, string bookDir, string targetServerDir, string? mode)
+    public int FindLatestDownloadedChapterIndex(ComicBookItem book, List<ChapterItem> chapters, string bookDir, string targetServerDir, string? mode)
     {
         if (chapters == null || chapters.Count == 0) return -1;
 
@@ -4294,22 +4289,28 @@ public class DownloadEngineService
         AddDirIfValid(bookDir);
         AddDirIfValid(book.LocalDirectory);
 
-        // Tìm thêm các thư mục khả dĩ của bộ truyện trong targetServerDir (đối chiếu tên truyện có/không có OrderPrefix)
+        string safeName = MakeSafeFilename(book.Title, 80);
+        string rawSafeName = !string.IsNullOrWhiteSpace(book.RawTitle) ? MakeSafeFilename(book.RawTitle, 80) : string.Empty;
+        string cleanTitleCore = Regex.Replace(safeName, @"^\d+[\.\-\s]+", "").Trim();
+        cleanTitleCore = Regex.Replace(cleanTitleCore, @"\[(?:tới|tới chap|đến|chap|chương).*?\]", "", RegexOptions.IgnoreCase).Trim();
+
+        // 1. Quét tìm trong targetServerDir
         if (!string.IsNullOrWhiteSpace(targetServerDir) && Directory.Exists(targetServerDir))
         {
             try
             {
                 var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
-                string safeName = MakeSafeFilename(book.Title, 80);
-                string rawSafeName = !string.IsNullOrWhiteSpace(book.RawTitle) ? MakeSafeFilename(book.RawTitle, 80) : string.Empty;
-
                 foreach (var sd in Directory.GetDirectories(targetServerDir, "*", enumOpts))
                 {
                     string sdName = Path.GetFileName(sd);
+                    string sdClean = Regex.Replace(sdName, @"^\d+[\.\-\s]+", "").Trim();
+                    sdClean = Regex.Replace(sdClean, @"\[(?:tới|tới chap|đến|chap|chương).*?\]", "", RegexOptions.IgnoreCase).Trim();
+
                     if (string.Equals(sdName, safeName, StringComparison.OrdinalIgnoreCase) ||
                         (!string.IsNullOrEmpty(rawSafeName) && string.Equals(sdName, rawSafeName, StringComparison.OrdinalIgnoreCase)) ||
                         sdName.Contains(safeName, StringComparison.OrdinalIgnoreCase) ||
-                        (!string.IsNullOrEmpty(rawSafeName) && sdName.Contains(rawSafeName, StringComparison.OrdinalIgnoreCase)))
+                        safeName.Contains(sdName, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrEmpty(cleanTitleCore) && (sdClean.Contains(cleanTitleCore, StringComparison.OrdinalIgnoreCase) || cleanTitleCore.Contains(sdClean, StringComparison.OrdinalIgnoreCase))))
                     {
                         AddDirIfValid(sd);
                     }
@@ -4318,7 +4319,35 @@ public class DownloadEngineService
             catch { }
         }
 
-        // Nếu là MultiMode hoặc SingleGallery, thêm cả targetServerDir
+        // 2. Quét mở rộng thư mục cha của targetServerDir (phòng ngừa khác subfolder như [default] vs thư mục custom)
+        try
+        {
+            string? parentServerDir = Path.GetDirectoryName(targetServerDir.TrimEnd('\\', '/'));
+            if (!string.IsNullOrWhiteSpace(parentServerDir) && Directory.Exists(parentServerDir))
+            {
+                var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
+                foreach (var subSubfolder in Directory.GetDirectories(parentServerDir, "*", enumOpts))
+                {
+                    foreach (var sd in Directory.GetDirectories(subSubfolder, "*", enumOpts))
+                    {
+                        string sdName = Path.GetFileName(sd);
+                        string sdClean = Regex.Replace(sdName, @"^\d+[\.\-\s]+", "").Trim();
+                        sdClean = Regex.Replace(sdClean, @"\[(?:tới|tới chap|đến|chap|chương).*?\]", "", RegexOptions.IgnoreCase).Trim();
+
+                        if (string.Equals(sdName, safeName, StringComparison.OrdinalIgnoreCase) ||
+                            sdName.Contains(safeName, StringComparison.OrdinalIgnoreCase) ||
+                            safeName.Contains(sdName, StringComparison.OrdinalIgnoreCase) ||
+                            (!string.IsNullOrEmpty(cleanTitleCore) && (sdClean.Contains(cleanTitleCore, StringComparison.OrdinalIgnoreCase) || cleanTitleCore.Contains(sdClean, StringComparison.OrdinalIgnoreCase))))
+                        {
+                            AddDirIfValid(sd);
+                        }
+                    }
+                }
+            }
+        }
+        catch { }
+
+        // 3. Nếu là MultiMode hoặc SingleGallery, thêm cả targetServerDir
         bool isMultiMode = mode != null && (mode.Contains("Multi", StringComparison.OrdinalIgnoreCase) || mode.Contains("Nhiều", StringComparison.OrdinalIgnoreCase));
         if (isMultiMode)
         {
@@ -4335,28 +4364,60 @@ public class DownloadEngineService
         {
             try
             {
-                // 1. Quét các thư mục con (các chapter)
+                // Quét các thư mục con (các chapter)
                 foreach (var sub in Directory.GetDirectories(dir, "*", enumOptsSub))
                 {
-                    // Thư mục hợp lệ nếu chứa ít nhất 1 file ảnh (kể cả ảnh có hậu tố -convert) hoặc manifest
-                    bool hasContent = Directory.EnumerateFiles(sub, "*", enumOptsSub).Any(f =>
-                        LibraryScannerService.IsImageFile(f) ||
-                        f.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase) ||
-                        f.Contains("-convert", StringComparison.OrdinalIgnoreCase));
+                    // Thư mục hợp lệ nếu chứa ít nhất 1 file ảnh hợp lệ (kể cả ảnh có hậu tố -convert), file nén hoặc manifest
+                    bool hasContent = false;
+                    try
+                    {
+                        foreach (var f in Directory.EnumerateFiles(sub, "*", enumOptsSub))
+                        {
+                            var fi = new FileInfo(f);
+                            if (fi.Length > 256 && !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) && !f.EndsWith(".tmp_enh", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string ext = Path.GetExtension(f).ToLowerInvariant();
+                                if (LibraryScannerService.IsImageFile(f) ||
+                                    f.Contains("-convert", StringComparison.OrdinalIgnoreCase) ||
+                                    f.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase) ||
+                                    LibraryScannerService.IsArchiveFile(f) ||
+                                    ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".avif" or ".gif" or ".bmp")
+                                {
+                                    hasContent = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    catch { }
 
                     if (hasContent)
                     {
                         string sName = Path.GetFileName(sub);
                         downloadedNames.Add(sName);
+                        string normSub = ReadProgressStore.NormalizeChapterName(sName);
+                        if (!string.IsNullOrEmpty(normSub)) downloadedNames.Add(normSub);
+
                         double num = ReadProgressStore.ExtractChapterNumber(sName);
                         if (num >= 0)
                         {
                             downloadedNumbers.Add(num);
                         }
+
+                        // Trích xuất thêm số cuối cùng trong tên thư mục (vd "Ten Truyen - Chuong 4" -> 4)
+                        var numMatches = Regex.Matches(sName, @"\d+(?:[\.,]\d+)?");
+                        if (numMatches.Count > 0)
+                        {
+                            string lastMatch = numMatches[numMatches.Count - 1].Value.Replace(',', '.');
+                            if (double.TryParse(lastMatch, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double lastNum))
+                            {
+                                downloadedNumbers.Add(lastNum);
+                            }
+                        }
                     }
                 }
 
-                // 2. Quét các file nén (zip, cbz, pdf, mobi, epub) hoặc file ảnh độc lập (với MultiMode)
+                // Quét các file nén (zip, cbz, pdf, mobi, epub) hoặc file ảnh độc lập (với MultiMode)
                 foreach (var f in Directory.GetFiles(dir, "*", enumOptsSub))
                 {
                     string ext = Path.GetExtension(f).ToLowerInvariant();
@@ -4390,6 +4451,16 @@ public class DownloadEngineService
             return -1;
         }
 
+        static bool MatchesNumber(HashSet<double> list, double num)
+        {
+            if (num < 0) return false;
+            foreach (var d in list)
+            {
+                if (Math.Abs(d - num) < 0.001) return true;
+            }
+            return false;
+        }
+
         // Tìm từ cuối danh sách (chương có chỉ số cao nhất) lùi về đầu
         for (int i = chapters.Count - 1; i >= 0; i--)
         {
@@ -4399,23 +4470,34 @@ public class DownloadEngineService
             if (downloadedNames.Contains(safeDirName) ||
                 (!string.IsNullOrWhiteSpace(ch.Title) && downloadedNames.Contains(ch.Title)))
             {
+                LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo tên thư mục.");
                 return i;
             }
 
-            if (ch.ChapterNumber > 0 && downloadedNumbers.Contains(ch.ChapterNumber))
+            string normChTitle = ReadProgressStore.NormalizeChapterName(ch.Title);
+            if (!string.IsNullOrEmpty(normChTitle) && downloadedNames.Contains(normChTitle))
             {
+                LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo tên chuẩn hoá.");
+                return i;
+            }
+
+            if (ch.ChapterNumber > 0 && MatchesNumber(downloadedNumbers, ch.ChapterNumber))
+            {
+                LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo ChapterNumber {ch.ChapterNumber}.");
                 return i;
             }
 
             double chNum = ReadProgressStore.ExtractChapterNumber(ch.Title);
-            if (chNum >= 0 && downloadedNumbers.Contains(chNum))
+            if (chNum >= 0 && MatchesNumber(downloadedNumbers, chNum))
             {
+                LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo số trích xuất {chNum}.");
                 return i;
             }
 
             // Đối chiếu theo số thứ tự index nếu tên thư mục khớp số i + 1
-            if (downloadedNumbers.Contains(i + 1))
+            if (MatchesNumber(downloadedNumbers, i + 1))
             {
+                LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo số thứ tự {i + 1}.");
                 return i;
             }
         }

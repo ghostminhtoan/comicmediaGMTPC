@@ -55,6 +55,9 @@ public partial class ComicBookItem : ObservableObject
     private int _appliedOrderNumber = 0;
 
     [ObservableProperty]
+    private bool _isDownloadFromLatestOnly = false;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsVideoItem))]
     [NotifyPropertyChangedFor(nameof(VideoBadge))]
     [NotifyPropertyChangedFor(nameof(ShowNoImagePlaceholder))]

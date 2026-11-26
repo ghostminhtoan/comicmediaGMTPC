@@ -3892,6 +3892,10 @@ public partial class MainViewModel : ViewModelBase
         _downloadEngine.AutoProcessImages = IsAutoProcessImages;
         _downloadEngine.GetImageEnhancerOptions = GetDownloadImageEnhancerOptions;
         _downloadEngine.IsDownloadLatestChapterOnly = true;
+        foreach (var b in ComicBooks.Where(b => b != null && b.IsChecked))
+        {
+            b.IsDownloadFromLatestOnly = true;
+        }
         AddLog("INFO", $"⚡ Bắt đầu tải từ chương mới nhất đã tải (từ ảnh đầu) của {ComicBooks.Count(b => b.IsChecked)} truyện...");
         if (IsAutoScrollToActive)
         {
