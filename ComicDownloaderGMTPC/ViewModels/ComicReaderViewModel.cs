@@ -304,6 +304,24 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     private LibraryChapterItem? _currentChapter;
 
+    /// <summary>
+    /// Chỉ số chương được chọn trên thanh trượt Slider tua nhanh chương (Quick Chapter Scrubber Slider).
+    /// </summary>
+    [ObservableProperty]
+    private double _chapterScrubIndex;
+
+    /// <summary>
+    /// Nhãn hiển thị số chương và tên chương khi tua nhanh qua Slider (0ms phản hồi).
+    /// </summary>
+    [ObservableProperty]
+    private string _chapterScrubDisplayText = string.Empty;
+
+    public double ChapterScrubMaximum => Math.Max(0, ChapterList.Count - 1);
+    public bool HasMultipleChapters => ChapterList.Count > 1;
+
+    private bool _isInternalChapterScrubbing;
+    private CancellationTokenSource? _chapterScrubDebounceCts;
+
 
 
     /// <summary>
@@ -5255,6 +5273,8 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         _suppressChapterSelectionChanged = false;
 
+        SyncChapterScrubIndexFromCurrent();
+
 
 
         RefreshBookmarksList();
@@ -5293,8 +5313,90 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
 
+    public void UpdateChapterScrubDisplay(int index)
+    {
+        if (ChapterList.Count == 0)
+        {
+            ChapterScrubDisplayText = string.Empty;
+            return;
+        }
+        int clamped = Math.Clamp(index, 0, ChapterList.Count - 1);
+        var chap = ChapterList[clamped];
+        ChapterScrubDisplayText = $"{clamped + 1}/{ChapterList.Count} - {chap.Title}";
+    }
+
+    public void SyncChapterScrubIndexFromCurrent()
+    {
+        if (_isInternalChapterScrubbing) return;
+        OnPropertyChanged(nameof(ChapterScrubMaximum));
+        OnPropertyChanged(nameof(HasMultipleChapters));
+        if (CurrentChapter != null)
+        {
+            int idx = ChapterList.IndexOf(CurrentChapter);
+            if (idx >= 0)
+            {
+                _isInternalChapterScrubbing = true;
+                try
+                {
+                    ChapterScrubIndex = idx;
+                }
+                finally
+                {
+                    _isInternalChapterScrubbing = false;
+                }
+                UpdateChapterScrubDisplay(idx);
+                return;
+            }
+        }
+        UpdateChapterScrubDisplay((int)ChapterScrubIndex);
+    }
+
+    partial void OnChapterScrubIndexChanged(double value)
+    {
+        if (ChapterList.Count == 0) return;
+        int targetIdx = Math.Clamp((int)Math.Round(value), 0, ChapterList.Count - 1);
+        UpdateChapterScrubDisplay(targetIdx);
+
+        if (_isInternalChapterScrubbing) return;
+
+        _chapterScrubDebounceCts?.Cancel();
+        _chapterScrubDebounceCts = new CancellationTokenSource();
+        var token = _chapterScrubDebounceCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(260, token);
+                if (token.IsCancellationRequested) return;
+
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested || targetIdx >= ChapterList.Count) return;
+                    var targetChap = ChapterList[targetIdx];
+                    if (!ReferenceEquals(targetChap, CurrentChapter))
+                    {
+                        _isInternalChapterScrubbing = true;
+                        try
+                        {
+                            CurrentChapter = targetChap;
+                        }
+                        finally
+                        {
+                            _isInternalChapterScrubbing = false;
+                        }
+                    }
+                });
+            }
+            catch (TaskCanceledException) { }
+            catch { }
+        });
+    }
+
     partial void OnCurrentChapterChanged(LibraryChapterItem? value)
     {
+        SyncChapterScrubIndexFromCurrent();
+
         if (_suppressChapterSelectionChanged || value == null) return;
 
         ActivePopup = string.Empty;

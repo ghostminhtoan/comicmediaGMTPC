@@ -11458,6 +11458,28 @@
 
                     </Button>
 
+                    <!-- 6. Nút Đọc Truyện Gần Đây (Quick Recent Reader) -->
+
+                    <Button Command="{Binding OpenRecentReadingComicCommand}"
+
+                            Background="#1E293B" BorderBrush="#EC4899" BorderThickness="1"
+
+                            Foreground="#F472B6" FontWeight="Bold"
+
+                            CornerRadius="12" Padding="6,4" Width="74" Height="28"
+
+                            ToolTip.Tip="Mở tiếp truyện đang đọc gần đây nhất">
+
+                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+
+                            <TextBlock Text="📖" FontSize="11" VerticalAlignment="Center" />
+
+                            <TextBlock Text="GẦN ĐÂY" FontSize="8.5" FontWeight="Bold" VerticalAlignment="Center" />
+
+                        </StackPanel>
+
+                    </Button>
+
                 </StackPanel>
 
             </StackPanel>

@@ -4899,6 +4899,51 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Lệnh mở tiếp truyện tranh đang đọc gần đây nhất từ nút nổi Quick Float Button (GẦN ĐÂY).
+    /// </summary>
+    [RelayCommand]
+    public async Task OpenRecentReadingComicAsync()
+    {
+        SelectedRootTabIndex = 3;
+        await LibraryVm.ScanLibraryAsync();
+
+        // 1. Ưu tiên lấy truyện có LastReadOrder lớn nhất (đang đọc gần đây nhất)
+        var recentComic = LibraryVm.AllComics
+            .Where(c => c.LastReadOrder > 0)
+            .OrderByDescending(c => c.LastReadOrder)
+            .FirstOrDefault();
+
+        // 2. Nếu chưa có LastReadOrder, kiểm tra từ lịch sử UnifiedHistoryItems
+        if (recentComic == null)
+        {
+            var historyItems = ReadProgressStore.Instance.GetUnifiedHistoryItems();
+            var firstHistory = historyItems.FirstOrDefault();
+            if (firstHistory != null)
+            {
+                recentComic = LibraryVm.AllComics.FirstOrDefault(c =>
+                    (!string.IsNullOrWhiteSpace(firstHistory.Path) &&
+                     string.Equals(c.RootFolderPath, firstHistory.Path, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrWhiteSpace(firstHistory.Title) &&
+                     string.Equals(c.Title, firstHistory.Title, StringComparison.OrdinalIgnoreCase)));
+            }
+        }
+
+        // 3. Fallback: truyện đầu tiên trong thư viện
+        recentComic ??= LibraryVm.AllComics.FirstOrDefault();
+
+        if (recentComic != null)
+        {
+            LibraryVm.SelectedComic = recentComic;
+            await LibraryVm.ContinueReadingSelectedComicAsync(recentComic);
+            AddLog("INFO", $"Tiếp tục đọc truyện gần đây: {recentComic.Title}");
+        }
+        else
+        {
+            AddLog("WARN", "Chưa có dữ liệu truyện trong thư viện để đọc tiếp.");
+        }
+    }
+
     [RelayCommand]
     public void OpenDownloadRoot()
     {

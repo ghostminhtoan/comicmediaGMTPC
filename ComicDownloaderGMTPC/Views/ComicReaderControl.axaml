@@ -126,6 +126,32 @@
             <Setter Property="BorderBrush" Value="#FFFFFF" />
         </Style>
 
+        <!-- Style tối ưu riêng cho ComboBox Bộ chọn chương: ScrollBar to bản màu Cyan #38BDF8 và Padding đáy chống che khuất bởi navigation bar -->
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Visible" />
+            <Setter Property="Padding" Value="0,0,0,52" />
+        </Style>
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical">
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Opacity" Value="1.0" />
+            <Setter Property="Background" Value="#150F172A" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb">
+            <Setter Property="MinWidth" Value="16" />
+            <Setter Property="Width" Value="16" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="#38BDF8" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pointerover, ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pressed">
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Background" Value="#0284C7" />
+        </Style>
+
         <!-- Style chuẩn cho Hitbox nút chuyển trang ảo vô hình chuẩn ComicScreen -->
         <Style Selector="Button.hitboxBtn">
             <Setter Property="Background" Value="Transparent" />
@@ -2173,30 +2199,59 @@
 
                         <StackPanel Spacing="4">
                             <TextBlock Text="Chọn chương:" Foreground="#94A3B8" FontSize="11.5" />
-                            <ComboBox ItemsSource="{Binding ChapterList}"
+                            <ComboBox Classes="chapterSelector"
+                                      ItemsSource="{Binding ChapterList}"
                                       SelectedItem="{Binding CurrentChapter}"
                                       HorizontalAlignment="Stretch" Height="34"
+                                      MaxDropDownHeight="360"
                                       Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#4FC3F7" FontSize="12">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:LibraryChapterItem">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding ProgressStatusText}" Foreground="#94A3B8" FontSize="10.5" VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        <Grid ColumnDefinitions="*, Auto" Margin="2,3">
+                                            <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding ProgressStatusText}" Foreground="#94A3B8"
+                                                       FontSize="10.5" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                        </Grid>
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
                         </StackPanel>
 
+                        <!-- Thanh Slider tua nhanh chương (Quick Chapter Scrubber Slider) khi có nhiều chương -->
+                        <Border Background="#131B2E" BorderBrush="#334155" BorderThickness="1" CornerRadius="6"
+                                Padding="8,6" Margin="0,2,0,0"
+                                IsVisible="{Binding HasMultipleChapters}">
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="Auto, *, Auto">
+                                    <TextBlock Grid.Column="0" Text="🚀 Tua nhanh chương:" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding ChapterScrubDisplayText}" Foreground="#F59E0B" FontSize="10.5" FontWeight="Bold"
+                                               TextTrimming="CharacterEllipsis" MaxWidth="190" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                                <Slider Classes="comicSlider"
+                                        Minimum="0"
+                                        Maximum="{Binding ChapterScrubMaximum}"
+                                        Value="{Binding ChapterScrubIndex}"
+                                        SmallChange="1"
+                                        LargeChange="10"
+                                        Margin="0,-2"
+                                        ToolTip.Tip="Kéo thanh trượt để tua nhanh qua hàng nghìn chương" />
+                            </StackPanel>
+                        </Border>
+
                         <StackPanel Spacing="4" IsVisible="{Binding HasPdfBookmarks}">
                             <TextBlock Text="📑 Mục lục PDF:" Foreground="#FB7185" FontSize="11.5" FontWeight="Bold" />
-                            <ComboBox ItemsSource="{Binding PdfBookmarks}"
+                            <ComboBox Classes="chapterSelector"
+                                      ItemsSource="{Binding PdfBookmarks}"
                                       SelectedItem="{Binding SelectedPdfBookmark}"
                                       HorizontalAlignment="Stretch" Height="34"
+                                      MaxDropDownHeight="360"
                                       Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#E11D48" FontSize="12">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:PdfBookmarkItem">
-                                        <TextBlock Text="{Binding DisplayText}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding DisplayText}" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="2,3" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
