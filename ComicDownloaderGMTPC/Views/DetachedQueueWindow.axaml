@@ -213,9 +213,16 @@
                         <!-- Toolbar View Mode & Bộ lọc nhanh -->
                         <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10,0">
                             <!-- Cụm nút Tải / Dừng tải -->
-                            <Button Command="{Binding DownloadAllCommand}" IsVisible="{Binding !IsDownloading}" Content="▶ Tải"
+                            <Button IsVisible="{Binding !IsDownloading}" Content="▶ Tải ▾"
                                     Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" FontSize="10" Padding="8,2" Height="24" CornerRadius="3" Margin="0,0,4,0"
-                                    ToolTip.Tip="Bắt đầu tải toàn bộ danh sách truyện" />
+                                    ToolTip.Tip="Bắt đầu tải truyện (Bấm để chọn: Check từ đầu hoặc Tải từ chương mới nhất)">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                        <MenuItem Header="⬇️ Check từ đầu" Command="{Binding DownloadAllCommand}" />
+                                        <MenuItem Header="⚡ Tải từ chương mới nhất" Command="{Binding DownloadLatestChapterOnlyCommand}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button Command="{Binding StopCommand}" IsVisible="{Binding IsDownloading}" Content="⏹ Dừng"
                                     Background="#DC2626" Foreground="#FFFFFF" FontWeight="Bold" FontSize="10" Padding="8,2" Height="24" CornerRadius="3" Margin="0,0,4,0"
                                     ToolTip.Tip="Dừng tiến trình tải truyện" />
@@ -482,14 +489,20 @@
                     <Border Height="1" Width="50" Background="#334155" HorizontalAlignment="Center" Margin="0,1,0,3" />
 
                     <!-- 1. Toggle Button Tải / Dừng tải -->
-                    <Button Command="{Binding DownloadAllCommand}" IsVisible="{Binding !IsDownloading}"
+                    <Button IsVisible="{Binding !IsDownloading}"
                             Background="#4F46E5" Foreground="#FFFFFF" FontWeight="Bold"
-                            CornerRadius="12" Padding="6,4" Width="74" Height="28"
-                            ToolTip.Tip="Bắt đầu tải toàn bộ danh sách truyện (Tải)">
-                        <StackPanel Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            CornerRadius="12" Padding="4,4" Width="74" Height="28"
+                            ToolTip.Tip="Bắt đầu tải danh sách truyện (Bấm để chọn: Check từ đầu hoặc Tải từ chương mới nhất)">
+                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock Text="⬇️" FontSize="11" VerticalAlignment="Center" />
-                            <TextBlock Text="TẢI" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
+                            <TextBlock Text="TẢI ▾" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
                         </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuItem Header="⬇️ Check từ đầu" Command="{Binding DownloadAllCommand}" />
+                                <MenuItem Header="⚡ Tải từ chương mới nhất" Command="{Binding DownloadLatestChapterOnlyCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
                     </Button>
 
                     <Button Command="{Binding StopCommand}" IsVisible="{Binding IsDownloading}"

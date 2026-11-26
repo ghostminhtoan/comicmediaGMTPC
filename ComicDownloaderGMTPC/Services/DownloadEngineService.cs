@@ -132,6 +132,8 @@ public class DownloadEngineService
     public bool AutoProcessImages { get; set; } = false;
     public Func<ImageEnhancerOptions>? GetImageEnhancerOptions { get; set; }
 
+    public bool IsDownloadLatestChapterOnly { get; set; } = false;
+
     public bool AddOrderPrefixToTitle { get; set; } = false;
     public int OrderPrefixStartIndex { get; set; } = 1;
 
@@ -1751,68 +1753,60 @@ public class DownloadEngineService
 
 
             // XỬ LÝ CHỌN SỐ CHAPTER ĐỂ TẢI (CHẤP NHẬN CHỮ, SỐ NGUYÊN, SỐ THẬP PHÂN)
+            List<ChapterItem> targetChapters = book.Chapters ?? new List<ChapterItem>();
 
-            List<ChapterItem> targetChapters = book.Chapters;
-
-            if (!string.IsNullOrWhiteSpace(book.ChapterSelectionText))
-
+            if (IsDownloadLatestChapterOnly && targetChapters != null && targetChapters.Count > 0)
             {
-
-                var chapterFilter = ChapterRangeParser.Parse(book.ChapterSelectionText);
-
-                if (chapterFilter != null)
-
+                // TẢI TỪ CHƯƠNG MỚI NHẤT: Bất kể chương mới nhất có bao nhiêu trang thì cũng tải từ ảnh đầu của chương đó
+                ChapterItem? latestCh = null;
+                var withNumber = targetChapters.Where(c => c.ChapterNumber > 0).ToList();
+                if (withNumber.Count > 0)
                 {
-
-                    var filtered = new List<ChapterItem>();
-
-                    for (int i = 0; i < book.Chapters.Count; i++)
-
-                    {
-
-                        var ch = book.Chapters[i];
-
-                        if (chapterFilter.IsMatch(ch.Title, ch.ChapterNumber))
-
-                        {
-
-                            filtered.Add(ch);
-
-                        }
-
-                    }
-
-
-
-                    if (filtered.Count > 0)
-
-                    {
-
-                        targetChapters = filtered;
-
-                        LogEmitted?.Invoke("INFO", $"[{book.Title}] Bộ lọc chapter '{book.ChapterSelectionText}': Đã chọn {filtered.Count}/{book.Chapters.Count} chương");
-
-                    }
-
-                    else
-
-                    {
-
-                        LogEmitted?.Invoke("WARN", $"[{book.Title}] Bộ lọc '{book.ChapterSelectionText}' không khớp chương nào. Tải toàn bộ {book.Chapters.Count} chương.");
-
-                    }
-
+                    latestCh = withNumber.OrderByDescending(c => c.ChapterNumber).First();
+                }
+                else
+                {
+                    latestCh = targetChapters[^1];
                 }
 
+                if (latestCh != null)
+                {
+                    targetChapters = new List<ChapterItem> { latestCh };
+                    LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Tải từ chương mới nhất: '{latestCh.Title}' (tải từ ảnh đầu tiên).");
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(book.ChapterSelectionText) && targetChapters != null)
+            {
+                var chapterFilter = ChapterRangeParser.Parse(book.ChapterSelectionText);
+                if (chapterFilter != null)
+                {
+                    var filtered = new List<ChapterItem>();
+                    for (int i = 0; i < targetChapters.Count; i++)
+                    {
+                        var ch = targetChapters[i];
+                        if (chapterFilter.IsMatch(ch.Title, ch.ChapterNumber))
+                        {
+                            filtered.Add(ch);
+                        }
+                    }
+
+                    if (filtered.Count > 0)
+                    {
+                        targetChapters = filtered;
+                        LogEmitted?.Invoke("INFO", $"[{book.Title}] Bộ lọc chapter '{book.ChapterSelectionText}': Đã chọn {filtered.Count}/{book.Chapters?.Count ?? filtered.Count} chương");
+                    }
+                    else
+                    {
+                        LogEmitted?.Invoke("WARN", $"[{book.Title}] Bộ lọc '{book.ChapterSelectionText}' không khớp chương nào. Tải toàn bộ {book.Chapters?.Count ?? targetChapters.Count} chương.");
+                    }
+                }
             }
 
 
 
             // KHỬ TRÙNG CHAPTER (DEDUPLICATION DEFENSE-IN-DEPTH):
-
             // Bảo vệ tuyệt đối không bao giờ tải trùng số chapter kể cả khi danh sách từ queue / autosave.md có bản ghi trùng lặp
-
-            if (targetChapters.Count > 1)
+            if (targetChapters != null && targetChapters.Count > 1)
 
             {
 
@@ -1854,6 +1848,7 @@ public class DownloadEngineService
 
 
 
+            targetChapters ??= new List<ChapterItem>();
             int totalChapters = Math.Max(1, targetChapters.Count);
 
             int completedChapters = 0;
@@ -2079,7 +2074,8 @@ public class DownloadEngineService
                 }
                 else
                 {
-                    isAlreadyDownloaded = manifest.Count > 0 &&
+                    isAlreadyDownloaded = !IsDownloadLatestChapterOnly &&
+                        manifest.Count > 0 &&
                         (string.Equals(chapter.Status, "Completed", StringComparison.OrdinalIgnoreCase) ||
                          (chapter.TotalPages > 0 && manifest.Count >= chapter.TotalPages)) &&
                         AreAllManifestFilesValid(chapterDir, manifest);
@@ -2536,7 +2532,7 @@ public class DownloadEngineService
                                 if (foundValidFile != null)
                                 {
                                     string foundName = Path.GetFileName(foundValidFile);
-                                    if (manifest.ContainsKey(pageFileName) || manifest.ContainsKey(foundName) || manifest.ContainsValue(pageUrl))
+                                    if (!IsDownloadLatestChapterOnly && (manifest.ContainsKey(pageFileName) || manifest.ContainsKey(foundName) || manifest.ContainsValue(pageUrl)))
                                     {
                                         isExistingValid = true;
                                     }

@@ -96,6 +96,13 @@ public partial class ComicReaderControl : UserControl
     private bool _hasPreloadedNextInCurrentChapter = false;
     private bool _hasPreloadedPrevInCurrentChapter = false;
 
+    // Hệ thống Cuộn chuột giữa kiểu Web (Web-Style Middle Scroll Panning cho Windows/Desktop)
+    private bool _isWebScrollActive = false;
+    private Point _webScrollAnchor = new(-9999, -9999);
+    private double _webScrollVelocityY = 0.0;
+    private double _webScrollVelocityX = 0.0;
+    private DispatcherTimer? _webScrollTimer;
+
     // Theo dõi con trỏ đa điểm chạm (Multi-touch Tracking) cho Pinch-to-zoom chuẩn ComicScreen / MX Player
     // Theo dõi con trỏ đa điểm chạm (Multi-touch Tracking) cho Pinch-to-zoom chuẩn ComicScreen / MX Player
     private readonly System.Collections.Generic.Dictionary<int, Point> _activePointers = new();
@@ -1144,6 +1151,7 @@ public partial class ComicReaderControl : UserControl
         ResetIsolatedZoom(false);
         StopKineticScroll();
         DeactivateAutoScrollHelper();
+        DeactivateWebScroll();
         StopSmoothAutoScroll();
     }
 
@@ -1314,6 +1322,138 @@ public partial class ComicReaderControl : UserControl
         if (configPanel != null)
         {
             configPanel.IsVisible = false;
+        }
+    }
+
+    private void ActivateWebScroll(Point anchorPoint)
+    {
+        _isWebScrollActive = true;
+        _webScrollAnchor = anchorPoint;
+        _webScrollVelocityY = 0;
+        _webScrollVelocityX = 0;
+
+        if (_webScrollTimer == null)
+        {
+            _webScrollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnWebScrollTick);
+        }
+        _webScrollTimer.Start();
+        if (DataContext is ComicReaderViewModel vm)
+        {
+            vm.ShowTransientToast("🧭 Bật cuộn chuột kiểu Web (Di chuột xa để cuộn nhanh)", 2000);
+        }
+    }
+
+    private void DeactivateWebScroll()
+    {
+        if (!_isWebScrollActive) return;
+        _isWebScrollActive = false;
+        _webScrollVelocityY = 0;
+        _webScrollVelocityX = 0;
+        _webScrollTimer?.Stop();
+    }
+
+    private void OnWebScrollTick(object? sender, EventArgs e)
+    {
+        if (!_isWebScrollActive || DataContext is not ComicReaderViewModel vm || !vm.IsScrollMode)
+        {
+            DeactivateWebScroll();
+            return;
+        }
+
+        var sv = GetReaderScrollViewer();
+        if (sv == null) return;
+
+        if (!vm.IsHorizontalScrollMode)
+        {
+            if (Math.Abs(_webScrollVelocityY) < 0.05) return;
+            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+            if (maxY <= 0) return;
+
+            double targetY = sv.Offset.Y + _webScrollVelocityY;
+            if (targetY >= maxY && _webScrollVelocityY > 0)
+            {
+                if (vm.IsContinuousChaptersMode && vm.CanGoNextChapter)
+                {
+                    if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: true))
+                    {
+                        _subpixelScrollOffsetY = 0;
+                        _isProgrammaticScroll = true;
+                        sv.Offset = new Vector(sv.Offset.X, 0);
+                        _isProgrammaticScroll = false;
+                        _hasPreloadedNextInCurrentChapter = false;
+                        _hasPreloadedPrevInCurrentChapter = false;
+                        return;
+                    }
+                }
+                targetY = maxY;
+            }
+            else if (targetY <= 0 && _webScrollVelocityY < 0)
+            {
+                if (vm.IsContinuousChaptersMode && vm.CanGoPrevChapter)
+                {
+                    if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: false))
+                    {
+                        double newMaxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+                        _subpixelScrollOffsetY = newMaxY;
+                        _isProgrammaticScroll = true;
+                        sv.Offset = new Vector(sv.Offset.X, newMaxY);
+                        _isProgrammaticScroll = false;
+                        _hasPreloadedNextInCurrentChapter = false;
+                        _hasPreloadedPrevInCurrentChapter = false;
+                        return;
+                    }
+                }
+                targetY = 0;
+            }
+
+            _subpixelScrollOffsetY = Math.Clamp(targetY, 0, maxY);
+            _isProgrammaticScroll = true;
+            sv.Offset = new Vector(sv.Offset.X, _subpixelScrollOffsetY);
+            _isProgrammaticScroll = false;
+        }
+        else
+        {
+            if (Math.Abs(_webScrollVelocityX) < 0.05) return;
+            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+            if (maxX <= 0) return;
+
+            double targetX = sv.Offset.X + _webScrollVelocityX;
+            if (targetX >= maxX && _webScrollVelocityX > 0)
+            {
+                if (vm.IsContinuousChaptersMode && vm.CanGoNextChapter)
+                {
+                    if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: true))
+                    {
+                        _subpixelScrollOffsetX = 0;
+                        _isProgrammaticScroll = true;
+                        sv.Offset = new Vector(0, sv.Offset.Y);
+                        _isProgrammaticScroll = false;
+                        return;
+                    }
+                }
+                targetX = maxX;
+            }
+            else if (targetX <= 0 && _webScrollVelocityX < 0)
+            {
+                if (vm.IsContinuousChaptersMode && vm.CanGoPrevChapter)
+                {
+                    if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: false))
+                    {
+                        double newMaxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+                        _subpixelScrollOffsetX = newMaxX;
+                        _isProgrammaticScroll = true;
+                        sv.Offset = new Vector(newMaxX, sv.Offset.Y);
+                        _isProgrammaticScroll = false;
+                        return;
+                    }
+                }
+                targetX = 0;
+            }
+
+            _subpixelScrollOffsetX = Math.Clamp(targetX, 0, maxX);
+            _isProgrammaticScroll = true;
+            sv.Offset = new Vector(_subpixelScrollOffsetX, sv.Offset.Y);
+            _isProgrammaticScroll = false;
         }
     }
 
@@ -1929,7 +2069,7 @@ public partial class ComicReaderControl : UserControl
                     if (vertDownPath != null) vertDownPath.Fill = Brushes.White;
                     if (vertUpBtn != null) vertUpBtn.Background = Brushes.Transparent;
                     if (vertUpPath != null) vertUpPath.Fill = inactiveTextBrush;
-                    _autoScrollVy = speed;
+                    _autoScrollVy = OperatingSystem.IsAndroid() ? speed : 0.0;
                 }
                 else
                 {
@@ -1938,7 +2078,7 @@ public partial class ComicReaderControl : UserControl
                     if (vertUpPath != null) vertUpPath.Fill = Brushes.White;
                     if (vertDownBtn != null) vertDownBtn.Background = Brushes.Transparent;
                     if (vertDownPath != null) vertDownPath.Fill = inactiveTextBrush;
-                    _autoScrollVy = -speed;
+                    _autoScrollVy = OperatingSystem.IsAndroid() ? -speed : 0.0;
                 }
             }
             _autoScrollVx = 0;
@@ -2005,7 +2145,7 @@ public partial class ComicReaderControl : UserControl
                     if (horizRightPath != null) horizRightPath.Fill = Brushes.White;
                     if (horizLeftBtn != null) horizLeftBtn.Background = Brushes.Transparent;
                     if (horizLeftPath != null) horizLeftPath.Fill = inactiveTextBrush;
-                    _autoScrollVx = speed;
+                    _autoScrollVx = OperatingSystem.IsAndroid() ? speed : 0.0;
                 }
                 else
                 {
@@ -2013,7 +2153,7 @@ public partial class ComicReaderControl : UserControl
                     if (horizLeftPath != null) horizLeftPath.Fill = Brushes.White;
                     if (horizRightBtn != null) horizRightBtn.Background = Brushes.Transparent;
                     if (horizRightPath != null) horizRightPath.Fill = inactiveTextBrush;
-                    _autoScrollVx = -speed;
+                    _autoScrollVx = OperatingSystem.IsAndroid() ? -speed : 0.0;
                 }
             }
             _autoScrollVy = 0;
@@ -3432,6 +3572,22 @@ public partial class ComicReaderControl : UserControl
 
             double maxY = Math.Max(0, scrollViewer.Extent.Height - scrollViewer.Viewport.Height);
             if (maxY <= 10 && vm.Pages.Count > 1) return;
+
+            // Kích hoạt preload ngầm chương kế tiếp/trước khi cuộn bằng tay (kéo scrollbar hoặc swipe)
+            if (maxY > 0)
+            {
+                if (scrollViewer.Offset.Y >= maxY * 0.40 && vm.CanGoNextChapter && !_hasPreloadedNextInCurrentChapter)
+                {
+                    _hasPreloadedNextInCurrentChapter = true;
+                    _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: true);
+                }
+                else if (scrollViewer.Offset.Y <= maxY * 0.60 && vm.CanGoPrevChapter && !_hasPreloadedPrevInCurrentChapter)
+                {
+                    _hasPreloadedPrevInCurrentChapter = true;
+                    _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: false);
+                }
+            }
+
             if (scrollViewer.Offset.Y <= 6)
             {
                 if (isTargetingNonZeroPage || _isProgrammaticScroll || (vm.CurrentPageIndex > 0 && now - _lastTargetRequestedTick < 2500)) return;
@@ -3547,31 +3703,93 @@ public partial class ComicReaderControl : UserControl
         Point pressPtInit = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
 
-        // 2. Hỗ trợ Chuột giữa (Middle Click) trên Windows / Desktop:
-        // - Ctrl + Middle Click: Tùy chỉnh trực tiếp bảng cài đặt nút tự cuộn (Size, Opacity, Speed)
-        // - Single Middle Click: Bật chế độ tự cuộn kèm overlay tooltip ngắn 3 giây hướng dẫn phím tắt
+        // Nếu đang ở chế độ Cuộn chuột kiểu Web (Windows) mà người dùng click bất kỳ phím chuột nào: Thoát chế độ
+        if (_isWebScrollActive && !OperatingSystem.IsAndroid())
+        {
+            DeactivateWebScroll();
+            if (props.IsLeftButtonPressed || props.IsRightButtonPressed)
+            {
+                _isPointerTapCandidate = false;
+                _isPanHolding = false;
+                _isPanDragging = false;
+                e.Handled = true;
+                return;
+            }
+        }
+
+        // 2. Hỗ trợ Chuột giữa (Middle Click) trên Windows / Android:
         if (props.IsMiddleButtonPressed)
         {
             if (DataContext is ComicReaderViewModel vmMid && vmMid.IsScrollMode)
             {
-                bool isCtrlPressed = (e.KeyModifiers & KeyModifiers.Control) != 0;
-                if (isCtrlPressed)
+                if (OperatingSystem.IsAndroid())
                 {
-                    OnOpenAutoScrollConfigFromMoreMenuClick(this, new RoutedEventArgs());
+                    // ANDROID: Giữ nguyên 100% logic cũ
+                    bool isCtrlPressed = (e.KeyModifiers & KeyModifiers.Control) != 0;
+                    if (isCtrlPressed)
+                    {
+                        OnOpenAutoScrollConfigFromMoreMenuClick(this, new RoutedEventArgs());
+                        _isPointerTapCandidate = false;
+                        _isPanHolding = false;
+                        _isPanDragging = false;
+                        e.Handled = true;
+                        return;
+                    }
+
+                    ActivateAutoScrollHelper(pressPtInit);
+                    vmMid.ShowTransientToast("💡 Mẹo: Nhấn Ctrl + Chuột giữa để cài đặt nút cuộn", 3000);
                     _isPointerTapCandidate = false;
                     _isPanHolding = false;
                     _isPanDragging = false;
                     e.Handled = true;
                     return;
                 }
+                else
+                {
+                    // WINDOWS:
+                    // 1. Shift + Middle Click -> Vào cài đặt nút cuộn
+                    bool isShiftPressed = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+                    if (isShiftPressed)
+                    {
+                        DeactivateWebScroll();
+                        OnOpenAutoScrollConfigFromMoreMenuClick(this, new RoutedEventArgs());
+                        _isPointerTapCandidate = false;
+                        _isPanHolding = false;
+                        _isPanDragging = false;
+                        e.Handled = true;
+                        return;
+                    }
 
-                ActivateAutoScrollHelper(pressPtInit);
-                vmMid.ShowTransientToast("💡 Mẹo: Nhấn Ctrl + Chuột giữa để cài đặt nút cuộn", 3000);
-                _isPointerTapCandidate = false;
-                _isPanHolding = false;
-                _isPanDragging = false;
-                e.Handled = true;
-                return;
+                    // 2. Ctrl + Middle Click -> Dùng nút cuộn (không cho move mouse để cuộn, chỉ click nút mũi tên)
+                    bool isCtrlPressed = (e.KeyModifiers & KeyModifiers.Control) != 0;
+                    if (isCtrlPressed)
+                    {
+                        DeactivateWebScroll();
+                        ActivateAutoScrollHelper(pressPtInit);
+                        vmMid.ShowTransientToast("💡 Mẹo: Nhấn Shift + Chuột giữa để cài đặt nút cuộn", 3000);
+                        _isPointerTapCandidate = false;
+                        _isPanHolding = false;
+                        _isPanDragging = false;
+                        e.Handled = true;
+                        return;
+                    }
+
+                    // 3. Single Middle Click -> Tự do cuộn lên xuống mượt mà như Web (tách biệt nút cuộn, không icon, hover xa nhanh, gần chậm)
+                    if (_isWebScrollActive)
+                    {
+                        DeactivateWebScroll();
+                    }
+                    else
+                    {
+                        DeactivateAutoScrollHelper();
+                        ActivateWebScroll(pressPtInit);
+                    }
+                    _isPointerTapCandidate = false;
+                    _isPanHolding = false;
+                    _isPanDragging = false;
+                    e.Handled = true;
+                    return;
+                }
             }
         }
 
@@ -3721,6 +3939,36 @@ public partial class ComicReaderControl : UserControl
     {
         Point currentPoint = e.GetPosition(this);
         long moveNow = Environment.TickCount64;
+
+        if (_isWebScrollActive && !OperatingSystem.IsAndroid())
+        {
+            double dy = currentPoint.Y - _webScrollAnchor.Y;
+            double dx = currentPoint.X - _webScrollAnchor.X;
+            const double DeadZone = 10.0;
+
+            if (Math.Abs(dy) <= DeadZone)
+            {
+                _webScrollVelocityY = 0;
+            }
+            else
+            {
+                double distY = dy - Math.Sign(dy) * DeadZone;
+                // Vận tốc phi tuyến chuẩn Web: Điểm hover càng gần cuộn càng chậm, càng xa cuộn càng nhanh
+                _webScrollVelocityY = Math.Sign(distY) * Math.Pow(Math.Abs(distY), 1.25) * 0.14;
+            }
+
+            if (Math.Abs(dx) <= DeadZone)
+            {
+                _webScrollVelocityX = 0;
+            }
+            else
+            {
+                double distX = dx - Math.Sign(dx) * DeadZone;
+                _webScrollVelocityX = Math.Sign(distX) * Math.Pow(Math.Abs(distX), 1.25) * 0.14;
+            }
+            e.Handled = true;
+            return;
+        }
 
         if (_holdScrollTimer.IsEnabled)
         {
@@ -4389,6 +4637,7 @@ public partial class ComicReaderControl : UserControl
 
     private void OnViewportPointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
+        DeactivateWebScroll();
         StopKineticScroll();
         if (DataContext is not ComicReaderViewModel vm) return;
 
@@ -4456,6 +4705,17 @@ public partial class ComicReaderControl : UserControl
                 if (scrollViewer.Offset.Y >= maxY - 2 && e.Delta.Y < -0.15 && vm.CanGoNextChapter && now >= _lastAutoChapterTransitionTick && now - _lastAutoChapterTransitionTick > 1200)
                 {
                     _lastAutoChapterTransitionTick = now;
+                    if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: true))
+                    {
+                        _subpixelScrollOffsetY = 0;
+                        _isProgrammaticScroll = true;
+                        scrollViewer.Offset = new Vector(scrollViewer.Offset.X, 0);
+                        _isProgrammaticScroll = false;
+                        _hasPreloadedNextInCurrentChapter = false;
+                        _hasPreloadedPrevInCurrentChapter = false;
+                        e.Handled = true;
+                        return;
+                    }
                     vm.NextChapter();
                     e.Handled = true;
                     return;
@@ -4463,7 +4723,19 @@ public partial class ComicReaderControl : UserControl
                 if (scrollViewer.Offset.Y <= 2 && e.Delta.Y > 0.15 && vm.CanGoPrevChapter && now >= _lastAutoChapterTransitionTick && now - _lastAutoChapterTransitionTick > 1200)
                 {
                     _lastAutoChapterTransitionTick = now;
-                    vm.PrevPage();
+                    if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: false))
+                    {
+                        double newMaxY = Math.Max(0, scrollViewer.Extent.Height - scrollViewer.Viewport.Height);
+                        _subpixelScrollOffsetY = newMaxY;
+                        _isProgrammaticScroll = true;
+                        scrollViewer.Offset = new Vector(scrollViewer.Offset.X, newMaxY);
+                        _isProgrammaticScroll = false;
+                        _hasPreloadedNextInCurrentChapter = false;
+                        _hasPreloadedPrevInCurrentChapter = false;
+                        e.Handled = true;
+                        return;
+                    }
+                    vm.PrevChapter();
                     e.Handled = true;
                     return;
                 }
@@ -4587,6 +4859,16 @@ public partial class ComicReaderControl : UserControl
 
     private void OnControlKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_isWebScrollActive)
+        {
+            DeactivateWebScroll();
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (_isAutoScrollActive && e.Key == Key.Escape)
         {
             DeactivateAutoScrollHelper();

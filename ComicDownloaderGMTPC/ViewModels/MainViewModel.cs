@@ -3855,7 +3855,8 @@ public partial class MainViewModel : ViewModelBase
 
         _downloadEngine.AutoProcessImages = IsAutoProcessImages;
         _downloadEngine.GetImageEnhancerOptions = GetDownloadImageEnhancerOptions;
-        AddLog("INFO", $"Bắt đầu tải {ComicBooks.Count(b => b.IsChecked)} truyện...");
+        _downloadEngine.IsDownloadLatestChapterOnly = false;
+        AddLog("INFO", $"⬇️ Bắt đầu tải kiểm tra từ đầu {ComicBooks.Count(b => b.IsChecked)} truyện...");
         if (IsAutoScrollToActive)
         {
             _ = Task.Run(async () =>
@@ -3865,6 +3866,49 @@ public partial class MainViewModel : ViewModelBase
             });
         }
         await _downloadEngine.StartDownloadAsync(ComicBooks, ModeSelection);
+        UpdateStats();
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    public async Task DownloadLatestChapterOnlyAsync()
+    {
+        if (ComicBooks.Count == 0)
+        {
+            AddLog("WARN", "Không có truyện nào trong hàng chờ để tải!");
+            return;
+        }
+
+        if (IsPaused)
+        {
+            ResumeDownload();
+        }
+
+        // Tự động mở rộng các truyện đang thu gọn để hiển thị thanh tiến trình các task con đang tải song song
+        foreach (var book in ComicBooks.Where(b => b.IsParallelSplitParent && b.IsParallelSplitCollapsed).ToList())
+        {
+            ToggleSplitCollapse(book);
+        }
+
+        _downloadEngine.AutoProcessImages = IsAutoProcessImages;
+        _downloadEngine.GetImageEnhancerOptions = GetDownloadImageEnhancerOptions;
+        _downloadEngine.IsDownloadLatestChapterOnly = true;
+        AddLog("INFO", $"⚡ Bắt đầu tải từ chương mới nhất (từ ảnh đầu) của {ComicBooks.Count(b => b.IsChecked)} truyện...");
+        if (IsAutoScrollToActive)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(400);
+                AutoScrollRequested?.Invoke();
+            });
+        }
+        try
+        {
+            await _downloadEngine.StartDownloadAsync(ComicBooks, ModeSelection);
+        }
+        finally
+        {
+            _downloadEngine.IsDownloadLatestChapterOnly = false;
+        }
         UpdateStats();
     }
 

@@ -5248,25 +5248,21 @@ public partial class ComicReaderViewModel : ViewModelBase
         ChapterList.Clear();
 
         if (comic != null && comic.Chapters.Count > 0)
-
         {
-
             foreach (var ch in comic.Chapters)
-
             {
-
                 ChapterList.Add(ch);
-
             }
-
+        }
+        else
+        {
+            ChapterList.Add(targetChapter);
         }
 
-        else
-
+        // Tự động nhận diện toàn bộ các chương thư mục anh em trong cùng bộ truyện nếu danh sách chương chỉ có 1
+        if (ChapterList.Count <= 1 && targetChapter != null)
         {
-
-            ChapterList.Add(targetChapter);
-
+            PopulateSiblingFolderChaptersIfNeeded(targetChapter);
         }
 
         CurrentChapter = targetChapter;
@@ -5288,7 +5284,72 @@ public partial class ComicReaderViewModel : ViewModelBase
         _readerService.SetReaderActive(true);
 
         await LoadChapterInternalAsync(targetChapter);
+    }
 
+    private void PopulateSiblingFolderChaptersIfNeeded(LibraryChapterItem currentChap)
+    {
+        if (currentChap == null || string.IsNullOrWhiteSpace(currentChap.LocalPath)) return;
+        try
+        {
+            string chDir = Directory.Exists(currentChap.LocalPath)
+                ? currentChap.LocalPath.TrimEnd('\\', '/')
+                : (Path.GetDirectoryName(currentChap.LocalPath) ?? string.Empty).TrimEnd('\\', '/');
+
+            if (string.IsNullOrWhiteSpace(chDir) || !Directory.Exists(chDir)) return;
+
+            string? parentDir = Path.GetDirectoryName(chDir);
+            if (string.IsNullOrWhiteSpace(parentDir) || !Directory.Exists(parentDir)) return;
+
+            if (LibraryScannerService.IsCommonSystemOrUserDirectory(parentDir) ||
+                LibraryScannerService.IsCategoryOrContainerDirectory(parentDir))
+            {
+                return;
+            }
+
+            var enumOpts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
+            var subDirs = Directory.GetDirectories(parentDir, "*", enumOpts).NaturalSort();
+            var siblingChaps = new List<LibraryChapterItem>();
+            int idx = 1;
+
+            foreach (var sd in subDirs)
+            {
+                string sName = Path.GetFileName(sd);
+                if (sName.StartsWith(".", StringComparison.Ordinal)) continue;
+
+                bool hasImgs = Directory.EnumerateFiles(sd, "*", enumOpts).Any(LibraryScannerService.IsImageFile);
+                if (hasImgs)
+                {
+                    siblingChaps.Add(new LibraryChapterItem
+                    {
+                        Index = idx++,
+                        Title = sName,
+                        LocalPath = sd,
+                        TotalPages = 1
+                    });
+                }
+            }
+
+            if (siblingChaps.Count > 1)
+            {
+                var matched = siblingChaps.FirstOrDefault(c =>
+                    string.Equals(c.LocalPath.TrimEnd('\\', '/'), chDir, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c.Title, currentChap.Title, StringComparison.OrdinalIgnoreCase));
+
+                ChapterList.Clear();
+                foreach (var ch in siblingChaps)
+                {
+                    ChapterList.Add(ch);
+                }
+
+                if (matched != null)
+                {
+                    CurrentChapter = matched;
+                }
+                OnPropertyChanged(nameof(CanGoPrevChapter));
+                OnPropertyChanged(nameof(CanGoNextChapter));
+            }
+        }
+        catch { }
     }
 
 
@@ -5727,6 +5788,17 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         ChapterTitle = chapter.Title;
 
+        // KIỂM TRA VÀ TÁI SỬ DỤNG BẢN PRELOAD (0ms Instant Chapter Transition)
+        (LibraryChapterItem chapter, List<ReaderPageItem> pages)? preloadedMatch = null;
+        if (_preloadedNextChapter.HasValue && ReferenceEquals(_preloadedNextChapter.Value.chapter, chapter) && _preloadedNextChapter.Value.pages?.Count > 0)
+        {
+            preloadedMatch = _preloadedNextChapter;
+        }
+        else if (_preloadedPrevChapter.HasValue && ReferenceEquals(_preloadedPrevChapter.Value.chapter, chapter) && _preloadedPrevChapter.Value.pages?.Count > 0)
+        {
+            preloadedMatch = _preloadedPrevChapter;
+        }
+
         _preloadedNextChapter = null;
         _preloadedPrevChapter = null;
         _lastPrefetchedChapterIndex = -1;
@@ -5737,6 +5809,43 @@ public partial class ComicReaderViewModel : ViewModelBase
         Pages.Clear();
 
         TotalPages = 0;
+
+        if (preloadedMatch.HasValue)
+        {
+            var cachedPages = preloadedMatch.Value.pages;
+            TotalPages = cachedPages.Count;
+            chapter.TotalPages = TotalPages;
+            Pages.AddRange(cachedPages);
+            ApplyFitModeLayout();
+
+            int initIndex = TargetInitialPageIndex ?? (_isNavigatingToPreviousChapter ? Math.Max(0, TotalPages - 1) : 0);
+            TargetInitialPageIndex = null;
+            CurrentPageIndex = initIndex;
+            chapter.LastReadPage = initIndex + 1;
+
+            OnPropertyChanged(nameof(CurrentPageIndex));
+            OnPropertyChanged(nameof(TotalPages));
+            OnPropertyChanged(nameof(MaxPageIndex));
+            OnPropertyChanged(nameof(ComicScreenPageBadgeText));
+            OnPropertyChanged(nameof(PageCounterText));
+            OnPropertyChanged(nameof(ProgressPercentText));
+            OnPropertyChanged(nameof(CanGoPrevChapter));
+            OnPropertyChanged(nameof(CanGoNextChapter));
+            OnPropertyChanged(nameof(CanGoPrevPage));
+            OnPropertyChanged(nameof(CanGoNextPage));
+
+            IsLoadingChapter = false;
+            NavigationState = ReaderNavigationState.Idle;
+            UpdateCurrentFlipPages();
+            RequestRefreshScrubber();
+            RequestScrollToPage(initIndex);
+
+            TriggerPrefetch(initIndex);
+            _readerService.StartBackgroundChapterPrecaching(Pages, initIndex, IsEcoMode);
+
+            _ = PreloadAdjacentChapterInBackgroundAsync(!_isNavigatingToPreviousChapter);
+            return;
+        }
 
 
 
