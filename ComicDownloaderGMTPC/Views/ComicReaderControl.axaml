@@ -646,7 +646,7 @@
                 ZIndex="1850">
             <Border x:Name="AutoScrollIndicatorBorder"
                     Width="82" Height="72"
-                    Opacity="0.85"
+                    Opacity="0.65"
                     Background="#F1F5F9"
                     BorderBrush="#94A3B8"
                     BorderThickness="1.5"
@@ -656,6 +656,11 @@
                     VerticalAlignment="Top"
                     IsHitTestVisible="True"
                     ClipToBounds="True">
+                <Border.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+                    </Transitions>
+                </Border.Transitions>
                 <Grid ColumnDefinitions="*, Auto, Auto">
                     <!-- Cụm mũi tên điều hướng cuộn (Dọc / Ngang) -->
                     <Panel Grid.Column="0">
@@ -760,7 +765,7 @@
             <!-- Float Icon thu nhỏ khi đang tự cuộn (Mini Floating Icon) -->
             <Border x:Name="AutoScrollMiniFloatBorder"
                     Width="34" Height="34"
-                    Opacity="0.85"
+                    Opacity="0.65"
                     Background="#E60F172A"
                     BorderBrush="#38BDF8"
                     BorderThickness="1.5"
@@ -773,6 +778,11 @@
                     Cursor="Hand"
                     PointerPressed="OnAutoScrollMiniFloatPointerPressed"
                     ToolTip.Tip="Bấm để mở lại bảng điều khiển tự cuộn (Vẫn đang cuộn)">
+                <Border.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+                    </Transitions>
+                </Border.Transitions>
                 <Panel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Path Data="M 6 7 L 12 12 L 18 7 M 6 12 L 12 17 L 18 12"
                           Stroke="#38BDF8" StrokeThickness="2.0"

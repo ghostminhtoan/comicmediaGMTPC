@@ -1002,6 +1002,7 @@ public partial class ComicReaderControl : UserControl
         };
 
         LoadAutoScrollSettings();
+        ApplyAutoScrollAppearance();
 
         _floatingZoomBadgeTimer = new DispatcherTimer(DispatcherPriority.Normal)
         {
@@ -1374,6 +1375,12 @@ public partial class ComicReaderControl : UserControl
             double left = Math.Max(0, Bounds.Width - border.Width - marginR);
             Canvas.SetLeft(border, left);
         }
+
+        var miniBorder = this.FindControl<Border>("AutoScrollMiniFloatBorder");
+        if (miniBorder != null)
+        {
+            miniBorder.Opacity = _autoScrollButtonOpacity;
+        }
     }
 
     private void UpdateConfigButtonsHighlight()
@@ -1582,6 +1589,7 @@ public partial class ComicReaderControl : UserControl
 
         if (miniBorder != null && canvas != null)
         {
+            miniBorder.Opacity = _autoScrollButtonOpacity;
             double marginR = 12.0;
             double left = Math.Max(0, Bounds.Width - miniBorder.Width - marginR);
             double top = Math.Clamp(_lastAutoScrollHelperTop + 16.0, 60.0, Math.Max(60.0, Bounds.Height - miniBorder.Height - 60.0));
