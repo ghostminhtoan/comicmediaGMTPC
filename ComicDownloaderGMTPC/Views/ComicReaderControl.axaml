@@ -776,9 +776,10 @@
                     </Grid>
                     <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="6">
                         <Button x:Name="BtnScrollSpeedMinus" Click="OnScrollSpeedMinusClick"
-                                Content="−" Width="28" Height="28" Padding="0" CornerRadius="6"
-                                Background="#1E293B" Foreground="#E2E8F0" FontSize="14" FontWeight="Bold"
-                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                                Content="-" Width="28" Height="28" Padding="0" CornerRadius="6"
+                                Background="#1E293B" Foreground="#E2E8F0" FontSize="16" FontWeight="Bold"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                ToolTip.Tip="Giảm tốc độ cuộn (-0.2x)" />
                         <Slider x:Name="SliderScrollSpeed" Grid.Column="1"
                                 Minimum="0.2" Maximum="4.0"
                                 Value="1.0"
@@ -787,8 +788,9 @@
                                 VerticalAlignment="Center" />
                         <Button x:Name="BtnScrollSpeedPlus" Click="OnScrollSpeedPlusClick"
                                 Content="+" Width="28" Height="28" Padding="0" CornerRadius="6"
-                                Background="#1E293B" Foreground="#E2E8F0" FontSize="14" FontWeight="Bold"
-                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                                Background="#1E293B" Foreground="#E2E8F0" FontSize="16" FontWeight="Bold"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                ToolTip.Tip="Tăng tốc độ cuộn (+0.2x)" />
                     </Grid>
                     <!-- Các nấc chọn nhanh -->
                     <UniformGrid Columns="5" Margin="0,1,0,0">
@@ -1543,17 +1545,27 @@
                         <Border Height="1" Background="#334155" Margin="0,2" />
 
                         <!-- Tự động cuộn trang (Auto-Scroll Hands-Free) -->
-                        <Grid ColumnDefinitions="Auto, *, Auto" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="Auto, Auto, *, Auto, Auto" VerticalAlignment="Center">
                             <Button Grid.Column="0" Command="{Binding ToggleAutoScrollCommand}"
                                     Background="{Binding AutoScrollButtonBg}" Foreground="#FFFFFF"
                                     Padding="10,6" CornerRadius="4" FontWeight="Bold">
                                 <TextBlock Text="{Binding AutoScrollButtonText}" FontSize="12" />
                             </Button>
-                            <Slider Grid.Column="1" Classes="comicSlider"
-                                    Minimum="1" Maximum="10" Margin="10,0"
+                            <Button Grid.Column="1" Command="{Binding DecreaseAutoScrollSpeedCommand}"
+                                    Content="-" Width="24" Height="24" Padding="0" Margin="8,0,0,0" CornerRadius="4"
+                                    Background="#1E293B" Foreground="#E2E8F0" FontSize="15" FontWeight="Bold"
+                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                    ToolTip.Tip="Giảm tốc độ tự cuộn" />
+                            <Slider Grid.Column="2" Classes="comicSlider"
+                                    Minimum="0.5" Maximum="15.0" Margin="6,0"
                                     Value="{Binding AutoScrollSpeed}"
                                     VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="{Binding AutoScrollSpeed, StringFormat='Tốc độ: {0:0}'}"
+                            <Button Grid.Column="3" Command="{Binding IncreaseAutoScrollSpeedCommand}"
+                                    Content="+" Width="24" Height="24" Padding="0" Margin="0,0,8,0" CornerRadius="4"
+                                    Background="#1E293B" Foreground="#E2E8F0" FontSize="15" FontWeight="Bold"
+                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                    ToolTip.Tip="Tăng tốc độ tự cuộn" />
+                            <TextBlock Grid.Column="4" Text="{Binding AutoScrollSpeed, StringFormat='Tốc độ: {0:0.0}'}"
                                        Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" />
                         </Grid>
                     </StackPanel>

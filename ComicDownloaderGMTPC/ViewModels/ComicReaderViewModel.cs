@@ -5049,6 +5049,11 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     private double _zoomLevel = 1.0;
 
+    /// <summary>
+    /// Ghi nhớ mức Zoom của truyện hiện tại để bảo toàn xuyên suốt khi chuyển giữa các chương.
+    /// </summary>
+    private double _persistedComicZoomLevel = 1.0;
+
 
 
     public string ZoomPercentText => $"{Math.Round(ZoomLevel * 100)}%";
@@ -5065,6 +5070,11 @@ public partial class ComicReaderViewModel : ViewModelBase
     partial void OnZoomLevelChanged(double value)
 
     {
+
+        if (value >= 0.25 && value <= 8.0)
+        {
+            _persistedComicZoomLevel = value;
+        }
 
         if (IsPinchInteracting) return;
 
@@ -5161,6 +5171,12 @@ public partial class ComicReaderViewModel : ViewModelBase
         {
             TargetInitialPageIndex = initialPageIndex;
         }
+
+        if (comic != null && !ReferenceEquals(ParentComic, comic))
+        {
+            _persistedComicZoomLevel = 1.0;
+        }
+
         ParentComic = comic;
 
         if (comic != null && !string.IsNullOrWhiteSpace(comic.Title))
@@ -5623,7 +5639,15 @@ public partial class ComicReaderViewModel : ViewModelBase
 
         _suppressScrollSync = true;
 
-        ZoomLevel = 1.0;
+        // Tự động ghi nhớ và bảo toàn mức Zoom của truyện hiện tại khi chuyển qua các chương khác
+        if (_persistedComicZoomLevel >= 0.25 && _persistedComicZoomLevel <= 8.0)
+        {
+            ZoomLevel = _persistedComicZoomLevel;
+        }
+        else
+        {
+            ZoomLevel = 1.0;
+        }
 
         CurrentPageIndex = 0;
 
@@ -7026,6 +7050,8 @@ public partial class ComicReaderViewModel : ViewModelBase
     public void ResetZoom()
 
     {
+
+        _persistedComicZoomLevel = 1.0;
 
         ZoomLevel = 1.0;
 

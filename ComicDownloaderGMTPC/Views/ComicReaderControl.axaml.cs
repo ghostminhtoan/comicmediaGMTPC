@@ -1237,7 +1237,7 @@ public partial class ComicReaderControl : UserControl
         var configToggleBtn = this.FindControl<Button>("AutoScrollConfigToggleBtn");
         if (configToggleBtn != null)
         {
-            configToggleBtn.IsVisible = true;
+            configToggleBtn.IsVisible = OperatingSystem.IsAndroid();
         }
 
         UpdateSpeedDisplayAndButtons();
@@ -1712,8 +1712,9 @@ public partial class ComicReaderControl : UserControl
                 bool isSwipeUp = dy < -DeadZone;
                 bool isScrollDown = isTouchDrag ? isSwipeUp : !isSwipeUp;
 
-                double delta = Math.Max(0, Math.Abs(dy) - DeadZone);
-                double speed = Math.Clamp(delta * 0.35 * _autoScrollSpeedMultiplier, 0.0, 60.0 * _autoScrollSpeedMultiplier);
+                double maxConfiguredSpeed = Math.Max(0.5, (vm.AutoScrollSpeed * 45.0 * _autoScrollSpeedMultiplier) / 60.0);
+                double progress = Math.Clamp((Math.Abs(dy) - DeadZone) / 30.0, 0.0, 1.0);
+                double speed = Math.Max(0.2, progress * maxConfiguredSpeed);
 
                 if (isScrollDown)
                 {
@@ -1788,8 +1789,9 @@ public partial class ComicReaderControl : UserControl
                     isScrollRight = isTouchDrag ? !isSwipeLeft : isSwipeLeft;
                 }
 
-                double delta = Math.Max(0, Math.Abs(dx) - DeadZone);
-                double speed = Math.Clamp(delta * 0.35 * _autoScrollSpeedMultiplier, 0.0, 60.0 * _autoScrollSpeedMultiplier);
+                double maxConfiguredSpeed = Math.Max(0.5, (vm.AutoScrollSpeed * 45.0 * _autoScrollSpeedMultiplier) / 60.0);
+                double progress = Math.Clamp((Math.Abs(dx) - DeadZone) / 30.0, 0.0, 1.0);
+                double speed = Math.Max(0.2, progress * maxConfiguredSpeed);
 
                 if (isScrollRight)
                 {
@@ -3197,12 +3199,26 @@ public partial class ComicReaderControl : UserControl
         Point pressPtInit = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
 
-        // 2. Hỗ trợ Single Middle Click (Chuột giữa) trên Windows / Desktop để bật chế độ AutoScroll
+        // 2. Hỗ trợ Chuột giữa (Middle Click) trên Windows / Desktop:
+        // - Ctrl + Middle Click: Tùy chỉnh trực tiếp bảng cài đặt nút tự cuộn (Size, Opacity, Speed)
+        // - Single Middle Click: Bật chế độ tự cuộn kèm overlay tooltip ngắn 3 giây hướng dẫn phím tắt
         if (props.IsMiddleButtonPressed)
         {
             if (DataContext is ComicReaderViewModel vmMid && vmMid.IsScrollMode)
             {
+                bool isCtrlPressed = (e.KeyModifiers & KeyModifiers.Control) != 0;
+                if (isCtrlPressed)
+                {
+                    OnOpenAutoScrollConfigFromMoreMenuClick(this, new RoutedEventArgs());
+                    _isPointerTapCandidate = false;
+                    _isPanHolding = false;
+                    _isPanDragging = false;
+                    e.Handled = true;
+                    return;
+                }
+
                 ActivateAutoScrollHelper(pressPtInit);
+                vmMid.ShowTransientToast("💡 Mẹo: Nhấn Ctrl + Chuột giữa để cài đặt nút cuộn", 3000);
                 _isPointerTapCandidate = false;
                 _isPanHolding = false;
                 _isPanDragging = false;
