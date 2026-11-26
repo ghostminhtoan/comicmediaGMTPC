@@ -754,6 +754,23 @@ public partial class LibraryViewModel : ViewModelBase
 
     private async Task OpenChapterInternalAsync(LibraryComicItem? comic, LibraryChapterItem chapter, bool forceSeparateWindow = false, int initialPageIndex = 0)
     {
+        // 1. Dọn dẹp triệt để Reader cũ nếu đang mở để tránh rò rỉ state, timer và xung đột khi mở truyện mới
+        if (InlineReaderVm != null)
+        {
+            try
+            {
+                InlineReaderVm.Cleanup();
+            }
+            catch { }
+            InlineReaderVm = null;
+            IsInlineReaderVisible = false;
+        }
+
+        if (comic != null)
+        {
+            SelectedComic = comic;
+        }
+
         if (comic != null && !string.IsNullOrWhiteSpace(comic.RootFolderPath))
         {
             ReadProgressStore.Instance.RegisterReadComic(comic.RootFolderPath, touchTimestamp: true);
@@ -2757,6 +2774,15 @@ public partial class LibraryViewModel : ViewModelBase
             return;
         }
         _directoryThumbnailCts?.Cancel();
+
+        // Dọn dẹp và ẩn Reader cũ nếu đang mở để tránh chớp giật hoặc hiển thị lại truyện cũ trong lúc load truyện mới
+        if (InlineReaderVm != null)
+        {
+            try { InlineReaderVm.Cleanup(); } catch { }
+            InlineReaderVm = null;
+            IsInlineReaderVisible = false;
+        }
+
         try
         {
             string actualComicPath = path;

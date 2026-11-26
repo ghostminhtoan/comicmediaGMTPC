@@ -2642,6 +2642,10 @@ public partial class ComicReaderControl : UserControl
         if (_subscribedVm != null)
         {
             StopSmoothAutoScroll();
+            StopKineticScroll();
+            ResetIsolatedZoom(false);
+            _subpixelScrollOffsetY = 0;
+            _subpixelScrollOffsetX = 0;
             _subscribedVm.ScrollToPageRequested -= OnVmScrollToPageRequested;
             _subscribedVm.PageButtonAreaScrollRequested -= OnVmPageButtonAreaScrollRequested;
             _subscribedVm.RefreshScrubberRequested -= OnVmRefreshScrubberRequested;
@@ -2651,6 +2655,8 @@ public partial class ComicReaderControl : UserControl
 
         if (DataContext is ComicReaderViewModel vm)
         {
+            _subpixelScrollOffsetY = 0;
+            _subpixelScrollOffsetX = 0;
             _subscribedVm = vm;
             vm.ScrollToPageRequested += OnVmScrollToPageRequested;
             vm.PageButtonAreaScrollRequested += OnVmPageButtonAreaScrollRequested;

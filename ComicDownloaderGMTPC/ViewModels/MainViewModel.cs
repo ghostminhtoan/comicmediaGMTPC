@@ -4879,24 +4879,77 @@ public partial class MainViewModel : ViewModelBase
     public async Task ReadBookInLibraryAsync(ComicBookItem? item)
     {
         var target = item ?? SelectedComic;
+        if (target == null) return;
+
+        // 1. Dọn dẹp và đóng sạch Reader truyện cũ nếu đang mở để tránh bị kẹt hoặc mở lại truyện cũ
+        if (LibraryVm.IsInlineReaderVisible && LibraryVm.InlineReaderVm != null)
+        {
+            try { LibraryVm.InlineReaderVm.Cleanup(); } catch { }
+            LibraryVm.IsInlineReaderVisible = false;
+            LibraryVm.InlineReaderVm = null;
+        }
+
+        // 2. Chuyển sang Tab Thư viện (Root Tab Index = 3)
         SelectedRootTabIndex = 3;
 
-        await LibraryVm.ScanLibraryAsync();
-
-        if (target != null)
+        // 3. Xác định đường dẫn thư mục/tệp truyện mục tiêu
+        string? targetPath = null;
+        if (!string.IsNullOrWhiteSpace(target.LocalDirectory) && (Directory.Exists(target.LocalDirectory) || File.Exists(target.LocalDirectory)))
         {
-            var matched = LibraryVm.AllComics.FirstOrDefault(c =>
-                (!string.IsNullOrWhiteSpace(target.LocalDirectory) &&
-                 string.Equals(c.RootFolderPath, target.LocalDirectory, StringComparison.OrdinalIgnoreCase)) ||
-                string.Equals(c.Title, target.Title, StringComparison.OrdinalIgnoreCase));
-
-            if (matched != null)
-            {
-                LibraryVm.SelectedComic = matched;
-                await LibraryVm.ContinueReadingSelectedComicAsync(matched);
-                return;
-            }
+            targetPath = target.LocalDirectory;
         }
+        else if (!string.IsNullOrWhiteSpace(target.OriginalCoverLocalPath))
+        {
+            string? coverDir = Path.GetDirectoryName(target.OriginalCoverLocalPath);
+            if (!string.IsNullOrWhiteSpace(coverDir) && Directory.Exists(coverDir)) targetPath = coverDir;
+        }
+
+        if (string.IsNullOrWhiteSpace(targetPath) && !string.IsNullOrWhiteSpace(target.Title))
+        {
+            try
+            {
+                string rawDir = Path.Combine(_downloadEngine.DownloadRoot, target.Title);
+                if (Directory.Exists(rawDir))
+                {
+                    targetPath = rawDir;
+                }
+                else
+                {
+                    string safeTitle = string.Join("_", target.Title.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)).Trim();
+                    string safeDir = Path.Combine(_downloadEngine.DownloadRoot, safeTitle);
+                    if (Directory.Exists(safeDir)) targetPath = safeDir;
+                }
+            }
+            catch { }
+        }
+
+        // 4. MỞ TRỰC TIẾP Ở CẤP FOLDER TRUYỆN (Không phụ thuộc vào việc folder đã add vào LibraryFolders hay chưa)
+        if (!string.IsNullOrWhiteSpace(targetPath) && (Directory.Exists(targetPath) || File.Exists(targetPath)))
+        {
+            AddLog("INFO", $"📖 Đang mở đọc trực tiếp cấp folder từ Queue: {targetPath}");
+            await LibraryVm.OpenPathToReadAsync(targetPath);
+            return;
+        }
+
+        // 5. Fallback nếu không có path trực tiếp: Quét thư viện và tìm theo Title
+        await LibraryVm.ScanLibraryAsync();
+        var matched = LibraryVm.AllComics.FirstOrDefault(c =>
+            (!string.IsNullOrWhiteSpace(target.LocalDirectory) &&
+             string.Equals(c.RootFolderPath, target.LocalDirectory, StringComparison.OrdinalIgnoreCase)) ||
+            string.Equals(c.Title, target.Title, StringComparison.OrdinalIgnoreCase));
+
+        if (matched != null)
+        {
+            LibraryVm.SelectedComic = matched;
+            await LibraryVm.ContinueReadingSelectedComicAsync(matched);
+            return;
+        }
+
+        AddLog("WARNING", $"⚠️ Chưa tìm thấy tệp truyện hoặc thư mục tải cho: {target.Title}");
+        ShowCenterToast(
+            _langService.CurrentLanguage == "VI" ? "CHƯA TẢI XONG TRUYỆN" : "COMIC NOT DOWNLOADED",
+            _langService.CurrentLanguage == "VI" ? $"Bộ truyện '{target.Title}' chưa có file hoặc thư mục tải về máy." : $"Comic '{target.Title}' does not have local files or download folder yet.",
+            "⚠️");
     }
 
     /// <summary>
