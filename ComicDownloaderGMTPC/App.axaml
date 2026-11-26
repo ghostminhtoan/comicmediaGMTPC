@@ -156,5 +156,32 @@
         <Style Selector="ScrollBar:horizontal /template/ Thumb:pressed">
             <Setter Property="Background" Value="#0284C7" />
         </Style>
+
+        <!-- Style ScrollBar trong ComboBox Dropdown (chọn chương, danh sách): Thumb màu Cyan (#38BDF8) nổi bật, Width 16px, Track 22px -->
+        <Style Selector="ComboBox /template/ ScrollBar:vertical, ComboBox ScrollBar:vertical">
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Opacity" Value="1.0" />
+            <Setter Property="Background" Value="#250F172A" />
+            <Setter Property="AllowAutoHide" Value="False" />
+        </Style>
+        <Style Selector="ComboBox /template/ ScrollBar:vertical /template/ Thumb, ComboBox ScrollBar:vertical /template/ Thumb">
+            <Setter Property="MinWidth" Value="16" />
+            <Setter Property="Width" Value="16" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="#38BDF8" />
+            <Setter Property="Opacity" Value="1.0" />
+        </Style>
+        <Style Selector="ComboBox /template/ ScrollBar:vertical /template/ Thumb:pointerover, ComboBox ScrollBar:vertical /template/ Thumb:pointerover">
+            <Setter Property="Background" Value="#00E5FF" />
+            <Setter Property="MinWidth" Value="18" />
+            <Setter Property="Width" Value="18" />
+        </Style>
+        <Style Selector="ComboBox /template/ ScrollBar:vertical /template/ Thumb:pressed, ComboBox ScrollBar:vertical /template/ Thumb:pressed">
+            <Setter Property="Background" Value="#0284C7" />
+            <Setter Property="MinWidth" Value="20" />
+            <Setter Property="Width" Value="20" />
+        </Style>
     </Application.Styles>
 </Application>

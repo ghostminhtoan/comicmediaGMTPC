@@ -126,33 +126,39 @@
             <Setter Property="BorderBrush" Value="#FFFFFF" />
         </Style>
 
-        <!-- Style tối ưu riêng cho ComboBox Bộ chọn chương: ScrollBar màu Cyan nổi bật, rộng 18px dễ nhìn và dễ vuốt chạm -->
-        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer">
+        <!-- Style tối ưu riêng cho ComboBox Bộ chọn chương & Mục lục PDF: ScrollBar màu Cyan (#38BDF8) nổi bật, rộng 22px dễ nhìn và dễ vuốt chạm trên Android và Desktop -->
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer, ComboBox.chapterSelector ScrollViewer">
             <Setter Property="VerticalScrollBarVisibility" Value="Visible" />
             <Setter Property="IsScrollInertiaEnabled" Value="True" />
             <Setter Property="AllowAutoHide" Value="False" />
-            <Setter Property="Padding" Value="0,0,0,52" />
+            <Setter Property="Padding" Value="0,0,0,40" />
         </Style>
-        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical">
-            <Setter Property="MinWidth" Value="18" />
-            <Setter Property="Width" Value="18" />
-            <Setter Property="Opacity" Value="0.95" />
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollBar:vertical, ComboBox.chapterSelector ScrollBar:vertical">
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Opacity" Value="1.0" />
             <Setter Property="Background" Value="#250F172A" />
             <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="AllowAutoHide" Value="False" />
         </Style>
-        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb">
-            <Setter Property="MinWidth" Value="12" />
-            <Setter Property="Width" Value="12" />
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="CornerRadius" Value="6" />
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollBar:vertical /template/ Thumb, ComboBox.chapterSelector ScrollBar:vertical /template/ Thumb">
+            <Setter Property="MinWidth" Value="16" />
+            <Setter Property="Width" Value="16" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Background" Value="#38BDF8" />
             <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Opacity" Value="1.0" />
         </Style>
-        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pointerover">
-            <Setter Property="Background" Value="#0284C7" />
-        </Style>
-        <Style Selector="ComboBox.chapterSelector /template/ ScrollViewer#PART_ScrollViewer ScrollBar:vertical /template/ Thumb:pressed">
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollBar:vertical /template/ Thumb:pointerover, ComboBox.chapterSelector ScrollBar:vertical /template/ Thumb:pointerover">
             <Setter Property="Background" Value="#00E5FF" />
+            <Setter Property="MinWidth" Value="18" />
+            <Setter Property="Width" Value="18" />
+        </Style>
+        <Style Selector="ComboBox.chapterSelector /template/ ScrollBar:vertical /template/ Thumb:pressed, ComboBox.chapterSelector ScrollBar:vertical /template/ Thumb:pressed">
+            <Setter Property="Background" Value="#0284C7" />
+            <Setter Property="MinWidth" Value="20" />
+            <Setter Property="Width" Value="20" />
         </Style>
 
         <!-- Style chuẩn cho Hitbox nút chuyển trang ảo vô hình chuẩn ComicScreen -->
@@ -2217,11 +2223,40 @@
                                       ItemsSource="{Binding ChapterList}"
                                       SelectedItem="{Binding CurrentChapter}"
                                       HorizontalAlignment="Stretch" Height="34"
-                                      MaxDropDownHeight="360"
+                                      MaxDropDownHeight="270"
                                       Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#4FC3F7" FontSize="12">
+                                <ComboBox.Styles>
+                                    <Style Selector="ScrollViewer">
+                                        <Setter Property="VerticalScrollBarVisibility" Value="Visible" />
+                                        <Setter Property="IsScrollInertiaEnabled" Value="True" />
+                                        <Setter Property="AllowAutoHide" Value="False" />
+                                        <Setter Property="Padding" Value="0,0,0,40" />
+                                    </Style>
+                                    <Style Selector="ScrollBar:vertical">
+                                        <Setter Property="MinWidth" Value="22" />
+                                        <Setter Property="Width" Value="22" />
+                                        <Setter Property="Opacity" Value="1.0" />
+                                        <Setter Property="Background" Value="#250F172A" />
+                                        <Setter Property="AllowAutoHide" Value="False" />
+                                    </Style>
+                                    <Style Selector="ScrollBar:vertical /template/ Thumb">
+                                        <Setter Property="MinWidth" Value="16" />
+                                        <Setter Property="Width" Value="16" />
+                                        <Setter Property="MinHeight" Value="40" />
+                                        <Setter Property="CornerRadius" Value="8" />
+                                        <Setter Property="Background" Value="#38BDF8" />
+                                        <Setter Property="Opacity" Value="1.0" />
+                                    </Style>
+                                    <Style Selector="ScrollBar:vertical /template/ Thumb:pointerover">
+                                        <Setter Property="Background" Value="#00E5FF" />
+                                    </Style>
+                                    <Style Selector="ScrollBar:vertical /template/ Thumb:pressed">
+                                        <Setter Property="Background" Value="#0284C7" />
+                                    </Style>
+                                </ComboBox.Styles>
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:LibraryChapterItem">
-                                        <Grid ColumnDefinitions="*, Auto" Margin="2,3">
+                                        <Grid ColumnDefinitions="*, Auto" Margin="2,4" MinHeight="32">
                                             <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold"
                                                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center" />
@@ -2239,12 +2274,41 @@
                                       ItemsSource="{Binding PdfBookmarks}"
                                       SelectedItem="{Binding SelectedPdfBookmark}"
                                       HorizontalAlignment="Stretch" Height="34"
-                                      MaxDropDownHeight="360"
+                                      MaxDropDownHeight="270"
                                       Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#E11D48" FontSize="12">
+                                <ComboBox.Styles>
+                                    <Style Selector="ScrollViewer">
+                                        <Setter Property="VerticalScrollBarVisibility" Value="Visible" />
+                                        <Setter Property="IsScrollInertiaEnabled" Value="True" />
+                                        <Setter Property="AllowAutoHide" Value="False" />
+                                        <Setter Property="Padding" Value="0,0,0,40" />
+                                    </Style>
+                                    <Style Selector="ScrollBar:vertical">
+                                        <Setter Property="MinWidth" Value="22" />
+                                        <Setter Property="Width" Value="22" />
+                                        <Setter Property="Opacity" Value="1.0" />
+                                        <Setter Property="Background" Value="#250F172A" />
+                                        <Setter Property="AllowAutoHide" Value="False" />
+                                    </Style>
+                                    <Style Selector="ScrollBar:vertical /template/ Thumb">
+                                        <Setter Property="MinWidth" Value="16" />
+                                        <Setter Property="Width" Value="16" />
+                                        <Setter Property="MinHeight" Value="40" />
+                                        <Setter Property="CornerRadius" Value="8" />
+                                        <Setter Property="Background" Value="#38BDF8" />
+                                        <Setter Property="Opacity" Value="1.0" />
+                                    </Style>
+                                    <Style Selector="ScrollBar:vertical /template/ Thumb:pointerover">
+                                        <Setter Property="Background" Value="#00E5FF" />
+                                    </Style>
+                                    <Style Selector="ScrollBar:vertical /template/ Thumb:pressed">
+                                        <Setter Property="Background" Value="#0284C7" />
+                                    </Style>
+                                </ComboBox.Styles>
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:PdfBookmarkItem">
                                         <TextBlock Text="{Binding DisplayText}" FontWeight="SemiBold"
-                                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="2,3" />
+                                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="2,4" MinHeight="32" VerticalAlignment="Center" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>

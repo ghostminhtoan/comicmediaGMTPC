@@ -93,6 +93,8 @@ public partial class ComicReaderControl : UserControl
     private double _subpixelScrollOffsetY;
     private double _subpixelScrollOffsetX;
     private long _lastAutoScrollPageUpdateTick;
+    private bool _hasPreloadedNextInCurrentChapter = false;
+    private bool _hasPreloadedPrevInCurrentChapter = false;
 
     // Theo dõi con trỏ đa điểm chạm (Multi-touch Tracking) cho Pinch-to-zoom chuẩn ComicScreen / MX Player
     // Theo dõi con trỏ đa điểm chạm (Multi-touch Tracking) cho Pinch-to-zoom chuẩn ComicScreen / MX Player
@@ -968,13 +970,13 @@ public partial class ComicReaderControl : UserControl
 
         _autoScrollLoopTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
-            Interval = TimeSpan.FromMilliseconds(16) // ~60 FPS mượt mà
+            Interval = TimeSpan.FromMilliseconds(OperatingSystem.IsAndroid() ? 25 : 16) // Tiết kiệm năng lượng Android ~40 FPS, Desktop 60 FPS
         };
         _autoScrollLoopTimer.Tick += OnAutoScrollLoopTick;
 
         _autoScrollRenderTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
-            Interval = TimeSpan.FromMilliseconds(8) // 100-120 FPS render clock đón VSync mượt mà
+            Interval = TimeSpan.FromMilliseconds(OperatingSystem.IsAndroid() ? 22 : 16) // Android ~45 FPS siêu mượt mát máy, Desktop 60 FPS
         };
         _autoScrollRenderTimer.Tick += OnAutoScrollRenderTick;
 
@@ -1020,6 +1022,7 @@ public partial class ComicReaderControl : UserControl
         };
 
         DataContextChanged += OnReaderDataContextChanged;
+        ComicDownloaderGMTPC.Services.ThermalAndPowerOptimizationService.Instance.ThermalThrottlingChanged += OnThermalThrottlingChanged;
 
         // Lắng nghe sự kiện cuộn trên ListBox để cập nhật trang đang đọc và lưu tiến độ
         AddHandler(ScrollViewer.ScrollChangedEvent, OnReaderScrollChanged, RoutingStrategies.Bubble);
@@ -1137,10 +1140,32 @@ public partial class ComicReaderControl : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        ComicDownloaderGMTPC.Services.ThermalAndPowerOptimizationService.Instance.ThermalThrottlingChanged -= OnThermalThrottlingChanged;
         ResetIsolatedZoom(false);
         StopKineticScroll();
         DeactivateAutoScrollHelper();
         StopSmoothAutoScroll();
+    }
+
+    private void OnThermalThrottlingChanged(bool isThrottled)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (isThrottled)
+            {
+                // Máy đang nóng (> 40°C): Tự động hạ xung nhịp render timer xuống 30 FPS và dùng LowQuality interpolation để hạ nhiệt ngay lập tức
+                _autoScrollRenderTimer.Interval = TimeSpan.FromMilliseconds(33);
+                _autoScrollLoopTimer.Interval = TimeSpan.FromMilliseconds(33);
+                SetReaderInterpolationMode(Avalonia.Media.Imaging.BitmapInterpolationMode.LowQuality);
+            }
+            else
+            {
+                // Máy đã nguội mát: Khôi phục FPS mượt mà
+                _autoScrollRenderTimer.Interval = TimeSpan.FromMilliseconds(OperatingSystem.IsAndroid() ? 22 : 16);
+                _autoScrollLoopTimer.Interval = TimeSpan.FromMilliseconds(OperatingSystem.IsAndroid() ? 25 : 16);
+                SetReaderInterpolationMode(Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
+            }
+        });
     }
 
     public ListBox? GetActiveReaderListBox()
@@ -1251,7 +1276,7 @@ public partial class ComicReaderControl : UserControl
 
         UpdateSpeedDisplayAndButtons();
         UpdateAutoScrollVisualState(0, 0);
-        _autoScrollLoopTimer.Start();
+        // Tối ưu năng lượng: Không kích hoạt _autoScrollLoopTimer chạy không tải khi vận tốc = 0
     }
 
     private void DeactivateAutoScrollHelper()
@@ -1993,20 +2018,46 @@ public partial class ComicReaderControl : UserControl
             }
             _autoScrollVy = 0;
         }
+
+        // Tối ưu hóa CPU & Pin: Chỉ duy trì Timer khi đang thực sự có vận tốc di chuyển
+        if (_autoScrollVx != 0 || _autoScrollVy != 0)
+        {
+            if (!_autoScrollLoopTimer.IsEnabled)
+            {
+                _autoScrollHelperStopwatch.Restart();
+                _autoScrollLoopTimer.Start();
+            }
+        }
+        else
+        {
+            if (_autoScrollLoopTimer.IsEnabled)
+            {
+                _autoScrollLoopTimer.Stop();
+            }
+        }
     }
 
     private void OnAutoScrollLoopTick(object? sender, EventArgs e)
     {
-        if (!_isAutoScrollActive) return;
+        if (!_isAutoScrollActive)
+        {
+            _autoScrollLoopTimer.Stop();
+            return;
+        }
         if (DataContext is ComicReaderViewModel vm && vm.IsAutoScrolling)
         {
             // Bảo vệ cứng: Khi đang ở chế độ Tự Cuộn Rảnh Tay (bằng nút mũi tên),
-            // Loop Timer tuyệt đối không được phép cuộn và không được cập nhật _lastUserScrollInputTick!
+            // Loop Timer tuyệt đối không được phép cuộn và phải DỪNG NGAY để không hao pin/nóng máy!
             _autoScrollVx = 0;
             _autoScrollVy = 0;
+            _autoScrollLoopTimer.Stop();
             return;
         }
-        if (_autoScrollVx == 0 && _autoScrollVy == 0) return;
+        if (_autoScrollVx == 0 && _autoScrollVy == 0)
+        {
+            _autoScrollLoopTimer.Stop();
+            return;
+        }
 
         var sv = GetReaderScrollViewer();
         if (sv == null) return;
@@ -2087,6 +2138,8 @@ public partial class ComicReaderControl : UserControl
             if (_isWaitingForChapterLoadAfterAutoScroll)
             {
                 _isWaitingForChapterLoadAfterAutoScroll = false;
+                _hasPreloadedNextInCurrentChapter = false;
+                _hasPreloadedPrevInCurrentChapter = false;
                 _autoScrollStopwatch.Restart();
 
                 if (!vm.IsHorizontalScrollMode)
@@ -2153,9 +2206,10 @@ public partial class ComicReaderControl : UserControl
                 if (!vm.IsAutoScrollReversed)
                 {
                     // 1. TỰ CUỘN XUỐNG:
-                    // Tự động nạp ngầm trước chương sau khi tiến vào nửa sau chương (>= 40% chiều dài)
-                    if (maxY > 0 && _subpixelScrollOffsetY >= maxY * 0.40 && vm.CanGoNextChapter)
+                    // Tự động nạp ngầm trước chương sau khi tiến vào nửa sau chương (>= 40% chiều dài) - 1 lần duy nhất chống spam task
+                    if (maxY > 0 && _subpixelScrollOffsetY >= maxY * 0.40 && vm.CanGoNextChapter && !_hasPreloadedNextInCurrentChapter)
                     {
+                        _hasPreloadedNextInCurrentChapter = true;
                         _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: true);
                     }
 
@@ -2176,6 +2230,8 @@ public partial class ComicReaderControl : UserControl
                                 sv.Offset = new Vector(sv.Offset.X, 0);
                                 _isProgrammaticScroll = false;
                                 _isWaitingForChapterLoadAfterAutoScroll = false;
+                                _hasPreloadedNextInCurrentChapter = false;
+                                _hasPreloadedPrevInCurrentChapter = false;
                                 _autoScrollStopwatch.Restart();
                                 return;
                             }
@@ -2196,9 +2252,10 @@ public partial class ComicReaderControl : UserControl
                 else
                 {
                     // 2. TỰ CUỘN LÊN:
-                    // Tự động nạp ngầm trước chương trước khi tiến vào nửa đầu chương (<= 60% chiều dài)
-                    if (maxY > 0 && _subpixelScrollOffsetY <= maxY * 0.60 && vm.CanGoPrevChapter)
+                    // Tự động nạp ngầm trước chương trước khi tiến vào nửa đầu chương (<= 60% chiều dài) - 1 lần duy nhất chống spam task
+                    if (maxY > 0 && _subpixelScrollOffsetY <= maxY * 0.60 && vm.CanGoPrevChapter && !_hasPreloadedPrevInCurrentChapter)
                     {
+                        _hasPreloadedPrevInCurrentChapter = true;
                         _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: false);
                     }
 
@@ -2220,6 +2277,8 @@ public partial class ComicReaderControl : UserControl
                                 sv.Offset = new Vector(sv.Offset.X, newMaxY);
                                 _isProgrammaticScroll = false;
                                 _isWaitingForChapterLoadAfterAutoScroll = false;
+                                _hasPreloadedNextInCurrentChapter = false;
+                                _hasPreloadedPrevInCurrentChapter = false;
                                 _autoScrollStopwatch.Restart();
                                 return;
                             }
@@ -2257,12 +2316,14 @@ public partial class ComicReaderControl : UserControl
                 if (maxX > 0)
                 {
                     double hRatio = vm.IsRightToLeft ? (maxX - _subpixelScrollOffsetX) / maxX : _subpixelScrollOffsetX / maxX;
-                    if (hRatio >= 0.40 && vm.CanGoNextChapter)
+                    if (hRatio >= 0.40 && vm.CanGoNextChapter && !_hasPreloadedNextInCurrentChapter)
                     {
+                        _hasPreloadedNextInCurrentChapter = true;
                         _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: true);
                     }
-                    else if (hRatio <= 0.60 && vm.CanGoPrevChapter)
+                    else if (hRatio <= 0.60 && vm.CanGoPrevChapter && !_hasPreloadedPrevInCurrentChapter)
                     {
+                        _hasPreloadedPrevInCurrentChapter = true;
                         _ = vm.PreloadAdjacentChapterInBackgroundAsync(isNext: false);
                     }
                 }
@@ -2292,6 +2353,8 @@ public partial class ComicReaderControl : UserControl
                                 sv.Offset = new Vector(targetX, sv.Offset.Y);
                                 _isProgrammaticScroll = false;
                                 _isWaitingForChapterLoadAfterAutoScroll = false;
+                                _hasPreloadedNextInCurrentChapter = false;
+                                _hasPreloadedPrevInCurrentChapter = false;
                                 _autoScrollStopwatch.Restart();
                                 return;
                             }
@@ -2312,6 +2375,8 @@ public partial class ComicReaderControl : UserControl
                                 sv.Offset = new Vector(targetX, sv.Offset.Y);
                                 _isProgrammaticScroll = false;
                                 _isWaitingForChapterLoadAfterAutoScroll = false;
+                                _hasPreloadedNextInCurrentChapter = false;
+                                _hasPreloadedPrevInCurrentChapter = false;
                                 _autoScrollStopwatch.Restart();
                                 return;
                             }
@@ -2652,6 +2717,11 @@ public partial class ComicReaderControl : UserControl
                 if (vmAuto.IsAutoScrolling) StartSmoothAutoScroll();
                 else StopSmoothAutoScroll();
             }
+        }
+        else if (e.PropertyName == nameof(ComicReaderViewModel.CurrentChapter))
+        {
+            _hasPreloadedNextInCurrentChapter = false;
+            _hasPreloadedPrevInCurrentChapter = false;
         }
         else if (e.PropertyName == nameof(ComicReaderViewModel.CurrentPageIndex) ||
             e.PropertyName == nameof(ComicReaderViewModel.TotalPages) ||
