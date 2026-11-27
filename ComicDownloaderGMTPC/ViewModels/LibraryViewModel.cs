@@ -2845,32 +2845,55 @@ public partial class LibraryViewModel : ViewModelBase
         }
     }
 
+    private static string? _cachedLatestReadComicPath = null;
+    private static long _cachedLatestReadComicPathTick = 0;
+
     [RelayCommand]
     public async Task OpenMostRecentComicAsync()
     {
         try
         {
-            var recentPaths = ReadProgressStore.Instance.GetKnownReadComicPaths();
-            string? latestPath = recentPaths.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p)));
+            StatusMessage = "⏳ Đang mở truyện đọc gần đây...";
 
-            if (string.IsNullOrWhiteSpace(latestPath))
+            // Kiểm tra cache nhanh trong 15s nếu path còn tồn tại
+            long nowTick = Environment.TickCount64;
+            if (!string.IsNullOrWhiteSpace(_cachedLatestReadComicPath) && (nowTick - _cachedLatestReadComicPathTick < 15000))
             {
-                var history = ReadProgressStore.Instance.GetUnifiedHistoryItems();
-                latestPath = history.FirstOrDefault(h => h.HasLocalPath && !string.IsNullOrWhiteSpace(h.Path) && (File.Exists(h.Path) || Directory.Exists(h.Path)))?.Path;
-            }
-
-            if (string.IsNullOrWhiteSpace(latestPath) && OperatingSystem.IsAndroid())
-            {
-                try { LibraryScannerService.AndroidGetExternalStoragePaths?.Invoke(); } catch { }
-                await Task.Delay(100);
-                recentPaths = ReadProgressStore.Instance.GetKnownReadComicPaths();
-                latestPath = recentPaths.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p)));
-                if (string.IsNullOrWhiteSpace(latestPath))
+                string cached = _cachedLatestReadComicPath;
+                bool valid = await Task.Run(() => File.Exists(cached) || Directory.Exists(cached));
+                if (valid)
                 {
-                    var history = ReadProgressStore.Instance.GetUnifiedHistoryItems();
-                    latestPath = history.FirstOrDefault(h => h.HasLocalPath && !string.IsNullOrWhiteSpace(h.Path) && (File.Exists(h.Path) || Directory.Exists(h.Path)))?.Path;
+                    await OpenPathToReadInternalAsync(cached);
+                    return;
                 }
             }
+
+            // Chạy toàn bộ I/O quét kiểm tra đường dẫn trên Background Thread (Task.Run) để không làm đơ UI trên Android
+            string? latestPath = await Task.Run(() =>
+            {
+                var recentPaths = ReadProgressStore.Instance.GetKnownReadComicPaths();
+                string? pFound = recentPaths.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p)));
+
+                if (string.IsNullOrWhiteSpace(pFound))
+                {
+                    var history = ReadProgressStore.Instance.GetUnifiedHistoryItems();
+                    pFound = history.FirstOrDefault(h => h.HasLocalPath && !string.IsNullOrWhiteSpace(h.Path) && (File.Exists(h.Path) || Directory.Exists(h.Path)))?.Path;
+                }
+
+                if (string.IsNullOrWhiteSpace(pFound) && OperatingSystem.IsAndroid())
+                {
+                    try { LibraryScannerService.AndroidGetExternalStoragePaths?.Invoke(); } catch { }
+                    recentPaths = ReadProgressStore.Instance.GetKnownReadComicPaths();
+                    pFound = recentPaths.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p)));
+                    if (string.IsNullOrWhiteSpace(pFound))
+                    {
+                        var history = ReadProgressStore.Instance.GetUnifiedHistoryItems();
+                        pFound = history.FirstOrDefault(h => h.HasLocalPath && !string.IsNullOrWhiteSpace(h.Path) && (File.Exists(h.Path) || Directory.Exists(h.Path)))?.Path;
+                    }
+                }
+
+                return pFound;
+            });
 
             if (string.IsNullOrWhiteSpace(latestPath))
             {
@@ -2884,6 +2907,8 @@ public partial class LibraryViewModel : ViewModelBase
 
             if (!string.IsNullOrWhiteSpace(latestPath))
             {
+                _cachedLatestReadComicPath = latestPath;
+                _cachedLatestReadComicPathTick = Environment.TickCount64;
                 await OpenPathToReadInternalAsync(latestPath);
             }
             else

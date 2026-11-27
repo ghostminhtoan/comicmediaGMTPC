@@ -1960,6 +1960,7 @@ public partial class ComicReaderControl : UserControl
         }
         else
         {
+            vm.IsOverlayVisible = false; // Tự động Full Screen khi bắt đầu cuộn
             vm.StartAutoScroll(true); // Cuộn lên
             UpdateAutoScrollVisualState(0, -60);
             _autoScrollFadeTimer.Stop();
@@ -1983,6 +1984,7 @@ public partial class ComicReaderControl : UserControl
         }
         else
         {
+            vm.IsOverlayVisible = false; // Tự động Full Screen khi bắt đầu cuộn
             vm.StartAutoScroll(false); // Cuộn xuống
             UpdateAutoScrollVisualState(0, 60);
             _autoScrollFadeTimer.Stop();
@@ -2006,6 +2008,7 @@ public partial class ComicReaderControl : UserControl
         }
         else
         {
+            vm.IsOverlayVisible = false; // Tự động Full Screen khi bắt đầu cuộn
             vm.StartAutoScroll(true); // Cuộn trái / lùi
             UpdateAutoScrollVisualState(-60, 0);
             _autoScrollFadeTimer.Stop();
@@ -2029,6 +2032,7 @@ public partial class ComicReaderControl : UserControl
         }
         else
         {
+            vm.IsOverlayVisible = false; // Tự động Full Screen khi bắt đầu cuộn
             vm.StartAutoScroll(false); // Cuộn phải / tiến
             UpdateAutoScrollVisualState(60, 0);
             _autoScrollFadeTimer.Stop();
@@ -2590,8 +2594,6 @@ public partial class ComicReaderControl : UserControl
                 sv.Offset = new Vector(clampedX, sv.Offset.Y);
                 _isProgrammaticScroll = false;
             }
-
-            _lastUserScrollInputTick = Environment.TickCount64;
         }
         catch { }
     }

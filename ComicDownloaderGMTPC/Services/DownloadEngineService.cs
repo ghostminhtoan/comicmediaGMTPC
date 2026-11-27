@@ -4258,9 +4258,18 @@ public class DownloadEngineService
 
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Index, long Ticks)> _latestDownloadedChapterCache = new();
+
     public int FindLatestDownloadedChapterIndex(ComicBookItem book, List<ChapterItem> chapters, string bookDir, string targetServerDir, string? mode)
     {
         if (chapters == null || chapters.Count == 0) return -1;
+
+        string cacheKey = $"{book.Title}_{book.Url}_{chapters.Count}";
+        long nowTick = Environment.TickCount64;
+        if (_latestDownloadedChapterCache.TryGetValue(cacheKey, out var cached) && (nowTick - cached.Ticks < 20000))
+        {
+            return cached.Index;
+        }
 
         var searchDirs = new List<string>();
 
@@ -4354,24 +4363,26 @@ public class DownloadEngineService
                 foreach (var sub in Directory.GetDirectories(dir, "*", enumOptsSub))
                 {
                     // Thư mục hợp lệ nếu chứa ít nhất 1 file ảnh hợp lệ (kể cả ảnh có hậu tố -convert), file nén hoặc manifest
+                    // Tối ưu hóa Android SAF/IO: Dừng ngay khi thấy file đầu tiên, tuyệt đối không tạo FileInfo để tránh nghẽn JNI Binder
                     bool hasContent = false;
                     try
                     {
                         foreach (var f in Directory.EnumerateFiles(sub, "*", enumOptsSub))
                         {
-                            var fi = new FileInfo(f);
-                            if (fi.Length > 256 && !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) && !f.EndsWith(".tmp_enh", StringComparison.OrdinalIgnoreCase))
+                            if (f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".tmp_enh", StringComparison.OrdinalIgnoreCase))
                             {
-                                string ext = Path.GetExtension(f).ToLowerInvariant();
-                                if (LibraryScannerService.IsImageFile(f) ||
-                                    f.Contains("-convert", StringComparison.OrdinalIgnoreCase) ||
-                                    f.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase) ||
-                                    LibraryScannerService.IsArchiveFile(f) ||
-                                    ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".avif" or ".gif" or ".bmp")
-                                {
-                                    hasContent = true;
-                                    break;
-                                }
+                                continue;
+                            }
+
+                            string ext = Path.GetExtension(f).ToLowerInvariant();
+                            if (LibraryScannerService.IsImageFile(f) ||
+                                f.Contains("-convert", StringComparison.OrdinalIgnoreCase) ||
+                                f.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase) ||
+                                LibraryScannerService.IsArchiveFile(f) ||
+                                ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".avif" or ".gif" or ".bmp" or ".zip" or ".cbz" or ".pdf" or ".mobi" or ".epub")
+                            {
+                                hasContent = true;
+                                break;
                             }
                         }
                     }
@@ -4457,6 +4468,7 @@ public class DownloadEngineService
                 (!string.IsNullOrWhiteSpace(ch.Title) && downloadedNames.Contains(ch.Title)))
             {
                 LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo tên thư mục.");
+                _latestDownloadedChapterCache[cacheKey] = (i, Environment.TickCount64);
                 return i;
             }
 
@@ -4464,12 +4476,14 @@ public class DownloadEngineService
             if (!string.IsNullOrEmpty(normChTitle) && downloadedNames.Contains(normChTitle))
             {
                 LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo tên chuẩn hoá.");
+                _latestDownloadedChapterCache[cacheKey] = (i, Environment.TickCount64);
                 return i;
             }
 
             if (ch.ChapterNumber > 0 && MatchesNumber(downloadedNumbers, ch.ChapterNumber))
             {
                 LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo ChapterNumber {ch.ChapterNumber}.");
+                _latestDownloadedChapterCache[cacheKey] = (i, Environment.TickCount64);
                 return i;
             }
 
@@ -4477,6 +4491,7 @@ public class DownloadEngineService
             if (chNum >= 0 && MatchesNumber(downloadedNumbers, chNum))
             {
                 LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo số trích xuất {chNum}.");
+                _latestDownloadedChapterCache[cacheKey] = (i, Environment.TickCount64);
                 return i;
             }
 
@@ -4484,10 +4499,12 @@ public class DownloadEngineService
             if (MatchesNumber(downloadedNumbers, i + 1))
             {
                 LogEmitted?.Invoke("INFO", $"[{book.Title}] ⚡ Nhận diện chương mới nhất đã tải tại Index {i} ('{ch.Title}') theo số thứ tự {i + 1}.");
+                _latestDownloadedChapterCache[cacheKey] = (i, Environment.TickCount64);
                 return i;
             }
         }
 
+        _latestDownloadedChapterCache[cacheKey] = (-1, Environment.TickCount64);
         return -1;
     }
 

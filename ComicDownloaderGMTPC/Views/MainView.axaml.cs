@@ -163,7 +163,14 @@ public partial class MainView : UserControl
                     {
                         if (isDualSortVideo)
                         {
-                            vm.ToggleDualSortPreviewMaximizeCommand.Execute(null);
+                            if (vm.IsDualSortTrueFullScreen)
+                            {
+                                vm.ToggleDualSortTrueFullScreenCommand.Execute(null);
+                            }
+                            else
+                            {
+                                vm.ToggleDualSortPreviewMaximizeCommand.Execute(null);
+                            }
                             e.Handled = true;
                             return;
                         }
@@ -173,7 +180,11 @@ public partial class MainView : UserControl
                     {
                         if (isDualSortVideo)
                         {
-                            if (vm.IsDualSortPreviewMaximized)
+                            if (vm.IsDualSortTrueFullScreen)
+                            {
+                                vm.ToggleDualSortTrueFullScreenCommand.Execute(null);
+                            }
+                            else if (vm.IsDualSortPreviewMaximized)
                             {
                                 vm.ToggleDualSortPreviewMaximizeCommand.Execute(null);
                             }
@@ -206,6 +217,25 @@ public partial class MainView : UserControl
                         {
                             vm.SeekDualSortVideoRelative(delta);
                         }
+                        e.Handled = true;
+                        return;
+                    }
+                }
+
+                // Điều hướng xem ảnh / video Trước / Sau trong Lọc ảnh song song (Dual Picture Sort):
+                // Phím [ hoặc PageUp: tệp trước đó
+                // Phím ] hoặc PageDown: tệp tiếp theo
+                if (vm.IsDualSortPreviewVisible && !isTyping)
+                {
+                    if (e.Key == Key.Oem4 || e.Key == Key.OemOpenBrackets || e.Key == Key.PageUp)
+                    {
+                        vm.SelectPreviousDualSortItemCommand.Execute(null);
+                        e.Handled = true;
+                        return;
+                    }
+                    if (e.Key == Key.Oem6 || e.Key == Key.OemCloseBrackets || e.Key == Key.PageDown)
+                    {
+                        vm.SelectNextDualSortItemCommand.Execute(null);
                         e.Handled = true;
                         return;
                     }
@@ -3989,7 +4019,14 @@ public partial class MainView : UserControl
     {
         if (DataContext is MainViewModel vm && vm.IsDualSortPreviewVisible && vm.IsDualSortVideoSeekable)
         {
-            vm.ToggleDualSortPreviewMaximizeCommand.Execute(null);
+            if (vm.IsDualSortTrueFullScreen)
+            {
+                vm.ToggleDualSortTrueFullScreenCommand.Execute(null);
+            }
+            else
+            {
+                vm.ToggleDualSortPreviewMaximizeCommand.Execute(null);
+            }
             vm.DualSortControlsOpacity = 1.0;
             e.Handled = true;
         }

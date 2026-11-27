@@ -457,6 +457,58 @@ public partial class MainViewModel
     public string DualSortPreviewMaximizeTooltip => IsDualSortPreviewMaximized ? "Thu nhỏ cửa sổ xem trước (Phím F hoặc Esc)" : "Phóng to toàn vùng xem trước (Phím F)";
 
     [ObservableProperty]
+    private bool _isDualSortTrueFullScreen = false;
+
+    public string DualSortTrueFullScreenIcon => IsDualSortTrueFullScreen ? "🗗" : "⛶";
+    public string DualSortTrueFullScreenTooltip => IsDualSortTrueFullScreen ? "Thoát toàn màn hình (Hiển thị lại thanh công cụ)" : "Toàn màn hình thực sự (Ẩn toàn bộ thanh công cụ để video tràn viền)";
+
+    [RelayCommand]
+    public void ToggleDualSortTrueFullScreen()
+    {
+        IsDualSortTrueFullScreen = !IsDualSortTrueFullScreen;
+        if (IsDualSortTrueFullScreen && !IsDualSortPreviewMaximized)
+        {
+            ToggleDualSortPreviewMaximize();
+        }
+        OnPropertyChanged(nameof(DualSortTrueFullScreenIcon));
+        OnPropertyChanged(nameof(DualSortTrueFullScreenTooltip));
+    }
+
+    [RelayCommand]
+    public void SelectPreviousDualSortItem()
+    {
+        var list = DualSortActiveTab == 0 ? DualSortSourceItems : DualSortSortedItems;
+        if (list == null || list.Count == 0) return;
+        if (DualSortPreviewItem == null)
+        {
+            ShowDualSortPreview(list[0]);
+            return;
+        }
+        int idx = list.IndexOf(DualSortPreviewItem);
+        if (idx > 0)
+        {
+            ShowDualSortPreview(list[idx - 1]);
+        }
+    }
+
+    [RelayCommand]
+    public void SelectNextDualSortItem()
+    {
+        var list = DualSortActiveTab == 0 ? DualSortSourceItems : DualSortSortedItems;
+        if (list == null || list.Count == 0) return;
+        if (DualSortPreviewItem == null)
+        {
+            ShowDualSortPreview(list[0]);
+            return;
+        }
+        int idx = list.IndexOf(DualSortPreviewItem);
+        if (idx >= 0 && idx < list.Count - 1)
+        {
+            ShowDualSortPreview(list[idx + 1]);
+        }
+    }
+
+    [ObservableProperty]
     private double _dualSortPlaybackSpeed = 1.0;
 
     public string DualSortPlaybackSpeedText => $"{DualSortPlaybackSpeed:0.0#}x";
@@ -2569,9 +2621,9 @@ public partial class MainViewModel
                                 });
 
                                 // Tối ưu kích thước Buffer Preview: Khi video Full HD (1080p) hoặc 4K, scale buffer WriteableBitmap
-                                // về tối đa 1280px (Desktop) hoặc 960px (Android) theo đúng tỉ lệ khung hình (Aspect Ratio).
+                                // về tối đa 1280px (Desktop) hoặc 640px (Android) theo đúng tỉ lệ khung hình (Aspect Ratio).
                                 // MPV tự động scale siêu tốc bằng libswscale, giảm 90% RAM/VRAM, loại bỏ 100% crash OOM và GPU timeout.
-                                int maxDim = OperatingSystem.IsAndroid() ? 960 : 1280;
+                                int maxDim = OperatingSystem.IsAndroid() ? 640 : 1280;
                                 int bufW = vW;
                                 int bufH = vH;
                                 if (bufW > maxDim || bufH > maxDim)
@@ -2918,9 +2970,9 @@ public partial class MainViewModel
 
                             int bufW = vW;
                             int bufH = vH;
-                            if (bufW > 960 || bufH > 960)
+                            if (bufW > 640 || bufH > 640)
                             {
-                                double scale = 960.0 / Math.Max(bufW, bufH);
+                                double scale = 640.0 / Math.Max(bufW, bufH);
                                 bufW = Math.Max(2, (int)Math.Round(bufW * scale));
                                 bufH = Math.Max(2, (int)Math.Round(bufH * scale));
                                 bufW = (bufW + 1) & ~1;
@@ -3410,6 +3462,8 @@ public partial class MainViewModel
 
         IsDualSortPreviewVisible = false;
         IsDualSortPreviewMaximized = false;
+        IsDualSortTrueFullScreen = false;
+        OnPropertyChanged(nameof(DualSortTrueFullScreenIcon));
         DualSortLooperPointAMs = null;
         DualSortLooperPointBMs = null;
         IsDualSortScrubbingVisible = false;
