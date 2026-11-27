@@ -92,6 +92,10 @@ public partial class ComicReaderControl : UserControl
     private readonly System.Diagnostics.Stopwatch _autoScrollHelperStopwatch = new();
     private double _subpixelScrollOffsetY;
     private double _subpixelScrollOffsetX;
+    private double _helperSubpixelX;
+    private double _helperSubpixelY;
+    private ScrollViewer? _cachedVerticalScrollViewer;
+    private ScrollViewer? _cachedHorizontalScrollViewer;
     private long _lastAutoScrollPageUpdateTick;
     private bool _hasPreloadedNextInCurrentChapter = false;
     private bool _hasPreloadedPrevInCurrentChapter = false;
@@ -102,6 +106,7 @@ public partial class ComicReaderControl : UserControl
     private double _webScrollVelocityY = 0.0;
     private double _webScrollVelocityX = 0.0;
     private DispatcherTimer? _webScrollTimer;
+    private readonly System.Diagnostics.Stopwatch _webScrollStopwatch = new();
 
     // Theo dõi con trỏ đa điểm chạm (Multi-touch Tracking) cho Pinch-to-zoom chuẩn ComicScreen / MX Player
     // Theo dõi con trỏ đa điểm chạm (Multi-touch Tracking) cho Pinch-to-zoom chuẩn ComicScreen / MX Player
@@ -977,13 +982,13 @@ public partial class ComicReaderControl : UserControl
 
         _autoScrollLoopTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
-            Interval = TimeSpan.FromMilliseconds(OperatingSystem.IsAndroid() ? 25 : 16) // Tiết kiệm năng lượng Android ~40 FPS, Desktop 60 FPS
+            Interval = TimeSpan.FromMilliseconds(OperatingSystem.IsAndroid() ? 10 : 8) // Khớp tần số quét 60-120Hz mượt mà không khựng giật
         };
         _autoScrollLoopTimer.Tick += OnAutoScrollLoopTick;
 
         _autoScrollRenderTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
-            Interval = TimeSpan.FromMilliseconds(OperatingSystem.IsAndroid() ? 22 : 16) // Android ~45 FPS siêu mượt mát máy, Desktop 60 FPS
+            Interval = TimeSpan.FromMilliseconds(OperatingSystem.IsAndroid() ? 10 : 8) // Khớp tần số quét 60-120Hz mượt mà không khựng giật
         };
         _autoScrollRenderTimer.Tick += OnAutoScrollRenderTick;
 
@@ -1185,8 +1190,22 @@ public partial class ComicReaderControl : UserControl
 
     public ScrollViewer? GetReaderScrollViewer()
     {
-        var listBox = GetActiveReaderListBox();
-        return listBox?.FindDescendantOfType<ScrollViewer>();
+        if (DataContext is ComicReaderViewModel vm && vm.IsHorizontalScrollMode)
+        {
+            if (_cachedHorizontalScrollViewer != null && _cachedHorizontalScrollViewer.IsAttachedToVisualTree())
+                return _cachedHorizontalScrollViewer;
+            var lbH = this.FindControl<ListBox>("HorizontalReaderListBox");
+            _cachedHorizontalScrollViewer = lbH?.FindDescendantOfType<ScrollViewer>();
+            return _cachedHorizontalScrollViewer;
+        }
+        else
+        {
+            if (_cachedVerticalScrollViewer != null && _cachedVerticalScrollViewer.IsAttachedToVisualTree())
+                return _cachedVerticalScrollViewer;
+            var lbV = this.FindControl<ListBox>("VerticalReaderListBox");
+            _cachedVerticalScrollViewer = lbV?.FindDescendantOfType<ScrollViewer>();
+            return _cachedVerticalScrollViewer;
+        }
     }
 
     private ScrollViewer? GetFlipScrollViewer()
@@ -1334,8 +1353,9 @@ public partial class ComicReaderControl : UserControl
 
         if (_webScrollTimer == null)
         {
-            _webScrollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnWebScrollTick);
+            _webScrollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(8), DispatcherPriority.Render, OnWebScrollTick);
         }
+        _webScrollStopwatch.Restart();
         _webScrollTimer.Start();
         if (DataContext is ComicReaderViewModel vm)
         {
@@ -1350,6 +1370,7 @@ public partial class ComicReaderControl : UserControl
         _webScrollVelocityY = 0;
         _webScrollVelocityX = 0;
         _webScrollTimer?.Stop();
+        _webScrollStopwatch.Reset();
     }
 
     private void OnWebScrollTick(object? sender, EventArgs e)
@@ -1363,13 +1384,23 @@ public partial class ComicReaderControl : UserControl
         var sv = GetReaderScrollViewer();
         if (sv == null) return;
 
+        double dt = Math.Clamp(_webScrollStopwatch.Elapsed.TotalSeconds, 0.001, 0.040);
+        _webScrollStopwatch.Restart();
+        double stepFactor = dt * 60.0;
+
         if (!vm.IsHorizontalScrollMode)
         {
             if (Math.Abs(_webScrollVelocityY) < 0.05) return;
             double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
             if (maxY <= 0) return;
 
-            double targetY = sv.Offset.Y + _webScrollVelocityY;
+            double diffY = Math.Abs(sv.Offset.Y - _subpixelScrollOffsetY);
+            if (diffY > 4.0)
+            {
+                _subpixelScrollOffsetY = sv.Offset.Y;
+            }
+
+            double targetY = _subpixelScrollOffsetY + _webScrollVelocityY * stepFactor;
             if (targetY >= maxY && _webScrollVelocityY > 0)
             {
                 if (vm.IsContinuousChaptersMode && vm.CanGoNextChapter)
@@ -1417,16 +1448,23 @@ public partial class ComicReaderControl : UserControl
             double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
             if (maxX <= 0) return;
 
-            double targetX = sv.Offset.X + _webScrollVelocityX;
+            double diffX = Math.Abs(sv.Offset.X - _subpixelScrollOffsetX);
+            if (diffX > 4.0)
+            {
+                _subpixelScrollOffsetX = sv.Offset.X;
+            }
+
+            double targetX = _subpixelScrollOffsetX + _webScrollVelocityX * stepFactor;
             if (targetX >= maxX && _webScrollVelocityX > 0)
             {
                 if (vm.IsContinuousChaptersMode && vm.CanGoNextChapter)
                 {
                     if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: true))
                     {
-                        _subpixelScrollOffsetX = 0;
+                        double newTargetX = vm.IsRightToLeft ? Math.Max(0, sv.Extent.Width - sv.Viewport.Width) : 0;
+                        _subpixelScrollOffsetX = newTargetX;
                         _isProgrammaticScroll = true;
-                        sv.Offset = new Vector(0, sv.Offset.Y);
+                        sv.Offset = new Vector(newTargetX, sv.Offset.Y);
                         _isProgrammaticScroll = false;
                         return;
                     }
@@ -1439,10 +1477,10 @@ public partial class ComicReaderControl : UserControl
                 {
                     if (vm.TrySeamlessTransitionToAdjacentChapter(isNext: false))
                     {
-                        double newMaxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
-                        _subpixelScrollOffsetX = newMaxX;
+                        double newTargetX = vm.IsRightToLeft ? 0 : Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+                        _subpixelScrollOffsetX = newTargetX;
                         _isProgrammaticScroll = true;
-                        sv.Offset = new Vector(newMaxX, sv.Offset.Y);
+                        sv.Offset = new Vector(newTargetX, sv.Offset.Y);
                         _isProgrammaticScroll = false;
                         return;
                     }
@@ -2216,21 +2254,24 @@ public partial class ComicReaderControl : UserControl
         double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
         double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
 
-        double newX = sv.Offset.X;
-        double newY = sv.Offset.Y;
+        double diffY = Math.Abs(sv.Offset.Y - _helperSubpixelY);
+        if (diffY > 4.0) _helperSubpixelY = sv.Offset.Y;
+
+        double diffX = Math.Abs(sv.Offset.X - _helperSubpixelX);
+        if (diffX > 4.0) _helperSubpixelX = sv.Offset.X;
 
         double stepFactor = dt * 60.0;
         if (_autoScrollVx != 0)
         {
-            newX = Math.Clamp(sv.Offset.X + _autoScrollVx * stepFactor, 0, maxX);
+            _helperSubpixelX = Math.Clamp(_helperSubpixelX + _autoScrollVx * stepFactor, 0, maxX);
         }
         if (_autoScrollVy != 0)
         {
-            newY = Math.Clamp(sv.Offset.Y + _autoScrollVy * stepFactor, 0, maxY);
+            _helperSubpixelY = Math.Clamp(_helperSubpixelY + _autoScrollVy * stepFactor, 0, maxY);
         }
 
         _isProgrammaticScroll = true;
-        sv.Offset = new Vector(newX, newY);
+        sv.Offset = new Vector(_helperSubpixelX, _helperSubpixelY);
         _isProgrammaticScroll = false;
         _lastUserScrollInputTick = Environment.TickCount64;
     }
@@ -2344,9 +2385,9 @@ public partial class ComicReaderControl : UserControl
                 double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
                 if (maxY <= 0) return;
 
-                // Chỉ đồng bộ lại nếu người dùng đang thực sự can thiệp tay/cuộn tay
-                bool isUserInteracting = _isAutoScrollInteracting || _isPanHolding || (Environment.TickCount64 - _lastUserScrollInputTick < 400);
-                if (isUserInteracting && Math.Abs(sv.Offset.Y - _subpixelScrollOffsetY) > 30.0)
+                // Đồng bộ siêu mượt nếu sv.Offset.Y bị xê dịch bởi layout hoặc thao tác người dùng (ngưỡng 4px chống giật nảy)
+                double diffY = Math.Abs(sv.Offset.Y - _subpixelScrollOffsetY);
+                if (diffY > 4.0)
                 {
                     _subpixelScrollOffsetY = sv.Offset.Y;
                 }
@@ -2455,8 +2496,9 @@ public partial class ComicReaderControl : UserControl
                 double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
                 if (maxX <= 0) return;
 
-                bool isUserInteractingH = _isAutoScrollInteracting || _isPanHolding || (Environment.TickCount64 - _lastUserScrollInputTick < 400);
-                if (isUserInteractingH && Math.Abs(sv.Offset.X - _subpixelScrollOffsetX) > 30.0)
+                // Đồng bộ siêu mượt nếu sv.Offset.X bị xê dịch bởi layout hoặc thao tác người dùng (ngưỡng 4px chống giật nảy)
+                double diffX = Math.Abs(sv.Offset.X - _subpixelScrollOffsetX);
+                if (diffX > 4.0)
                 {
                     _subpixelScrollOffsetX = sv.Offset.X;
                 }
@@ -3493,11 +3535,40 @@ public partial class ComicReaderControl : UserControl
             }
 
             // TỐI ƯU HÓA 60-120 FPS KHI ĐANG TỰ CUỘN (AUTO-SCROLL):
-            // Khi đang tự cuộn mượt mà theo VSync render loop, chỉ cập nhật trang hiện tại mỗi 300ms thay vì duyệt visual tree 60 lần/giây
-            if (vm.IsAutoScrolling || _isAutoScrollActive)
+            // Tuyệt đối không duyệt Visual Tree (GetVisualDescendants) để triệt tiêu 100% hiện tượng drop frame / khựng giật
+            if (vm.IsAutoScrolling || _isAutoScrollActive || _isWebScrollActive)
             {
-                if (now - _lastAutoScrollPageUpdateTick < 300) return;
+                if (now - _lastAutoScrollPageUpdateTick < 500) return;
                 _lastAutoScrollPageUpdateTick = now;
+
+                if (!vm.IsHorizontalScrollMode)
+                {
+                    double autoScrollMaxY = Math.Max(0, scrollViewer.Extent.Height - scrollViewer.Viewport.Height);
+                    if (autoScrollMaxY > 0)
+                    {
+                        int quickIdx = (int)Math.Round(Math.Clamp(scrollViewer.Offset.Y / autoScrollMaxY, 0.0, 1.0) * (vm.Pages.Count - 1));
+                        if (quickIdx != vm.CurrentPageIndex)
+                        {
+                            vm.UpdatePageIndexFromScroll(quickIdx);
+                        }
+                    }
+                }
+                else
+                {
+                    double autoScrollMaxX = Math.Max(0, scrollViewer.Extent.Width - scrollViewer.Viewport.Width);
+                    if (autoScrollMaxX > 0)
+                    {
+                        double ratio = vm.IsRightToLeft
+                            ? Math.Clamp((autoScrollMaxX - scrollViewer.Offset.X) / autoScrollMaxX, 0.0, 1.0)
+                            : Math.Clamp(scrollViewer.Offset.X / autoScrollMaxX, 0.0, 1.0);
+                        int quickIdx = (int)Math.Round(ratio * (vm.Pages.Count - 1));
+                        if (quickIdx != vm.CurrentPageIndex)
+                        {
+                            vm.UpdatePageIndexFromScroll(quickIdx);
+                        }
+                    }
+                }
+                return;
             }
 
             bool isTargetingNonZeroPage = _targetRequestedPageIndex.HasValue && _targetRequestedPageIndex.Value > 0 && (now - _lastTargetRequestedTick < 3000);
