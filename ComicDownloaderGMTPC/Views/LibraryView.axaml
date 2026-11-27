@@ -1035,9 +1035,9 @@
                 HorizontalAlignment="Stretch"
                 VerticalAlignment="Stretch">
             <Grid RowDefinitions="Auto, *, Auto">
-                <!-- Header (Ẩn khi ở True Full Screen) -->
+                <!-- Header (Ẩn khi ở True Full Screen, tự động hiện đồng bộ cùng Bottom Bar khi tap vào màn hình) -->
                 <Border Grid.Row="0" Background="#CC05080F" Padding="12,8"
-                        IsVisible="{Binding !IsVideoTrueFullScreen}">
+                        IsVisible="{Binding IsVideoTopControlsVisible}">
                     <Grid ColumnDefinitions="Auto, *, Auto">
                         <!-- Nút Đóng -->
                         <Button Grid.Column="0" Command="{Binding CloseInlineVideoPlayerCommand}"

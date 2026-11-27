@@ -28,6 +28,10 @@ public static class VideoMetadataParser
             {
                 return ParseMatroskaDurationMs(videoPath);
             }
+            if (ext == ".ts" || ext == ".m2ts" || ext == ".mts")
+            {
+                return ParseMpegTsDurationMs(videoPath);
+            }
         }
         catch { }
 
@@ -442,6 +446,93 @@ public static class VideoMetadataParser
         return ((ulong)bytes[0] << 56) | ((ulong)bytes[1] << 48) | ((ulong)bytes[2] << 40) | ((ulong)bytes[3] << 32)
              | ((ulong)bytes[4] << 24) | ((ulong)bytes[5] << 16) | ((ulong)bytes[6] << 8) | bytes[7];
     }
+
+    #region MPEG-TS Parser
+    private static long ParseMpegTsDurationMs(string videoPath)
+    {
+        try
+        {
+            using var fs = new FileStream(videoPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            long fileLen = fs.Length;
+            if (fileLen < 188 * 10) return 0;
+
+            const int packetSize = 188;
+            byte[] buf = new byte[packetSize * 100];
+
+            // 1. Tìm PCR đầu tiên từ đầu file
+            long firstPcr = -1;
+            int read = fs.Read(buf, 0, buf.Length);
+            for (int i = 0; i <= read - packetSize; i++)
+            {
+                if (buf[i] == 0x47 && (i + packetSize >= read || buf[i + packetSize] == 0x47))
+                {
+                    if (TryExtractPcr(buf, i, out long pcr))
+                    {
+                        firstPcr = pcr;
+                        break;
+                    }
+                }
+            }
+
+            if (firstPcr < 0) return 0;
+
+            // 2. Tìm PCR cuối cùng từ cuối file (đọc 64KB cuối)
+            long lastPcr = -1;
+            long endOffset = Math.Max(0, fileLen - buf.Length);
+            fs.Seek(endOffset, SeekOrigin.Begin);
+            read = fs.Read(buf, 0, buf.Length);
+            for (int i = read - packetSize; i >= 0; i--)
+            {
+                if (buf[i] == 0x47)
+                {
+                    if (TryExtractPcr(buf, i, out long pcr))
+                    {
+                        lastPcr = pcr;
+                        break;
+                    }
+                }
+            }
+
+            if (lastPcr > firstPcr)
+            {
+                long diff = lastPcr - firstPcr;
+                long ms = diff / 90; // 90 kHz clock -> ms
+                if (ms > 0 && ms < 86400000) // dưới 24 giờ
+                {
+                    return ms;
+                }
+            }
+        }
+        catch { }
+        return 0;
+    }
+
+    private static bool TryExtractPcr(byte[] buf, int offset, out long pcr)
+    {
+        pcr = 0;
+        if (offset + 11 > buf.Length) return false;
+        if (buf[offset] != 0x47) return false;
+
+        byte adaptationFieldControl = (byte)((buf[offset + 3] >> 4) & 0x03);
+        if (adaptationFieldControl != 2 && adaptationFieldControl != 3) return false;
+
+        int adaptLen = buf[offset + 4];
+        if (adaptLen < 7) return false;
+
+        byte flags = buf[offset + 5];
+        bool hasPcr = (flags & 0x10) != 0;
+        if (!hasPcr) return false;
+
+        long pcrBase = ((long)buf[offset + 6] << 25) |
+                       ((long)buf[offset + 7] << 17) |
+                       ((long)buf[offset + 8] << 9) |
+                       ((long)buf[offset + 9] << 1) |
+                       ((long)buf[offset + 10] >> 7);
+
+        pcr = pcrBase;
+        return true;
+    }
+    #endregion
 
     public static string FormatDuration(long durationMs)
     {

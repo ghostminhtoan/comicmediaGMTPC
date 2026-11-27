@@ -14,10 +14,10 @@
         Background="#000000">
 
     <Grid RowDefinitions="Auto, *, Auto">
-        <!-- 1. Thanh tiêu đề trên cùng (Ẩn khi True Full Screen) -->
+        <!-- 1. Thanh tiêu đề trên cùng (Ẩn khi True Full Screen, tự động hiện khi tap vào màn hình) -->
         <Border Grid.Row="0" Background="#EE0B132B" BorderBrush="#38BDF8" BorderThickness="0,0,0,1"
                 Padding="8,6" Margin="0"
-                IsVisible="{Binding !IsVideoTrueFullScreen}">
+                IsVisible="{Binding IsVideoTopControlsVisible}">
             <Grid ColumnDefinitions="Auto, *, Auto">
                 <!-- Nút Đóng -->
                 <Button Grid.Column="0" Command="{Binding CloseInlineVideoPlayerCommand}"

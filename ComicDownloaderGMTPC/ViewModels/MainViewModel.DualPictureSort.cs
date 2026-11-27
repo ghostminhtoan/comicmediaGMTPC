@@ -468,13 +468,32 @@ public partial class MainViewModel
         IsDualSortTrueFullScreen = !IsDualSortTrueFullScreen;
         // Khi bật True Full Screen: Mặc định ẩn toàn bộ công cụ ngay từ đầu theo yêu cầu người dùng, khi tap / hold thì mới show
         IsDualSortControlsOverlayVisible = !IsDualSortTrueFullScreen;
-        if (IsDualSortTrueFullScreen && !IsDualSortPreviewMaximized)
+        if (IsDualSortTrueFullScreen)
         {
-            ToggleDualSortPreviewMaximize();
+            if (!IsDualSortPreviewMaximized)
+            {
+                ToggleDualSortPreviewMaximize();
+            }
+            if (IsDualSortControlsOverlayVisible)
+            {
+                ResetAutoHideControlsTimer();
+            }
         }
-        if (IsDualSortTrueFullScreen && IsDualSortControlsOverlayVisible)
+        else
         {
-            ResetAutoHideControlsTimer();
+            if (IsDualSortPreviewMaximized)
+            {
+                ToggleDualSortPreviewMaximize();
+            }
+            if (OperatingSystem.IsAndroid())
+            {
+                try
+                {
+                    AndroidScreenControlService.SetImmersiveFullScreen?.Invoke(false);
+                    AndroidScreenControlService.SetOrientationMode?.Invoke(0);
+                }
+                catch { }
+            }
         }
         OnPropertyChanged(nameof(DualSortTrueFullScreenIcon));
         OnPropertyChanged(nameof(DualSortTrueFullScreenTooltip));

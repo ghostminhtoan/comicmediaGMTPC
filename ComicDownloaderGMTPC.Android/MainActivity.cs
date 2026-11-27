@@ -351,6 +351,10 @@ public class MainActivity : AvaloniaMainActivity
                 if (Window != null)
                 {
                     Window.SetBackgroundDrawable(new global::Android.Graphics.Drawables.ColorDrawable(global::Android.Graphics.Color.ParseColor("#060B14")));
+#pragma warning disable CA1422
+                    Window.SetStatusBarColor(global::Android.Graphics.Color.ParseColor("#060B14"));
+                    Window.SetNavigationBarColor(global::Android.Graphics.Color.ParseColor("#060B14"));
+#pragma warning restore CA1422
                     if (global::Android.OS.Build.VERSION.SdkInt >= global::Android.OS.BuildVersionCodes.P && Window.Attributes != null)
                     {
 #pragma warning disable CA1416
@@ -4488,6 +4492,24 @@ public class MainActivity : AvaloniaMainActivity
 
 
         base.OnConfigurationChanged(newConfig);
+
+        try
+        {
+            // Buộc DecorView và SurfaceView của Avalonia tính toán và vẽ lại toàn bộ kích thước màn hình
+            // sau khi xoay ngang/dọc, triệt tiêu vĩnh viễn lỗi bị dạt sang 1 nửa màn hình hoặc vệt đen layout
+            Window?.DecorView?.RequestLayout();
+            Window?.DecorView?.Invalidate();
+            Window?.DecorView?.PostDelayed(new Java.Lang.Runnable(() =>
+            {
+                try
+                {
+                    Window?.DecorView?.RequestLayout();
+                    Window?.DecorView?.Invalidate();
+                }
+                catch { }
+            }), 100);
+        }
+        catch { }
 
 
 

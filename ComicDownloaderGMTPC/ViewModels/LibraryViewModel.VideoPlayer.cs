@@ -37,7 +37,10 @@ public partial class LibraryViewModel
     private bool _isVideoPlaying = false;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsVideoTopControlsVisible))]
     private bool _isVideoControlsVisible = true;
+
+    public bool IsVideoTopControlsVisible => !IsVideoTrueFullScreen || IsVideoControlsVisible;
 
     [ObservableProperty]
     private double _videoSeekPosition = 0; // 0% - 100%
@@ -74,6 +77,7 @@ public partial class LibraryViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VideoTrueFullScreenIcon))]
     [NotifyPropertyChangedFor(nameof(VideoTrueFullScreenTooltip))]
+    [NotifyPropertyChangedFor(nameof(IsVideoTopControlsVisible))]
     private bool _isVideoTrueFullScreen = false;
 
     public string VideoTrueFullScreenIcon => IsVideoTrueFullScreen ? "🗗" : "⛶";
@@ -308,6 +312,21 @@ public partial class LibraryViewModel
                                         }, DispatcherPriority.Render);
                                     }
 
+                                    // Đồng bộ lại tổng thời lượng từ MPV nếu ban đầu parser chưa đọc kịp (đặc biệt hữu ích cho TS/MKV)
+                                    if (VideoDurationMs <= 0 && _libraryMpvPlayer.DurationMs > 0)
+                                    {
+                                        long resolvedDuration = _libraryMpvPlayer.DurationMs;
+                                        Dispatcher.UIThread.Post(() =>
+                                        {
+                                            if (!cts.IsCancellationRequested && VideoDurationMs <= 0)
+                                            {
+                                                VideoDurationMs = resolvedDuration;
+                                                VideoDurationText = VideoMetadataParser.FormatDuration(resolvedDuration);
+                                                VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
+                                            }
+                                        });
+                                    }
+
                                     // Cập nhật vị trí phát (chỉ khi người dùng không đang kéo thả Slider)
                                     long curMs = _libraryMpvPlayer.CurrentPositionMs;
                                     if (curMs >= 0 && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
@@ -418,8 +437,15 @@ public partial class LibraryViewModel
 
     public void SeekVideoToMs(long targetMs)
     {
-        if (VideoDurationMs <= 0) return;
-        targetMs = Math.Clamp(targetMs, 0, VideoDurationMs);
+        long effectiveDuration = VideoDurationMs > 0 ? VideoDurationMs : (_libraryMpvPlayer?.DurationMs ?? 0);
+        if (effectiveDuration <= 0) return;
+        if (VideoDurationMs <= 0)
+        {
+            VideoDurationMs = effectiveDuration;
+            VideoDurationText = VideoMetadataParser.FormatDuration(effectiveDuration);
+        }
+
+        targetMs = Math.Clamp(targetMs, 0, effectiveDuration);
         VideoCurrentPlaybackMs = targetMs;
 
         try { _libraryMpvPlayer?.Seek(targetMs); } catch { }
@@ -428,7 +454,7 @@ public partial class LibraryViewModel
         _isInternalVideoSeekUpdating = true;
         try
         {
-            VideoSeekPosition = (double)targetMs / VideoDurationMs * 100.0;
+            VideoSeekPosition = (double)targetMs / effectiveDuration * 100.0;
             VideoCurrentTimeText = VideoMetadataParser.FormatDuration(targetMs);
             VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
         }
@@ -471,7 +497,8 @@ public partial class LibraryViewModel
     public void ToggleVideoTrueFullScreen()
     {
         IsVideoTrueFullScreen = !IsVideoTrueFullScreen;
-        IsVideoControlsVisible = true;
+        // Mặc định khi vào True Full Screen thì ẩn toàn bộ công cụ (Top + Bottom), khi tap vào giữa thì mới show
+        IsVideoControlsVisible = !IsVideoTrueFullScreen;
         if (IsVideoTrueFullScreen)
         {
             ResetVideoAutoHideTimer();

@@ -715,11 +715,29 @@ public partial class LibraryViewModel : ViewModelBase
     {
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // Đóng cửa sổ đọc cũ nếu có để giải phóng dứt điểm RAM trước khi mở cửa sổ mới
-            var existingWin = desktop.Windows.OfType<ComicReaderWindow>().FirstOrDefault();
-            if (existingWin != null)
+            // Tái sử dụng cửa sổ đọc truyện nếu đã có (Reuse Window), tuyệt đối không mở duplicate nhiều cửa sổ trên Task Manager
+            var existingWins = desktop.Windows.OfType<ComicReaderWindow>().ToList();
+            if (existingWins.Count > 0)
             {
-                try { existingWin.Close(); } catch { }
+                var firstWin = existingWins[0];
+                if (firstWin.DataContext is ComicReaderViewModel oldVm && oldVm != readerVm)
+                {
+                    oldVm.Cleanup();
+                }
+                firstWin.DataContext = readerVm;
+                firstWin.Activate();
+                firstWin.Focus();
+
+                for (int i = 1; i < existingWins.Count; i++)
+                {
+                    try
+                    {
+                        if (existingWins[i].DataContext is ComicReaderViewModel dupVm) dupVm.Cleanup();
+                        existingWins[i].Close();
+                    }
+                    catch { }
+                }
+                return;
             }
 
             var win = new ComicReaderWindow
@@ -732,6 +750,14 @@ public partial class LibraryViewModel : ViewModelBase
                 comic?.RefreshReadStatus();
                 ApplyFilter();
                 _ = LoadHistoryItemsAsync();
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        GC.Collect(2, GCCollectionMode.Optimized, false);
+                    }
+                    catch { }
+                });
             };
             win.Show();
         }
@@ -870,6 +896,14 @@ public partial class LibraryViewModel : ViewModelBase
                 comic?.RefreshReadStatus();
                 ApplyFilter();
                 _ = LoadHistoryItemsAsync();
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        GC.Collect(2, GCCollectionMode.Optimized, false);
+                    }
+                    catch { }
+                });
             };
             win.Show();
             await readerVm.InitializeAsync(comic, chapter, targetPage0Based);

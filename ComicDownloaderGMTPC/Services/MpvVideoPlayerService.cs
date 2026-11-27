@@ -207,7 +207,23 @@ public sealed class MpvVideoPlayerService : IDisposable
 
     public int VideoWidth => _videoWidth;
     public int VideoHeight => _videoHeight;
-    public long DurationMs => _durationMs;
+    public long DurationMs
+    {
+        get
+        {
+            if (_disposed) return _durationMs;
+            try
+            {
+                var durStr = _mpv.GetPropertyString("duration");
+                if (double.TryParse(durStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double durSec) && durSec > 0)
+                {
+                    _durationMs = (long)(durSec * 1000.0);
+                }
+            }
+            catch { }
+            return _durationMs;
+        }
+    }
 
     public long CurrentPositionMs
     {
@@ -273,6 +289,9 @@ public sealed class MpvVideoPlayerService : IDisposable
 
             // Tắt direct rendering nguy hiểm tránh xung đột pointer SW buffer
             mpv.SetOptionString("vd-lavc-dr", "no");
+            // Tối ưu demuxer hỗ trợ hoàn hảo định dạng MPEG-TS (.ts) và Matroska (.mkv)
+            mpv.SetOptionString("demuxer-lavf-analyzeduration", "5");
+            mpv.SetOptionString("demuxer-lavf-probesize", "32M");
             // Kiểm soát bộ đệm demuxer để ngăn ngừa Out-Of-Memory trên thiết bị Android
             mpv.SetOptionString("demuxer-max-bytes", "32MiB");
             mpv.SetOptionString("demuxer-max-back-bytes", "16MiB");
@@ -409,8 +428,9 @@ public sealed class MpvVideoPlayerService : IDisposable
         if (_disposed) return;
         try
         {
-            double sec = Math.Max(0, targetMs / 1000.0);
-            _mpv.RunCommand(null, new object[] { "seek", sec, "absolute+exact" });
+            double sec = Math.Max(0.0, targetMs / 1000.0);
+            try { _mpv.SetProperty("time-pos", sec); } catch { }
+            try { _mpv.RunCommand(null, new object[] { "seek", sec.ToString(System.Globalization.CultureInfo.InvariantCulture), "absolute" }); } catch { }
         }
         catch { }
     }
@@ -515,7 +535,7 @@ public sealed class MpvVideoPlayerService : IDisposable
                 nuint[] strideArray = [stride]; // BẮT BUỘC 64-bit size_t!
                 string fmt = (wb.Format == Avalonia.Platform.PixelFormat.Rgba8888 ||
                              (OperatingSystem.IsAndroid() && wb.Format != Avalonia.Platform.PixelFormat.Bgra8888))
-                             ? "rgba\0" : "bgr0\0";
+                             ? "rgba\0" : "bgra\0";
                 byte[] formatBytes = System.Text.Encoding.UTF8.GetBytes(fmt);
 
                 try { _mpv.RenderContextUpdate(); } catch { }
