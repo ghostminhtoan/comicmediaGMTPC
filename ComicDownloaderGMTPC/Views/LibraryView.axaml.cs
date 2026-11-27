@@ -382,6 +382,13 @@ public partial class LibraryView : UserControl
 
         if (DataContext is LibraryViewModel vm && vm.IsInlineVideoPlayerVisible)
         {
+            // Bỏ qua nếu video vừa mới mở dưới 600ms để tránh việc click đúp mở từ danh sách thư viện làm pause video ngay lập tức!
+            if (Environment.TickCount64 - vm.LastVideoOpenedTick < 600)
+            {
+                e.Handled = true;
+                return;
+            }
+
             vm.ToggleVideoPlayPauseCommand.Execute(null);
             e.Handled = true;
         }

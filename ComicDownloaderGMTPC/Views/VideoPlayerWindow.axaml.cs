@@ -24,6 +24,7 @@ public partial class VideoPlayerWindow : Window
     private long _swipeTargetMs = 0;
     private bool _justFinishedSwipe = false;
     private System.Threading.CancellationTokenSource? _tapDebounceCts;
+    private readonly long _windowOpenedTick = Environment.TickCount64;
 
     public VideoPlayerWindow()
     {
@@ -307,6 +308,13 @@ public partial class VideoPlayerWindow : Window
     {
         _tapDebounceCts?.Cancel();
         _justFinishedSwipe = false;
+
+        // Bỏ qua nếu vừa mở cửa sổ trong vòng 600ms để tránh việc click đúp mở từ danh sách thư viện làm pause video ngay lập tức!
+        if (Environment.TickCount64 - _windowOpenedTick < 600)
+        {
+            e.Handled = true;
+            return;
+        }
 
         if (DataContext is LibraryViewModel vm)
         {
