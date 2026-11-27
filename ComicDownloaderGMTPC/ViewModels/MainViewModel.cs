@@ -5384,7 +5384,7 @@ public partial class MainViewModel : ViewModelBase
             };
             runtimeUrls = new[]
             {
-                "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/runtime-net10-linux-x64.tar.gz"
+                "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/material/runtime-net10-linux-x64.tar.gz"
             };
         }
         else
@@ -5396,7 +5396,7 @@ public partial class MainViewModel : ViewModelBase
             };
             runtimeUrls = new[]
             {
-                "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/runtime-net10-win-x64.zip"
+                "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/material/runtime-net10-win-x64.zip"
             };
         }
 

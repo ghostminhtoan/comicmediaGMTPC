@@ -27,17 +27,19 @@ RELEASE_TAG = "beta"
 EDIT_URL = f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/edit/{RELEASE_TAG}"
 VIEW_URL = f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/{RELEASE_TAG}"
 
+MATERIAL_TAG = "material"
+MATERIAL_VIEW_URL = f"https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/{MATERIAL_TAG}"
+
 BASE_DIR = Path(__file__).resolve().parent
 PUBLISH_DIR = BASE_DIR / "publish"
 PROFILE_DIR = BASE_DIR / ".edge_profile"
 TOKEN_FILE = BASE_DIR / "github_token.txt"
 
+# Chỉ các file APP mới upload vào release beta
 ALL_TARGET_CANDIDATES = [
     PUBLISH_DIR / "com.CompanyName.ComicDownloaderGMTPC-Signed.apk",
     PUBLISH_DIR / "ComicDownloaderGMTPC.Desktop.exe",
     PUBLISH_DIR / "ComicDownloaderGMTPC-linux-x64.tar.gz",
-    PUBLISH_DIR / "runtime-net10-win-x64.zip",
-    PUBLISH_DIR / "runtime-net10-linux-x64.tar.gz",
 ]
 TARGET_FILES = [p for p in ALL_TARGET_CANDIDATES if p.exists()]
 if not TARGET_FILES:
@@ -46,6 +48,13 @@ if not TARGET_FILES:
         PUBLISH_DIR / "ComicDownloaderGMTPC.Desktop.exe",
         PUBLISH_DIR / "ComicDownloaderGMTPC-linux-x64.tar.gz",
     ]
+
+# Các file RUNTIME tách riêng để upload vào release material
+RUNTIME_CANDIDATES = [
+    PUBLISH_DIR / "runtime-net10-win-x64.zip",
+    PUBLISH_DIR / "runtime-net10-linux-x64.tar.gz",
+]
+RUNTIME_FILES = [p for p in RUNTIME_CANDIDATES if p.exists()]
 
 # Cau hinh giam sat toc do va retry
 MIN_UPLOAD_SPEED_MBPS = 10.0  # Nguong toc do toi thieu 10 Mbps (duoi 10 Mbps se tu dong huy va retry vo han)
@@ -280,6 +289,20 @@ def rotate_and_backup_existing_assets(target_names):
                 except Exception as ex:
                     print(f"[API] Loi khi rename asset goc '{target_curr_name}': {ex}")
 
+        # DON DEP RUNTIME TREN RELEASE BETA: Xoa sach runtime cu khoi Release Beta de nguoi dung khong bi tai nham
+        for a in assets:
+            a_name = a.get("name", "")
+            a_lower = a_name.lower()
+            if "runtime-net10" in a_lower:
+                a_id = a.get("id")
+                print(f"[API] Phat hien asset runtime tren Release Beta '{a_name}' (ID: {a_id}). Dang xoa...")
+                del_url = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/assets/{a_id}"
+                try:
+                    del_res = requests.delete(del_url, headers=headers, timeout=15)
+                    print(f"[API] -> Da xoa asset runtime '{a_name}' khoi Release Beta (Status: {del_res.status_code}).")
+                except Exception as ex:
+                    print(f"[API] Loi khi xoa asset runtime '{a_name}': {ex}")
+
     except Exception as ex:
         print(f"[API] Chu y trong qua trinh rotate va backup asset: {ex}")
 
@@ -465,6 +488,88 @@ def upload_single_asset_direct_api(upload_base_url, file_path, token, max_attemp
             time.sleep(3)
 
     return False
+
+
+def upload_runtime_assets_to_material(runtime_files=None, token=None):
+    """
+    Upload cac goi runtime (.NET 10 cho Windows va Linux) vao Release tag 'material'.
+    Tach biet hoan toan khoi Release Beta de nguoi dung khong bao gio bi tai nham.
+    """
+    if runtime_files is None:
+        runtime_files = RUNTIME_FILES
+
+    existing_runtime_files = [p for p in runtime_files if p.exists()]
+    if not existing_runtime_files:
+        print("\n[MATERIAL] Khong tim thay file runtime nao trong \\publish\\ de upload.")
+        return True
+
+    print("\n====================================================================")
+    print(f"  [MATERIAL] Bat dau upload {len(existing_runtime_files)} file Runtime len Release 'material'")
+    print(f"  URL: {MATERIAL_VIEW_URL}")
+    print("====================================================================")
+
+    if not token:
+        token = load_github_token()
+    if not token:
+        print("[LOI API] Khong co GitHub token. Khong the upload runtime len release material.")
+        return False
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+    try:
+        rel_url = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/tags/{MATERIAL_TAG}"
+        res = requests.get(rel_url, headers=headers, timeout=15)
+        if res.status_code == 404:
+            print(f"[MATERIAL] Release '{MATERIAL_TAG}' chua ton tai. Dang tao moi...")
+            create_url = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases"
+            body = {
+                "tag_name": MATERIAL_TAG,
+                "name": "material",
+                "body": "Runtime dependencies (.NET 10) for Comic Downloader GMTPC Multi-OS.\n\n- runtime-net10-win-x64.zip\n- runtime-net10-linux-x64.tar.gz",
+                "draft": False,
+                "prerelease": False
+            }
+            res = requests.post(create_url, headers=headers, json=body, timeout=15)
+
+        if res.status_code not in (200, 201):
+            print(f"[LOI API] Khong the truy van Release material: {res.status_code} - {res.text[:200]}")
+            return False
+
+        rel_data = res.json()
+        upload_url_template = rel_data.get("upload_url", "")
+        existing_assets = {a.get("name"): (a.get("id"), a.get("size", 0)) for a in rel_data.get("assets", [])}
+
+        all_ok = True
+        for r_path in existing_runtime_files:
+            f_name = r_path.name
+            f_size = r_path.stat().st_size
+
+            if f_name in existing_assets:
+                old_id, old_size = existing_assets[f_name]
+                print(f"  [MATERIAL] Asset '{f_name}' da ton tai tren tag material (ID: {old_id}). Dang xoa de ghi de ban moi...")
+                del_url = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/assets/{old_id}"
+                try:
+                    requests.delete(del_url, headers=headers, timeout=15)
+                    time.sleep(1)
+                except Exception as ex:
+                    print(f"  [MATERIAL] Canh bao khi xoa asset cu: {ex}")
+
+            ok = upload_single_asset_direct_api(upload_url_template, r_path, token)
+            if not ok:
+                all_ok = False
+
+        if all_ok:
+            print(f"\n[MATERIAL THANH CONG] Toan bo file runtime da duoc upload an toan len Release 'material'!")
+            print(f"  URL: {MATERIAL_VIEW_URL}")
+        return all_ok
+
+    except Exception as ex:
+        print(f"[MATERIAL LOI] Ngoai le khi upload runtime len release material: {ex}")
+        return False
 
 
 def fallback_direct_api_upload(target_files, token=None):
@@ -953,6 +1058,13 @@ def perform_browser_upload(force_login=False, min_speed_mbps=0.0, max_wait_sec=9
     print(f"  URL: {VIEW_URL}")
     print("====================================================================")
 
+    # BƯỚC 2: TỰ ĐỘNG UPLOAD RUNTIME VÀO RELEASE MATERIAL
+    print("\n--------------------------------------------------------------------")
+    print("  [BƯỚC 2/2] TỰ ĐỘNG UPLOAD RUNTIME LÊN RELEASE TAG 'material'...")
+    print("--------------------------------------------------------------------")
+    token = load_github_token()
+    upload_runtime_assets_to_material(RUNTIME_FILES, token)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Upload Release Beta via Persistent Microsoft Edge")
@@ -962,7 +1074,15 @@ if __name__ == "__main__":
     parser.add_argument("--min-speed", "--min-speed-mbps", type=float, default=10.0, help="Nguong toc do toi thieu (Mbps), mac dinh 10.0 Mbps")
     parser.add_argument("--max-wait", type=int, default=900, help="Thoi gian cho toi da (giay), mac dinh 900s")
     parser.add_argument("--reverse", "--reverse-to-backup", action="store_true", help="Reverse to backup: Khoi phuc ban backup tren Release Beta")
+    parser.add_argument("--runtime-only", "--material-only", action="store_true", help="Chi upload runtime len release material")
     args, _ = parser.parse_known_args()
+
+    if args.runtime_only:
+        print("========================================================")
+        print("  UPLOAD RUNTIME LEN RELEASE MATERIAL")
+        print("========================================================")
+        ok = upload_runtime_assets_to_material(RUNTIME_FILES)
+        sys.exit(0 if ok else 1)
 
     if args.reverse:
         print("========================================================")
