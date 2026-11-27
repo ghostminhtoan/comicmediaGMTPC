@@ -2211,7 +2211,9 @@ public partial class ComicReaderViewModel : ViewModelBase
 
             PendingCropBottom = b;
 
-            ShowTransientToast($"✨ Smart Auto Margin: Trên {t:0}% • Dưới {b:0}% • Trái {l:0}% • Phải {r:0}%");
+            string engineTag = RustComicCoreNative.IsAvailable ? $" [⚡ {RustComicCoreNative.PlatformInfo}]" : string.Empty;
+
+            ShowTransientToast($"✨ Smart Auto Margin{engineTag}: Trên {t:0}% • Dưới {b:0}% • Trái {l:0}% • Phải {r:0}%");
 
         }
 

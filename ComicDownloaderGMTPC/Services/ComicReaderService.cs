@@ -2494,7 +2494,15 @@ public sealed class ComicReaderService
 
             canvas.DrawBitmap(srcBmp, new SKRect(0, 0, thumbW, thumbH));
 
-
+            // TỐI ƯU HÓA SIÊU TỐC VỚI RUST NATIVE CORE ENGINE (SIMD AVX2 / ARM NEON)
+            if (RustComicCoreNative.IsAvailable && RustComicCoreNative.TryDetectMargins(bmp, 238, 0, out int rTop, out int rBottom, out int rLeft, out int rRight))
+            {
+                double lPct = Math.Round(Math.Clamp((double)rLeft / thumbW * 100.0, 0, 20.0), 1);
+                double tPct = Math.Round(Math.Clamp((double)rTop / thumbH * 100.0, 0, 20.0), 1);
+                double rPct = Math.Round(Math.Clamp((double)rRight / thumbW * 100.0, 0, 20.0), 1);
+                double bPct = Math.Round(Math.Clamp((double)rBottom / thumbH * 100.0, 0, 20.0), 1);
+                return (lPct, tPct, rPct, bPct);
+            }
 
             static bool IsBorderPixel(SKColor c)
 

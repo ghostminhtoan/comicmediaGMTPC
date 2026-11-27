@@ -34,6 +34,28 @@ if not exist "publish\.portable\bin\net avalonia" mkdir "publish\.portable\bin\n
 :: Ho tro build ngay ca khi app dang chay (Hot-Build & Safe Swap, khong can taskkill)
 if exist "publish\.portable\bin\net avalonia_staging" rd /s /q "publish\.portable\bin\net avalonia_staging" >nul 2>&1
 
+:: ========================================================
+:: BIEN DICH RUST NATIVE CORE ENGINE (WINDOWS & ANDROID)
+:: ========================================================
+echo.
+echo [0/4] Compiling Rust Comic Core Native Engine [SIMD AVX2 / ARM NEON]...
+where cargo >nul 2>&1
+if %ERRORLEVEL% EQU 0 (
+    echo  -^> Compiling comic_core for Windows [x64]...
+    cargo build --release --manifest-path "%~dp0Native\comic_core\Cargo.toml"
+    if exist "%~dp0Native\comic_core\target\release\comic_core.dll" (
+        copy /y "%~dp0Native\comic_core\target\release\comic_core.dll" "publish\.portable\bin\net avalonia\" >nul 2>&1
+    )
+    
+    echo  -^> Compiling comic_core for Android [arm64-v8a and x86_64]...
+    set "ANDROID_NDK_HOME=C:\Users\Admin\AppData\Local\Android\Sdk\ndk\28.2.13676358"
+    pushd "%~dp0Native\comic_core"
+    cargo ndk -t arm64-v8a -t x86_64 -o "..\..\ComicDownloaderGMTPC.Android\libs" build --release
+    popd
+) else (
+    echo  -^> [WARNING] Cargo khong co trong PATH, bo qua bien dich Rust Core [se dung Fallback C# Skia].
+)
+
 echo.
 echo [1/4] Publishing Windows (win-x64, net avalonia runtimes.dll in .portable\bin\net avalonia + Native Host)...
 dotnet publish ComicDownloaderGMTPC.Desktop\ComicDownloaderGMTPC.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o "publish\.portable\bin\net avalonia_staging"

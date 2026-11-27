@@ -37,6 +37,17 @@
           Condition="'$(PublishDir)' != '' And Exists('$(NuGetPackageRoot)\endpne.libmpv.windows\0.41.0\build\x64\libmpv-2.dll')" />
   </Target>
 
+  <Target Name="CopyComicCoreDll" AfterTargets="Build;Publish">
+    <Copy SourceFiles="..\Native\comic_core\target\release\comic_core.dll"
+          DestinationFolder="$(OutputPath)"
+          SkipUnchangedFiles="true"
+          Condition="Exists('..\Native\comic_core\target\release\comic_core.dll')" />
+    <Copy SourceFiles="..\Native\comic_core\target\release\comic_core.dll"
+          DestinationFolder="$(PublishDir)"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' And Exists('..\Native\comic_core\target\release\comic_core.dll')" />
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\ComicDownloaderGMTPC\ComicDownloaderGMTPC.csproj" />
   </ItemGroup>
