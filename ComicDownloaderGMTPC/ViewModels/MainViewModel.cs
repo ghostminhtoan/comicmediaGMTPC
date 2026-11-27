@@ -5460,6 +5460,7 @@ public partial class MainViewModel : ViewModelBase
             platformName = "Android APK (Backup)";
             backupUrls = new[]
             {
+                "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/zbackup.com.CompanyName.ComicDownloaderGMTPC-Signed.apk",
                 "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/backup.com.CompanyName.ComicDownloaderGMTPC-Signed.apk"
             };
         }
@@ -5468,6 +5469,7 @@ public partial class MainViewModel : ViewModelBase
             platformName = "Linux Portable .tar.gz (Backup)";
             backupUrls = new[]
             {
+                "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/zbackup.ComicDownloaderGMTPC-linux-x64.tar.gz",
                 "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/backup.ComicDownloaderGMTPC-linux-x64.tar.gz"
             };
         }
@@ -5476,6 +5478,7 @@ public partial class MainViewModel : ViewModelBase
             platformName = "Windows Standalone EXE (Backup)";
             backupUrls = new[]
             {
+                "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/zbackup.ComicDownloaderGMTPC.Desktop.exe",
                 "https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/backup.ComicDownloaderGMTPC.Desktop.exe"
             };
         }

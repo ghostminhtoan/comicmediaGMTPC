@@ -202,12 +202,12 @@ def split_asset_name_ext(filename):
 def rotate_and_backup_existing_assets(target_names):
     """
     Quy trinh bao toan asset Release Beta theo flow moi:
-    - Tien to backup + ten goc, KHONG timedate:
-      vi du: backup.ComicDownloaderGMTPC.Desktop.exe
-             backup.ComicDownloaderGMTPC-linux-x64.tar.gz
-             backup.com.CompanyName.ComicDownloaderGMTPC-Signed.apk
-    - Neu da co asset backup cu (backup.<name> hoac timedate cu) thi xoa asset cu do,
-      roi rename asset ten goc thanh backup.<name>.
+    - Tien to zbackup + ten goc (chu 'z' day asset backup xuong cuoi danh sach alphabet):
+      vi du: zbackup.ComicDownloaderGMTPC.Desktop.exe
+             zbackup.ComicDownloaderGMTPC-linux-x64.tar.gz
+             zbackup.com.CompanyName.ComicDownloaderGMTPC-Signed.apk
+    - Neu da co asset backup cu (zbackup.<name>, backup.<name> hoac timedate cu) thi xoa asset cu do,
+      roi rename asset ten goc thanh zbackup.<name>.
     - Giai phong ten goc de upload asset moi; neu upload bi loi thi ban cu van con nguyen ven lam backup.
     """
     token = load_github_token()
@@ -232,7 +232,8 @@ def rotate_and_backup_existing_assets(target_names):
 
         for target_name in target_names:
             base_stem, ext = split_asset_name_ext(target_name)
-            new_backup_name = f"backup.{target_name}"
+            new_backup_name = f"zbackup.{target_name}"
+            legacy_backup_name = f"backup.{target_name}"
 
             # Regex nhan dien asset backup mang date time cu de don dep sach se
             backup_regex = re.compile(
@@ -247,10 +248,12 @@ def rotate_and_backup_existing_assets(target_names):
                 a_name = a.get("name", "")
                 if a_name.lower() == target_name.lower():
                     exact_target_asset = a
-                elif a_name.lower() == new_backup_name.lower() or backup_regex.match(a_name):
+                elif (a_name.lower() == new_backup_name.lower() or 
+                      a_name.lower() == legacy_backup_name.lower() or 
+                      backup_regex.match(a_name)):
                     old_backup_assets.append(a)
 
-            # Xoa asset backup cu (ca backup.<name> cu lan cac asset datetime cu)
+            # Xoa asset backup cu (ca zbackup.<name>, backup.<name> cu lan cac asset datetime cu)
             for old_a in old_backup_assets:
                 old_name = old_a.get("name")
                 old_id = old_a.get("id")
@@ -262,7 +265,7 @@ def rotate_and_backup_existing_assets(target_names):
                 except Exception as ex:
                     print(f"[API] Loi khi xoa asset backup cu '{old_name}': {ex}")
 
-            # Rename asset ten goc thanh backup.<target_name>
+            # Rename asset ten goc thanh zbackup.<target_name>
             if exact_target_asset:
                 target_id = exact_target_asset.get("id")
                 target_curr_name = exact_target_asset.get("name")
@@ -284,9 +287,9 @@ def rotate_and_backup_existing_assets(target_names):
 def reverse_to_backup_assets(target_names):
     """
     Option: Reverse to backup
-    Khoi phuc cac file backup.<target_name> thanh <target_name> tren GitHub Release tag beta:
+    Khoi phuc cac file zbackup.<target_name> (hoac backup.<target_name>) thanh <target_name> tren GitHub Release tag beta:
     - Neu asset goc hien tai <target_name> dang ton tai -> Xoa di.
-    - Doi ten asset backup.<target_name> thanh <target_name>.
+    - Doi ten asset zbackup.<target_name> thanh <target_name>.
     """
     token = load_github_token()
     if not token:
@@ -310,7 +313,8 @@ def reverse_to_backup_assets(target_names):
         reversed_count = 0
 
         for target_name in target_names:
-            backup_name = f"backup.{target_name}"
+            backup_name = f"zbackup.{target_name}"
+            legacy_backup_name = f"backup.{target_name}"
             exact_target_asset = None
             backup_asset = None
 
@@ -320,9 +324,11 @@ def reverse_to_backup_assets(target_names):
                     exact_target_asset = a
                 elif a_name.lower() == backup_name.lower():
                     backup_asset = a
+                elif a_name.lower() == legacy_backup_name.lower() and backup_asset is None:
+                    backup_asset = a
 
             if not backup_asset:
-                print(f"[REVERSE] Khong tim thay ban backup '{backup_name}' tren Release tag {RELEASE_TAG}.")
+                print(f"[REVERSE] Khong tim thay ban backup '{backup_name}' (hoac '{legacy_backup_name}') tren Release tag {RELEASE_TAG}.")
                 continue
 
             # Neu ban goc van con, xoa ban goc truoc de giai phong ten
@@ -336,9 +342,10 @@ def reverse_to_backup_assets(target_names):
                 except Exception as ex:
                     print(f"[REVERSE] Loi xoa '{target_name}': {ex}")
 
-            # Doi ten backup.<name> thanh <name>
+            # Doi ten backup.<name> / zbackup.<name> thanh <name>
             backup_id = backup_asset.get("id")
-            print(f"[REVERSE] Dang khoi phuc '{backup_name}' (ID: {backup_id}) -> '{target_name}'...")
+            found_backup_name = backup_asset.get("name", backup_name)
+            print(f"[REVERSE] Dang khoi phuc '{found_backup_name}' (ID: {backup_id}) -> '{target_name}'...")
             patch_url = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/assets/{backup_id}"
             try:
                 patch_res = requests.patch(patch_url, headers=headers, json={"name": target_name}, timeout=15)
