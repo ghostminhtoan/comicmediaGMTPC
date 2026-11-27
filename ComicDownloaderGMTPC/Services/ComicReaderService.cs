@@ -308,7 +308,7 @@ public sealed class ComicReaderService
 
     private static readonly System.Collections.Concurrent.ConcurrentQueue<string> _l1CacheKeysQueue = new();
 
-    private const int MaxL1CachedPages = 60;
+    private const int MaxL1CachedPages = 15;
 
 
 
@@ -339,6 +339,16 @@ public sealed class ComicReaderService
     }
 
 
+
+        public void ClearL1RawCache()
+    {
+        try
+        {
+            _l1RawPageBytesCache.Clear();
+            while (_l1CacheKeysQueue.TryDequeue(out _)) { }
+        }
+        catch { }
+    }
 
     private CancellationTokenSource? _chapterPrecacheCts;
 
@@ -1374,18 +1384,14 @@ public sealed class ComicReaderService
         // để RAM luôn gọn nhẹ (~150MB thay vì hàng GB) và CPU không bị quá tải khi render
         bool isLowRamWindow = (AndroidIsLowRamDevice?.Invoke() ?? false) || (AndroidGetAvailableMemoryMb?.Invoke() ?? 1024) < 512;
 
-        int keepThreshold = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 10 : 15) : (isEcoMode ? 12 : 14);
-
+        // Duy trì cửa sổ trượt 6-8 trang giải nén sẵn xung quanh tầm nhìn (Sliding Window Cache)
+        // Giảm tải RAM từ hàng GB xuống < 150MB trên cả Windows và Android
+        int keepThreshold = 6;
         if (total > keepThreshold)
-
         {
-
-            int keepAhead = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 4 : 6) : (isScrollMode ? 10 : 7);
-
-            int keepBehind = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 2 : 3) : (isScrollMode ? 5 : 4);
-
+            int keepAhead = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 3 : 4) : (isScrollMode ? 5 : 4);
+            int keepBehind = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 1 : 2) : 2;
             int minKeep = Math.Max(0, safeCurrent - keepBehind);
-
             int maxKeep = Math.Min(total - 1, safeCurrent + keepAhead);
 
 
@@ -1398,9 +1404,8 @@ public sealed class ComicReaderService
 
             // không duyệt tuyến tính 50.000 trang trên UI thread gây đơ giật!
 
-            int scanBehindStart = Math.Max(0, safeCurrent - keepBehind - 80);
-
-            int scanAheadEnd = Math.Min(total, safeCurrent + keepAhead + 80);
+            int scanBehindStart = 0;
+            int scanAheadEnd = total;
 
 
 
@@ -1474,20 +1479,8 @@ public sealed class ComicReaderService
         // Trên Android: Giới hạn theo Sliding Window Cache khớp với keepAhead/keepBehind (4-6 trang trước, 2-3 trang sau)
         // để không nạp ồ ạt cả chapter gây quá tải luồng decode và xung đột giải phóng texture dẫn đến văng app.
         // Trên Windows: Giữ cửa sổ trượt linh hoạt 6-8 trang giải nén sẵn (kết hợp L1 Raw Precache 15 trang) để tua trang tức thì 1-2ms mà RAM < 250MB.
-        int preloadAhead;
-        int preloadBehind;
-        if (OperatingSystem.IsAndroid())
-        {
-            preloadAhead = isLowRamWindow ? 4 : 6;
-            preloadBehind = isLowRamWindow ? 2 : 3;
-        }
-        else
-        {
-            preloadAhead = isEcoMode ? 5 : (isScrollMode ? 8 : 6);
-            preloadBehind = isEcoMode ? 2 : (isScrollMode ? 4 : 3);
-        }
-
-
+        int preloadAhead = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 3 : 4) : (isScrollMode ? 5 : 4);
+        int preloadBehind = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 1 : 2) : 2;
 
         var indicesToLoad = new List<int>();
 

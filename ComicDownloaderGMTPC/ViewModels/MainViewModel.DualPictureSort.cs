@@ -656,7 +656,10 @@ public partial class MainViewModel
 
         try { _dualSortMpvPlayer?.Seek(targetMs); } catch { }
         try { _dualSortAudioPlayer?.Seek(targetMs / 1000.0); } catch { }
-        try { _dualSortActivePlayer?.Seek(targetMs); } catch { }
+        if (OperatingSystem.IsWindows())
+        {
+            try { _dualSortActivePlayer?.Seek(targetMs); } catch { }
+        }
 
         double pct = (double)targetMs / DualSortVideoDurationMs * 100.0;
         _isInternalDualSortSeekUpdating = true;

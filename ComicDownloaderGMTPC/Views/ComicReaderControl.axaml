@@ -217,7 +217,7 @@
                          BorderThickness="0"
                          Padding="0"
                          Focusable="False"
-                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          ScrollViewer.VerticalScrollBarVisibility="{Binding ReaderVerticalScrollBarVisibility}">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -281,7 +281,7 @@
                          Padding="0"
                          Focusable="False"
                          ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                         ScrollViewer.VerticalScrollBarVisibility="{Binding ReaderVerticalScrollBarVisibility}">
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
                             <VirtualizingStackPanel Orientation="Horizontal" />

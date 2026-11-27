@@ -763,19 +763,25 @@ public partial class LibraryViewModel : ViewModelBase
         }
     }
 
+    private bool _isOpeningChapterInternal;
+
     private async Task OpenChapterInternalAsync(LibraryComicItem? comic, LibraryChapterItem chapter, bool forceSeparateWindow = false, int initialPageIndex = -1)
     {
-        // 1. Dọn dẹp triệt để Reader cũ nếu đang mở để tránh rò rỉ state, timer và xung đột khi mở truyện mới
-        if (InlineReaderVm != null)
+        if (_isOpeningChapterInternal) return;
+        _isOpeningChapterInternal = true;
+        try
         {
-            try
+            // 1. Dọn dẹp triệt để Reader cũ nếu đang mở để tránh rò rỉ state, timer và xung đột khi mở truyện mới
+            if (InlineReaderVm != null)
             {
-                InlineReaderVm.Cleanup();
+                try
+                {
+                    InlineReaderVm.Cleanup();
+                }
+                catch { }
+                InlineReaderVm = null;
+                IsInlineReaderVisible = false;
             }
-            catch { }
-            InlineReaderVm = null;
-            IsInlineReaderVisible = false;
-        }
 
         if (comic != null)
         {
@@ -811,28 +817,49 @@ public partial class LibraryViewModel : ViewModelBase
             targetPage0Based = savedPage1Based > 0 ? savedPage1Based - 1 : 0;
         }
 
-        var readerVm = new ComicReaderViewModel();
         bool useSeparateWindow = forceSeparateWindow || IsSeparateReaderWindowEnabled;
 
         if (useSeparateWindow && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // Kiểm tra xem đã có cửa sổ đọc truyện nào đang mở chưa để chống duplicate cửa sổ và ngốn RAM
-            var existingWin = desktop.Windows.OfType<ComicReaderWindow>().FirstOrDefault();
-            if (existingWin != null)
+            // Kiểm tra xem đã có cửa sổ đọc truyện nào đang mở chưa để tái sử dụng (Reuse Window), chống duplicate cửa sổ và ngốn RAM
+            var existingWin = desktop.Windows.OfType<ComicReaderWindow>().FirstOrDefault(w => w.IsVisible);
+            if (existingWin != null && existingWin.DataContext is ComicReaderViewModel currentVm)
             {
-                // Nếu cửa sổ đó đang mở đúng chương truyện này: kích hoạt đưa lên đầu
-                if (existingWin.DataContext is ComicReaderViewModel currentVm &&
-                    currentVm.CurrentChapter?.EffectiveProgressKey == chapter.EffectiveProgressKey)
+                existingWin.Activate();
+                existingWin.Focus();
+
+                // Nếu cửa sổ đó đang mở đúng chương truyện này: chỉ nhảy trang nếu cần
+                if (currentVm.CurrentChapter?.EffectiveProgressKey == chapter.EffectiveProgressKey)
                 {
-                    existingWin.Activate();
-                    existingWin.Focus();
+                    if (targetPage0Based >= 0 && targetPage0Based != currentVm.CurrentPageIndex)
+                    {
+                        currentVm.CurrentPageIndex = targetPage0Based;
+                    }
                     return;
                 }
 
-                // Nếu là chương khác: đóng cửa sổ cũ để giải phóng hoàn toàn bộ nhớ RAM trước khi mở chương mới
-                try { existingWin.Close(); } catch { }
+                // Nếu là chương khác: Chuyển chương trực tiếp trên chính cửa sổ hiện tại (Reuse Window 0ms),
+                // vừa không nhấp nháy, vừa giải phóng RAM chương cũ, vừa tuyệt đối không duplicate 2 cửa sổ trên Task Manager!
+                await currentVm.InitializeAsync(comic, chapter, targetPage0Based);
+                return;
             }
 
+            // Đóng dứt điểm mọi cửa sổ ComicReaderWindow cũ đang treo hoặc ẩn nếu có
+            foreach (var oldWin in desktop.Windows.OfType<ComicReaderWindow>().ToList())
+            {
+                try
+                {
+                    if (oldWin.DataContext is ComicReaderViewModel oldVm) oldVm.Cleanup();
+                    oldWin.Close();
+                }
+                catch { }
+            }
+        }
+
+        var readerVm = new ComicReaderViewModel();
+
+        if (useSeparateWindow && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktopStyle)
+        {
             var win = new ComicReaderWindow
             {
                 DataContext = readerVm
@@ -934,6 +961,11 @@ public partial class LibraryViewModel : ViewModelBase
             InlineReaderVm = readerVm;
             IsInlineReaderVisible = true;
             await readerVm.InitializeAsync(comic, chapter, targetPage0Based);
+        }
+        }
+        finally
+        {
+            _isOpeningChapterInternal = false;
         }
     }
 

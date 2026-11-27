@@ -78,7 +78,14 @@ public partial class ComicReaderWindow : Window
             ReadProgressStore.Instance.FlushImmediately();
             ReadProgressStore.Instance.SaveHistoryToDisk();
             vm.Cleanup();
+            DataContext = null;
         }
+
+        if (InnerReaderControl != null)
+        {
+            InnerReaderControl.DataContext = null;
+        }
+
         base.OnClosed(e);
     }
 }
