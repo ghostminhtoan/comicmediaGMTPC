@@ -50,7 +50,7 @@
 
                                                         <Border.ContextMenu>
 
-                                                            <ContextMenu>
+                                                            <ContextMenu MaxHeight="450">
 
                                                                 <MenuItem Header="Tích chọn truyện này (Check)"
 
@@ -232,6 +232,20 @@
 
                                                                 </MenuItem>
 
+                                                                <MenuItem Header="📦 Đóng gói truyện này (Pack to Zip/CBZ/PDF)"
+
+                                                                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PackSingleBookCommand}"
+
+                                                                          CommandParameter="{Binding .}">
+
+                                                                    <MenuItem.Icon>
+
+                                                                        <TextBlock Text="📦" Foreground="#C084FC" FontSize="12" VerticalAlignment="Center" />
+
+                                                                    </MenuItem.Icon>
+
+                                                                </MenuItem>
+
                                                                 <MenuItem Header="📖 Đọc truyện ngay (Open in Reader)"
 
                                                                           Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ReadBookInLibraryCommand}"
@@ -241,6 +255,20 @@
                                                                     <MenuItem.Icon>
 
                                                                         <TextBlock Text="📖" Foreground="#10B981" FontSize="12" VerticalAlignment="Center" />
+
+                                                                    </MenuItem.Icon>
+
+                                                                </MenuItem>
+
+                                                                <MenuItem Header="📦 Đóng gói truyện này (Pack to Zip/CBZ/PDF)"
+
+                                                                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PackSingleBookCommand}"
+
+                                                                          CommandParameter="{Binding .}">
+
+                                                                    <MenuItem.Icon>
+
+                                                                        <TextBlock Text="📦" Foreground="#C084FC" FontSize="12" VerticalAlignment="Center" />
 
                                                                     </MenuItem.Icon>
 
@@ -501,6 +529,16 @@
                                                                                 Background="#1E293B" Foreground="#10B981" Padding="6,2" FontSize="9.5" CornerRadius="3">
 
                                                                             <TextBlock Text="📖" />
+
+                                                                        </Button>
+
+                                                                        <Button Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PackSingleBookCommand}"
+
+                                                                                CommandParameter="{Binding .}" ToolTip.Tip="Đóng gói truyện này (Zip/CBZ/PDF) trong tab Đóng gói"
+
+                                                                                Background="#1E293B" Foreground="#C084FC" Padding="6,2" FontSize="9.5" CornerRadius="3">
+
+                                                                            <TextBlock Text="📦" />
 
                                                                         </Button>
 
@@ -2603,7 +2641,7 @@
 
                                                         <Border.ContextMenu>
 
-                                                            <ContextMenu>
+                                                            <ContextMenu MaxHeight="450">
 
                                                                 <MenuItem Header="Tích chọn truyện này (Check)"
 
@@ -2700,6 +2738,20 @@
                                                                     <MenuItem.Icon>
 
                                                                         <TextBlock Text="📁" Foreground="#FDE047" FontSize="12" VerticalAlignment="Center" />
+
+                                                                    </MenuItem.Icon>
+
+                                                                </MenuItem>
+
+                                                                <MenuItem Header="📦 Đóng gói truyện này (Pack to Zip/CBZ/PDF)"
+
+                                                                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).PackSingleBookCommand}"
+
+                                                                          CommandParameter="{Binding .}">
+
+                                                                    <MenuItem.Icon>
+
+                                                                        <TextBlock Text="📦" Foreground="#C084FC" FontSize="12" VerticalAlignment="Center" />
 
                                                                     </MenuItem.Icon>
 

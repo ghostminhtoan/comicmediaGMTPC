@@ -21,7 +21,7 @@
                     Margin="0,0,0,3"
                     Background="{Binding QueueRowBackground}" BorderBrush="{Binding QueueRowBorderBrush}" BorderThickness="{Binding QueueRowBorderThickness}" CornerRadius="7" ClipToBounds="True">
                 <Border.ContextMenu>
-                    <ContextMenu>
+                    <ContextMenu MaxHeight="450">
                         <MenuItem Header="Tích chọn truyện này (Check)" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CheckSingleBookCommand}" CommandParameter="{Binding .}">
                             <MenuItem.Icon><TextBlock Text="✔" Foreground="#38BDF8" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></MenuItem.Icon>
                         </MenuItem>
@@ -50,6 +50,9 @@
                         </MenuItem>
                         <MenuItem Header="📖 Đọc truyện ngay (Open in Reader)" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ReadBookInLibraryCommand}" CommandParameter="{Binding .}">
                             <MenuItem.Icon><TextBlock Text="📖" Foreground="#10B981" FontSize="12" VerticalAlignment="Center" /></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="📦 Đóng gói truyện này (Pack to Zip/CBZ/PDF)" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).PackSingleBookCommand}" CommandParameter="{Binding .}">
+                            <MenuItem.Icon><TextBlock Text="📦" Foreground="#C084FC" FontSize="12" VerticalAlignment="Center" /></MenuItem.Icon>
                         </MenuItem>
                         <Separator Background="#334155" />
                         <MenuItem Header="📋 Sao chép link truyện (Copy Link)" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CopyBookLinkCommand}" CommandParameter="{Binding .}">
@@ -103,6 +106,9 @@
                                 </Button>
                                 <Button Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ReadBookInLibraryCommand}" CommandParameter="{Binding .}" ToolTip.Tip="Đọc truyện trong Trình Đọc Truyện" Background="#1E293B" Foreground="#10B981" Padding="6,2" FontSize="9.5" CornerRadius="3">
                                     <TextBlock Text="📖" />
+                                </Button>
+                                <Button Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).PackSingleBookCommand}" CommandParameter="{Binding .}" ToolTip.Tip="Đóng gói truyện này (Zip/CBZ/PDF) trong tab Đóng gói" Background="#1E293B" Foreground="#C084FC" Padding="6,2" FontSize="9.5" CornerRadius="3">
+                                    <TextBlock Text="📦" />
                                 </Button>
                                 <Button Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).MoveUpCommand}" CommandParameter="{Binding .}" Background="#1E293B" Foreground="#94A3B8" Padding="6,2" FontSize="9.5" CornerRadius="3">
                                     <TextBlock Text="▲" />

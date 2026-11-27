@@ -971,7 +971,7 @@ public partial class ComicReaderControl : UserControl
         // Khởi tạo các Timers cho tính năng Auto-Scroll / Pan-Scroll Helper
         _holdScrollTimer = new DispatcherTimer(DispatcherPriority.Normal)
         {
-            Interval = TimeSpan.FromMilliseconds(750) // Chạm giữ 750ms trên Android/Touch
+            Interval = TimeSpan.FromMilliseconds(1750) // Chạm giữ 1750ms trên Android/Touch (đã tăng thêm 1s theo yêu cầu)
         };
         _holdScrollTimer.Tick += OnHoldScrollTimerTick;
 
@@ -1924,6 +1924,8 @@ public partial class ComicReaderControl : UserControl
         {
             vm.StartAutoScroll(true); // Cuộn lên
             UpdateAutoScrollVisualState(0, -60);
+            _autoScrollFadeTimer.Stop();
+            _autoScrollFadeTimer.Start();
         }
     }
 
@@ -1945,6 +1947,8 @@ public partial class ComicReaderControl : UserControl
         {
             vm.StartAutoScroll(false); // Cuộn xuống
             UpdateAutoScrollVisualState(0, 60);
+            _autoScrollFadeTimer.Stop();
+            _autoScrollFadeTimer.Start();
         }
     }
 
@@ -1966,6 +1970,8 @@ public partial class ComicReaderControl : UserControl
         {
             vm.StartAutoScroll(true); // Cuộn trái / lùi
             UpdateAutoScrollVisualState(-60, 0);
+            _autoScrollFadeTimer.Stop();
+            _autoScrollFadeTimer.Start();
         }
     }
 
@@ -1987,6 +1993,8 @@ public partial class ComicReaderControl : UserControl
         {
             vm.StartAutoScroll(false); // Cuộn phải / tiến
             UpdateAutoScrollVisualState(60, 0);
+            _autoScrollFadeTimer.Stop();
+            _autoScrollFadeTimer.Start();
         }
     }
 
@@ -3703,18 +3711,15 @@ public partial class ComicReaderControl : UserControl
         Point pressPtInit = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
 
-        // Nếu đang ở chế độ Cuộn chuột kiểu Web (Windows) mà người dùng click bất kỳ phím chuột nào: Thoát chế độ
+        // Nếu đang ở chế độ Cuộn chuột kiểu Web (Windows) mà người dùng click bất kỳ phím chuột nào (Trái, Phải, Giữa...): Thoát chế độ
         if (_isWebScrollActive && !OperatingSystem.IsAndroid())
         {
             DeactivateWebScroll();
-            if (props.IsLeftButtonPressed || props.IsRightButtonPressed)
-            {
-                _isPointerTapCandidate = false;
-                _isPanHolding = false;
-                _isPanDragging = false;
-                e.Handled = true;
-                return;
-            }
+            _isPointerTapCandidate = false;
+            _isPanHolding = false;
+            _isPanDragging = false;
+            e.Handled = true;
+            return;
         }
 
         // 2. Hỗ trợ Chuột giữa (Middle Click) trên Windows / Android:

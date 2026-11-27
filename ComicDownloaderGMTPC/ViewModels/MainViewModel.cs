@@ -4924,6 +4924,63 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    public void PackSingleBook(ComicBookItem? item)
+    {
+        var target = item ?? SelectedComic;
+        if (target == null) return;
+
+        // 1. Xác định đường dẫn thư mục truyện cục bộ
+        string? targetPath = null;
+        if (!string.IsNullOrWhiteSpace(target.LocalDirectory) && (Directory.Exists(target.LocalDirectory) || File.Exists(target.LocalDirectory)))
+        {
+            targetPath = target.LocalDirectory;
+        }
+        else if (!string.IsNullOrWhiteSpace(target.OriginalCoverLocalPath))
+        {
+            string? coverDir = Path.GetDirectoryName(target.OriginalCoverLocalPath);
+            if (!string.IsNullOrWhiteSpace(coverDir) && Directory.Exists(coverDir)) targetPath = coverDir;
+        }
+
+        if (string.IsNullOrWhiteSpace(targetPath) && !string.IsNullOrWhiteSpace(target.Title))
+        {
+            try
+            {
+                string rawDir = Path.Combine(_downloadEngine.DownloadRoot, target.Title);
+                if (Directory.Exists(rawDir))
+                {
+                    targetPath = rawDir;
+                }
+                else
+                {
+                    string safeTitle = string.Join("_", target.Title.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)).Trim();
+                    string safeDir = Path.Combine(_downloadEngine.DownloadRoot, safeTitle);
+                    if (Directory.Exists(safeDir)) targetPath = safeDir;
+                }
+            }
+            catch { }
+        }
+
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            targetPath = _downloadEngine.DownloadRoot;
+        }
+
+        // 2. Gán đường dẫn vào trường thư mục nguồn của tab Đóng gói
+        PackerInputFolderPath = targetPath;
+        if (string.IsNullOrWhiteSpace(PackerOutputFolderPath))
+        {
+            PackerOutputFolderPath = GetSiblingFolder(targetPath, "packed");
+        }
+
+        // 3. Nhảy sang Tab Công cụ (Root Tab Index = 2) -> Subtab Đóng Gói (Tools Tab Index = 3)
+        SelectedRootTabIndex = 2;
+        SelectedToolsTabIndex = 3;
+
+        AddLog("INFO", $"📦 Đã chuyển truyện '{target.Title}' sang Tab Đóng Gói: {targetPath}");
+        ShowCenterToast("ĐÓNG GÓI TRUYỆN", $"Đã nạp đường dẫn truyện [{target.Title}] vào công cụ Đóng Gói.", "📦", "TOOLS", 2500);
+    }
+
+    [RelayCommand]
     public async Task ReadBookInLibraryAsync(ComicBookItem? item)
     {
         var target = item ?? SelectedComic;
