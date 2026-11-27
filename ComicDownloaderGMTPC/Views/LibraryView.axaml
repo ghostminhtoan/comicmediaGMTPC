@@ -27,54 +27,76 @@
 
             <!-- KHUNG 1: CỤM NÚT TIỆN ÍCH NẰM BÊN TRÊN HÀNG STORAGE, DIRECTORY... -->
             <Border Grid.Row="1" Background="#111827" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="8,4" Margin="0,0,0,4">
-                <WrapPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                    <Button Command="{Binding AddStorageFolderCommand}"
-                            Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
-                            Foreground="#38BDF8" FontWeight="SemiBold"
-                            Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
-                            ToolTip.Tip="Ghim thêm thư mục mới vào Subtab Storage">
-                        <TextBlock Text="➕ Thêm Thư Mục" FontSize="10.5" VerticalAlignment="Center" />
-                    </Button>
+                <Grid ColumnDefinitions="Auto, *">
+                    <!-- Cụm bộ lọc Media Loại: Tất cả, Truyện, Video -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Button Command="{Binding SetMediaFilterCommand}" CommandParameter="All"
+                                Background="{Binding AllFilterBackground}" Foreground="{Binding AllFilterForeground}"
+                                Padding="8,3" Height="28" CornerRadius="5" ToolTip.Tip="Hiển thị tất cả tài nguyên (Truyện, sách, hình ảnh và video)">
+                            <TextBlock Text="📁 Tất cả" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
+                        </Button>
+                        <Button Command="{Binding SetMediaFilterCommand}" CommandParameter="Comics"
+                                Background="{Binding ComicsFilterBackground}" Foreground="{Binding ComicsFilterForeground}"
+                                Padding="8,3" Height="28" CornerRadius="5" ToolTip.Tip="Chỉ hiển thị truyện tranh, sách ảnh, tệp nén">
+                            <TextBlock Text="📖 Truyện" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
+                        </Button>
+                        <Button Command="{Binding SetMediaFilterCommand}" CommandParameter="Videos"
+                                Background="{Binding VideosFilterBackground}" Foreground="{Binding VideosFilterForeground}"
+                                Padding="8,3" Height="28" CornerRadius="5" ToolTip.Tip="Chỉ hiển thị các tệp video, clip hoạt họa, animation">
+                            <TextBlock Text="🎬 Video" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
 
-                    <Button Command="{Binding OpenCbzFileDirectCommand}"
-                            Background="#7C3AED" Foreground="#FFFFFF" FontWeight="Bold"
-                            Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
-                            ToolTip.Tip="Mở nhanh 1 file truyện (.cbz, .zip, .rar, .pdf, .mobi) hoặc file hình ảnh bất kỳ để đọc ngay">
-                        <TextBlock Text="📦 Mở File Truyện / Ảnh" FontSize="10.5" VerticalAlignment="Center" />
-                    </Button>
+                    <!-- Cụm nút chức năng bên phải -->
+                    <WrapPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal">
+                        <Button Command="{Binding AddStorageFolderCommand}"
+                                Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
+                                Foreground="#38BDF8" FontWeight="SemiBold"
+                                Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
+                                ToolTip.Tip="Ghim thêm thư mục mới vào Subtab Storage">
+                            <TextBlock Text="➕ Thêm Thư Mục" FontSize="10.5" VerticalAlignment="Center" />
+                        </Button>
 
-                    <Button Command="{Binding ToggleSeparateReaderWindowCommand}"
-                            Background="{Binding SeparateWindowModeBackground}"
-                            BorderBrush="#10B981" BorderThickness="1"
-                            Foreground="#FFFFFF" Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
-                            ToolTip.Tip="Bật để mở trình đọc ở Cửa sổ FullScreen độc lập (trên Android sẽ tách thành thẻ riêng trong Recents)">
-                        <TextBlock Text="{Binding SeparateWindowModeText}" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
-                    </Button>
+                        <Button Command="{Binding OpenCbzFileDirectCommand}"
+                                Background="#7C3AED" Foreground="#FFFFFF" FontWeight="Bold"
+                                Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
+                                ToolTip.Tip="Mở nhanh 1 file truyện (.cbz, .zip, .rar, .pdf, .mobi) hoặc file hình ảnh / video bất kỳ">
+                            <TextBlock Text="📦 Mở File / Video" FontSize="10.5" VerticalAlignment="Center" />
+                        </Button>
 
-                    <Button Command="{Binding OpenCacheDataModalCommand}"
-                            Background="#1E293B" BorderBrush="#06B6D4" BorderThickness="1"
-                            Foreground="#06B6D4" FontWeight="SemiBold"
-                            Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
-                            ToolTip.Tip="Quản lý bộ nhớ đệm ảnh bìa, tệp nén, dấu trang và lịch sử đọc truyện của Thư viện">
-                        <TextBlock Text="💾 Bộ nhớ đệm" FontSize="10.5" VerticalAlignment="Center" />
-                    </Button>
+                        <Button Command="{Binding ToggleSeparateReaderWindowCommand}"
+                                Background="{Binding SeparateWindowModeBackground}"
+                                BorderBrush="#10B981" BorderThickness="1"
+                                Foreground="#FFFFFF" Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
+                                ToolTip.Tip="Bật để mở trình đọc ở Cửa sổ FullScreen độc lập (trên Android sẽ tách thành thẻ riêng trong Recents)">
+                            <TextBlock Text="{Binding SeparateWindowModeText}" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" />
+                        </Button>
 
-                    <Button Command="{Binding OpenGoogleDriveCommand}"
-                            Background="#4338CA" BorderBrush="#6366F1" BorderThickness="1"
-                            Foreground="#FFFFFF" FontWeight="Bold"
-                            Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
-                            ToolTip.Tip="Đồng bộ Google Drive Cloud Sync (Dấu trang &amp; Lịch sử đọc đa thiết bị)">
-                        <TextBlock Text="☁️ Google Drive" FontSize="10.5" VerticalAlignment="Center" />
-                    </Button>
+                        <Button Command="{Binding OpenCacheDataModalCommand}"
+                                Background="#1E293B" BorderBrush="#06B6D4" BorderThickness="1"
+                                Foreground="#06B6D4" FontWeight="SemiBold"
+                                Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
+                                ToolTip.Tip="Quản lý bộ nhớ đệm ảnh bìa, tệp nén, dấu trang và lịch sử đọc truyện của Thư viện">
+                            <TextBlock Text="💾 Bộ nhớ đệm" FontSize="10.5" VerticalAlignment="Center" />
+                        </Button>
 
-                    <Button Command="{Binding ScanLibraryCommand}"
-                            IsEnabled="{Binding !IsScanning}"
-                            Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
-                            Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,0,2"
-                            ToolTip.Tip="Quét lại thư viện truyện">
-                        <TextBlock Text="🔄 Quét" FontSize="10.5" VerticalAlignment="Center" />
-                    </Button>
-                </WrapPanel>
+                        <Button Command="{Binding OpenGoogleDriveCommand}"
+                                Background="#4338CA" BorderBrush="#6366F1" BorderThickness="1"
+                                Foreground="#FFFFFF" FontWeight="Bold"
+                                Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,5,2"
+                                ToolTip.Tip="Đồng bộ Google Drive Cloud Sync (Dấu trang &amp; Lịch sử đọc đa thiết bị)">
+                            <TextBlock Text="☁️ Google Drive" FontSize="10.5" VerticalAlignment="Center" />
+                        </Button>
+
+                        <Button Command="{Binding ScanLibraryCommand}"
+                                IsEnabled="{Binding !IsScanning}"
+                                Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
+                                Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,0,2"
+                                ToolTip.Tip="Quét lại thư viện truyện">
+                            <TextBlock Text="🔄 Quét" FontSize="10.5" VerticalAlignment="Center" />
+                        </Button>
+                    </WrapPanel>
+                </Grid>
             </Border>
 
             <!-- THANH SUBTAB 4 MỤC CHUẨN 100% COMICSCREEN: Storage, Directory, History, Bookmark -->
@@ -353,9 +375,15 @@
                                                               Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ReadEntireFolderCommand}"
                                                               CommandParameter="{Binding FullPath}" />
 
+                                                    <!-- Nếu là File video: Nút Phát Video -->
+                                                    <MenuItem Header="🎬 Phát Video"
+                                                              IsVisible="{Binding IsVideoFile}"
+                                                              Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).SelectDirectoryItemCommand}"
+                                                              CommandParameter="{Binding}" />
+
                                                     <!-- Nếu là File truyện: Nút Đọc truyện -->
                                                     <MenuItem Header="📖 Đọc truyện"
-                                                              IsVisible="{Binding !IsFolder}"
+                                                              IsVisible="{Binding IsArchiveOrPdfFile}"
                                                               Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).SelectDirectoryItemCommand}"
                                                               CommandParameter="{Binding}" />
 
@@ -386,13 +414,27 @@
                                                         <!-- Cover Bitmap thật đã được giải mã -->
                                                         <Image Source="{Binding Cover}" Stretch="UniformToFill"
                                                                IsVisible="{Binding HasCover}" />
+
+                                                        <!-- Badge Video góc trên ảnh -->
+                                                        <Border IsVisible="{Binding IsVideoFile}"
+                                                                Background="#D97C3AED" CornerRadius="3" Padding="3,1"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="2">
+                                                            <TextBlock Text="▶" FontSize="8" Foreground="#FFFFFF" FontWeight="Bold" />
+                                                        </Border>
                                                     </Panel>
                                                 </Border>
 
-                                                <!-- Cột 2: Tên file đầy đủ (TextWrapping='Wrap') + Ngày tháng -->
+                                                <!-- Cột 2: Tên file đầy đủ (TextWrapping='Wrap') + Ngày tháng + Badge Video -->
                                                 <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center" Margin="10,0,8,0">
                                                     <TextBlock Text="{Binding Name}" Foreground="#F8FAFC" FontSize="13" FontWeight="SemiBold"
                                                                TextWrapping="Wrap" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding IsVideoFile}">
+                                                        <Border Background="#2E1065" BorderBrush="#7C3AED" BorderThickness="1" CornerRadius="3" Padding="4,1">
+                                                            <TextBlock Text="{Binding VideoBadge}" FontSize="9" FontWeight="Bold" Foreground="#C084FC" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding VideoDurationText}" FontSize="10" Foreground="#FDE047" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                                   IsVisible="{Binding VideoDurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                    </StackPanel>
                                                     <TextBlock Text="{Binding LastModifiedDateText}" Foreground="#94A3B8" FontSize="10.5"
                                                                IsVisible="{Binding LastModifiedDateText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                                 </StackPanel>
@@ -450,9 +492,15 @@
                                                                   Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ReadEntireFolderCommand}"
                                                                   CommandParameter="{Binding FullPath}" />
 
+                                                        <!-- Nếu là File video: Nút Phát Video -->
+                                                        <MenuItem Header="🎬 Phát Video"
+                                                                  IsVisible="{Binding IsVideoFile}"
+                                                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).SelectDirectoryItemCommand}"
+                                                                  CommandParameter="{Binding}" />
+
                                                         <!-- Nếu là File truyện: Nút Đọc truyện -->
                                                         <MenuItem Header="📖 Đọc truyện"
-                                                                  IsVisible="{Binding !IsFolder}"
+                                                                  IsVisible="{Binding IsArchiveOrPdfFile}"
                                                                   Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).SelectDirectoryItemCommand}"
                                                                   CommandParameter="{Binding}" />
 
@@ -481,6 +529,16 @@
                                                         <Image Source="{Binding Cover}" Stretch="UniformToFill"
                                                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                                                IsVisible="{Binding HasCover}" />
+
+                                                        <!-- Badge Video góc trên trái cho Grid View -->
+                                                        <Border IsVisible="{Binding IsVideoFile}"
+                                                                Background="#E67C3AED" CornerRadius="4" Padding="5,2" Margin="4"
+                                                                HorizontalAlignment="Left" VerticalAlignment="Top">
+                                                            <StackPanel Orientation="Horizontal" Spacing="3">
+                                                                <TextBlock Text="▶" FontSize="8.5" Foreground="#FFFFFF" FontWeight="Bold" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding VideoBadge}" FontSize="8.5" Foreground="#FDE047" FontWeight="ExtraBold" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Border>
                                                     </Panel>
 
                                                     <!-- Nút 3 chấm mở menu góc trên phải cho cảm ứng Android -->
@@ -966,6 +1024,158 @@
                     <TextBlock Text="🗗 Tách Cửa Sổ Riêng (Đa Nhiệm)" FontSize="11" />
                 </Button>
             </Panel>
+        </Border>
+
+        <!-- ========================================================================= -->
+        <!-- 2.5 LỚP PHỦ PHÁT VIDEO NỘI TUYẾN TRONG THƯ VIỆN (INLINE VIDEO PLAYER)       -->
+        <!-- ========================================================================= -->
+        <Border IsVisible="{Binding IsInlineVideoPlayerVisible}"
+                Background="#000000"
+                ZIndex="3800"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch">
+            <Grid RowDefinitions="Auto, *, Auto">
+                <!-- Header (Ẩn khi ở True Full Screen) -->
+                <Border Grid.Row="0" Background="#CC05080F" Padding="12,8"
+                        IsVisible="{Binding !IsVideoTrueFullScreen}">
+                    <Grid ColumnDefinitions="Auto, *, Auto">
+                        <!-- Nút Đóng -->
+                        <Button Grid.Column="0" Command="{Binding CloseInlineVideoPlayerCommand}"
+                                Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
+                                Padding="8,4" Height="28" CornerRadius="4" Margin="0,0,8,0"
+                                ToolTip.Tip="Đóng trình phát video (Phím Esc)">
+                            <TextBlock Text="✕ Đóng" FontSize="11" FontWeight="Bold" Foreground="#EF4444" VerticalAlignment="Center" />
+                        </Button>
+
+                        <!-- Tiêu đề Video -->
+                        <TextBlock Grid.Column="1" Text="{Binding PlayingVideoTitle}"
+                                   FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+
+                        <!-- Nút Phóng to toàn màn hình -->
+                        <Button Grid.Column="2" Command="{Binding ToggleVideoTrueFullScreenCommand}"
+                                Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
+                                Padding="8,4" Height="28" CornerRadius="4"
+                                ToolTip.Tip="{Binding VideoTrueFullScreenTooltip}">
+                            <TextBlock Text="{Binding VideoTrueFullScreenIcon}" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Khung Video chính giữa (Bắt cử chỉ Swipe & Tap) -->
+                <Border Grid.Row="1" Background="#000000" ClipToBounds="True"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                        PointerPressed="OnLibraryVideoPointerPressed"
+                        PointerMoved="OnLibraryVideoPointerMoved"
+                        PointerReleased="OnLibraryVideoPointerReleased"
+                        PointerCaptureLost="OnLibraryVideoPointerCaptureLost"
+                        PointerWheelChanged="OnLibraryVideoPointerWheelChanged"
+                        Tapped="OnLibraryVideoTapped"
+                        DoubleTapped="OnLibraryVideoDoubleTapped">
+                    <Grid>
+                        <!-- Khung kết xuất WriteableBitmap của MPV / WMF / Android -->
+                        <Image Source="{Binding VideoFrameBitmap}"
+                               Stretch="Uniform"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+
+                        <!-- Lớp phủ chỉnh độ sáng (Brightness Overlay) -->
+                        <Border Background="#000000"
+                                Opacity="{Binding VideoBrightnessOverlayOpacity}"
+                                IsHitTestVisible="False"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+
+                        <!-- HUD Cử chỉ nổi Glassmorphism -->
+                        <Border IsVisible="{Binding IsVideoGestureHudVisible}"
+                                Background="#D00F172A" BorderBrush="#38BDF8" BorderThickness="1.5"
+                                CornerRadius="12" Padding="14,10" MinWidth="130"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                IsHitTestVisible="False"
+                                BoxShadow="0 8 24 4 #A0000000">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+                                <TextBlock Text="{Binding VideoGestureHudIcon}" FontSize="32" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding VideoGestureHudText}" FontSize="15" FontWeight="ExtraBold" Foreground="#F8FAFC" HorizontalAlignment="Center" />
+                                <ProgressBar Value="{Binding VideoGestureHudProgress}" Minimum="0" Maximum="1"
+                                             Width="100" Height="5" CornerRadius="2.5"
+                                             Foreground="#38BDF8" Background="#334155"
+                                             IsVisible="{Binding IsVideoGestureHudProgressVisible}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- Thanh điều khiển phía dưới (Ẩn/Hiện linh hoạt) -->
+                <Border Grid.Row="2" IsVisible="{Binding IsVideoControlsVisible}"
+                        Background="#EE0B132B" BorderBrush="#3B82F6" BorderThickness="1"
+                        CornerRadius="6" Padding="8,6" Margin="8,0,8,8">
+                    <StackPanel Spacing="4">
+                        <!-- Hàng 1: Slider Tua Video -->
+                        <Grid ColumnDefinitions="*, Auto">
+                            <Slider Grid.Column="0" Minimum="0" Maximum="100"
+                                    Value="{Binding VideoSeekPosition, Mode=TwoWay}"
+                                    VerticalAlignment="Center" Height="24"
+                                    PointerPressed="OnLibraryVideoSliderPointerPressed"
+                                    PointerReleased="OnLibraryVideoSliderPointerReleased"
+                                    PointerCaptureLost="OnLibraryVideoSliderPointerCaptureLost"
+                                    ToolTip.Tip="Kéo hoặc click để tua video" />
+                            <TextBlock Grid.Column="1" Text="{Binding VideoSeekTimeText}"
+                                       FontSize="11" FontWeight="Bold" Foreground="#FDE047"
+                                       VerticalAlignment="Center" Margin="8,0,2,0" />
+                        </Grid>
+
+                        <!-- Hàng 2: Nút điều khiển -->
+                        <Grid ColumnDefinitions="Auto, Auto, Auto, Auto, Auto, *, Auto">
+                            <!-- Tua lùi 5s -->
+                            <Button Grid.Column="0" Command="{Binding SeekVideoBackward5sCommand}"
+                                    Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
+                                    Padding="6,3" Height="26" CornerRadius="4" Margin="0,0,4,0"
+                                    ToolTip.Tip="Tua lùi 5 giây (Phím ←)">
+                                <TextBlock Text="⏪" FontSize="11" Foreground="#38BDF8" FontWeight="Bold" VerticalAlignment="Center" />
+                            </Button>
+
+                            <!-- Play / Pause -->
+                            <Button Grid.Column="1" Command="{Binding ToggleVideoPlayPauseCommand}"
+                                    Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
+                                    Padding="7,3" Height="26" CornerRadius="4" Margin="0,0,4,0"
+                                    ToolTip.Tip="Tạm dừng / Tiếp tục phát video (Phím Space hoặc Click đúp vào video)">
+                                <TextBlock Text="{Binding VideoPlayPauseIcon}" FontSize="12" Foreground="#38BDF8" FontWeight="Bold" VerticalAlignment="Center" />
+                            </Button>
+
+                            <!-- Tua tới 5s -->
+                            <Button Grid.Column="2" Command="{Binding SeekVideoForward5sCommand}"
+                                    Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
+                                    Padding="6,3" Height="26" CornerRadius="4" Margin="0,0,4,0"
+                                    ToolTip.Tip="Tua tới 5 giây (Phím →)">
+                                <TextBlock Text="⏩" FontSize="11" Foreground="#38BDF8" FontWeight="Bold" VerticalAlignment="Center" />
+                            </Button>
+
+                            <!-- Mute / Volume -->
+                            <Button Grid.Column="3" Command="{Binding ToggleVideoMuteCommand}"
+                                    Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
+                                    Padding="7,3" Height="26" CornerRadius="4" Margin="0,0,4,0"
+                                    ToolTip.Tip="Bật / Tắt tiếng (Phím M hoặc lăn chuột trên video)">
+                                <TextBlock Text="{Binding VideoVolumeIcon}" FontSize="11" Foreground="#F59E0B" FontWeight="Bold" VerticalAlignment="Center" />
+                            </Button>
+
+                            <!-- Speed -->
+                            <Button Grid.Column="4" Command="{Binding CycleVideoPlaybackSpeedCommand}"
+                                    Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
+                                    Padding="6,3" Height="26" CornerRadius="4" Margin="0,0,4,0"
+                                    ToolTip.Tip="Tốc độ phát: 0.5x, 1.0x, 1.25x, 1.5x, 2.0x">
+                                <TextBlock Text="{Binding VideoPlaybackSpeedText}" FontSize="10" Foreground="#10B981" FontWeight="Bold" VerticalAlignment="Center" />
+                            </Button>
+
+                            <!-- Nút Toàn màn hình thực sự -->
+                            <Button Grid.Column="6" Command="{Binding ToggleVideoTrueFullScreenCommand}"
+                                    Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
+                                    Padding="7,3" Height="26" CornerRadius="4"
+                                    ToolTip.Tip="{Binding VideoTrueFullScreenTooltip}">
+                                <TextBlock Text="{Binding VideoTrueFullScreenIcon}" FontSize="11" Foreground="#38BDF8" FontWeight="Bold" VerticalAlignment="Center" />
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Border>
 
         <!-- ========================================================================= -->

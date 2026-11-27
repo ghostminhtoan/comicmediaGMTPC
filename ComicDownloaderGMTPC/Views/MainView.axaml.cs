@@ -132,6 +132,47 @@ public partial class MainView : UserControl
                     }
                 }
 
+                // Phím tắt cho Trình phát Video nội tuyến trong Thư viện (Library Inline Video Player)
+                if (vm.LibraryVm.IsInlineVideoPlayerVisible && !isTyping)
+                {
+                    if (e.Key == Key.Space)
+                    {
+                        vm.LibraryVm.ToggleVideoPlayPauseCommand.Execute(null);
+                        e.Handled = true;
+                        return;
+                    }
+                    if (e.Key == Key.Escape)
+                    {
+                        vm.LibraryVm.CloseInlineVideoPlayerCommand.Execute(null);
+                        e.Handled = true;
+                        return;
+                    }
+                    if (e.Key == Key.M)
+                    {
+                        vm.LibraryVm.ToggleVideoMuteCommand.Execute(null);
+                        e.Handled = true;
+                        return;
+                    }
+                    if (e.Key == Key.F)
+                    {
+                        vm.LibraryVm.ToggleVideoTrueFullScreenCommand.Execute(null);
+                        e.Handled = true;
+                        return;
+                    }
+                    if (e.Key == Key.Left)
+                    {
+                        vm.LibraryVm.SeekVideoBackward5sCommand.Execute(null);
+                        e.Handled = true;
+                        return;
+                    }
+                    if (e.Key == Key.Right)
+                    {
+                        vm.LibraryVm.SeekVideoForward5sCommand.Execute(null);
+                        e.Handled = true;
+                        return;
+                    }
+                }
+
                 // Phím tắt tua video cho tính năng Lọc ảnh song song (Dual Picture Sort) trên Windows, Linux & Android:
                 // Mũi tên Trái / Phải: tua lùi / tới 5s
                 // Ctrl + Trái / Phải: tua lùi / tới 10s

@@ -1305,6 +1305,7 @@ public partial class LibraryViewModel : ViewModelBase
                 int directImagesCount = 0;
                 int chapterFoldersCount = 0;
                 int comicFilesCount = 0;
+                int videoFilesCount = 0;
 
                 var enumOptions = new EnumerationOptions
                 {
@@ -1406,17 +1407,26 @@ public partial class LibraryViewModel : ViewModelBase
 
                             if (LibraryScannerService.IsVideoFile(f))
                             {
+                                if (MediaFilterMode == "Comics") continue;
+                                videoFilesCount++;
                                 var fiv = new FileInfo(f);
                                 string vSize = FormatBytes(fiv.Length);
+                                long durMs = VideoThumbnailService.GetVideoDurationMs(f);
+                                string durText = VideoMetadataParser.FormatDuration(durMs);
+                                string summary = durMs > 0 ? $"{vSize} • {durText}" : vSize;
+
                                 list.Add(new DirectoryItemModel
                                 {
                                     IsFolder = false,
                                     IsImageFile = false,
-                                    CanReadDirectly = false,
+                                    IsVideoFile = true,
+                                    CanReadDirectly = true,
                                     Name = fiv.Name,
                                     FullPath = f,
                                     FileSizeText = vSize,
-                                    ItemCountOrSize = vSize,
+                                    ItemCountOrSize = summary,
+                                    VideoDurationText = durText,
+                                    VideoDurationMs = durMs,
                                     IconText = "🎬",
                                     IconColor = "#A855F7",
                                     Extension = ext,
@@ -1426,6 +1436,8 @@ public partial class LibraryViewModel : ViewModelBase
                                 });
                                 continue;
                             }
+
+                            if (MediaFilterMode == "Videos") continue;
 
                             bool isArchive = LibraryScannerService.IsArchiveFile(f);
                             bool isPdf = LibraryScannerService.IsPdfFile(f);
@@ -1497,12 +1509,12 @@ public partial class LibraryViewModel : ViewModelBase
                 catch { }
 
                 SortDirectoryInternal(list, DirectorySortMode);
-                return (list, directImagesCount, chapterFoldersCount, comicFilesCount);
+                return (list, directImagesCount, chapterFoldersCount, comicFilesCount, videoFilesCount);
             }, ct);
 
             if (!ct.IsCancellationRequested)
             {
-                var (list, directImagesCount, chapterFoldersCount, comicFilesCount) = result;
+                var (list, directImagesCount, chapterFoldersCount, comicFilesCount, videoFilesCount) = result;
                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     if (directImagesCount > 0)
@@ -1513,9 +1525,17 @@ public partial class LibraryViewModel : ViewModelBase
                     {
                         CurrentDirectoryReadableStatus = $"📖 ĐỌC TOÀN BỘ TRUYỆN ({chapterFoldersCount} chương)";
                     }
+                    else if (comicFilesCount > 0 && videoFilesCount > 0)
+                    {
+                        CurrentDirectoryReadableStatus = $"📂 THƯ MỤC ({comicFilesCount} truyện • {videoFilesCount} video)";
+                    }
                     else if (comicFilesCount > 0)
                     {
                         CurrentDirectoryReadableStatus = $"📖 ĐỌC THƯ MỤC TRUYỆN ({comicFilesCount} file)";
+                    }
+                    else if (videoFilesCount > 0)
+                    {
+                        CurrentDirectoryReadableStatus = $"🎬 PHÁT VIDEO THƯ MỤC ({videoFilesCount} video)";
                     }
                     else
                     {
@@ -1666,6 +1686,11 @@ public partial class LibraryViewModel : ViewModelBase
     public async Task ReadDirectoryItemDirectlyAsync(DirectoryItemModel? item)
     {
         if (item == null || string.IsNullOrWhiteSpace(item.FullPath)) return;
+        if (item.IsVideoFile)
+        {
+            await PlayInlineVideoAsync(item.FullPath, item.Name);
+            return;
+        }
         await OpenPathToReadInternalAsync(item.FullPath, item.IsImageFile ? item.ImageIndexInFolder : -1);
     }
 
@@ -1678,6 +1703,10 @@ public partial class LibraryViewModel : ViewModelBase
         {
             CurrentDirectoryPath = item.FullPath;
             LoadDirectory(item.FullPath);
+        }
+        else if (item.IsVideoFile)
+        {
+            await PlayInlineVideoAsync(item.FullPath, item.Name);
         }
         else if (item.IsImageFile)
         {
@@ -2934,7 +2963,7 @@ public partial class LibraryViewModel : ViewModelBase
         if (string.IsNullOrWhiteSpace(path)) return;
         if (LibraryScannerService.IsVideoFile(path))
         {
-            StatusMessage = $"ℹ️ \"{Path.GetFileName(path)}\" là tệp video, không phải truyện tranh. Vui lòng mở bằng trình phát video.";
+            await PlayInlineVideoAsync(path);
             return;
         }
         _directoryThumbnailCts?.Cancel();

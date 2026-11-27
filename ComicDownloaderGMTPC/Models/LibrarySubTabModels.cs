@@ -36,6 +36,8 @@ public partial class DirectoryItemModel : ObservableObject
 
     public bool IsImageFile { get; set; }
 
+    public bool IsVideoFile { get; set; }
+
     public bool CanReadDirectly { get; set; }
 
     public string Name { get; set; } = string.Empty;
@@ -43,6 +45,12 @@ public partial class DirectoryItemModel : ObservableObject
     public string FullPath { get; set; } = string.Empty;
 
     public string ItemCountOrSize { get; set; } = string.Empty;
+
+    public string VideoDurationText { get; set; } = string.Empty;
+
+    public long VideoDurationMs { get; set; }
+
+    public string VideoBadge => "▶ " + (string.IsNullOrWhiteSpace(Extension) ? "VIDEO" : Extension.TrimStart('.').ToUpperInvariant());
 
     public string IconText { get; set; } = "📁";
 
@@ -58,11 +66,11 @@ public partial class DirectoryItemModel : ObservableObject
 
     public bool HasItemCountOrSize => !string.IsNullOrWhiteSpace(ItemCountOrSize);
 
-    public bool ShowDirectReadButton => CanReadDirectly && IsFolder && !IsImageFile;
+    public bool ShowDirectReadButton => CanReadDirectly && IsFolder && !IsImageFile && !IsVideoFile;
 
     public bool IsNormalFolder => IsFolder && !ShowDirectReadButton;
 
-    public bool IsArchiveOrPdfFile => !IsFolder && !IsImageFile;
+    public bool IsArchiveOrPdfFile => !IsFolder && !IsImageFile && !IsVideoFile;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCover))]
@@ -110,6 +118,12 @@ public partial class HistoryItemModel : ObservableObject
 
     [ObservableProperty]
     private Bitmap? _cover;
+
+    public bool IsVideoHistory { get; set; } = false;
+
+    public string VideoDurationText { get; set; } = string.Empty;
+
+    public long VideoCurrentPlaybackMs { get; set; } = 0;
 
     public bool IsCloudSynced { get; set; }
 

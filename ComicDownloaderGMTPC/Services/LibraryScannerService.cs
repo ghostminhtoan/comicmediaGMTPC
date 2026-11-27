@@ -1611,13 +1611,40 @@ public sealed class LibraryScannerService
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(path) || IsVideoFile(path)) return null;
+            if (string.IsNullOrWhiteSpace(path)) return null;
 
             // 1. Kiểm tra Thumbnail Disk Cache trước (O(1) < 0.001ms, triệt tiêu đọc lại file gốc)
             var fastCachedBmp = ComicDiskCacheService.Instance.TryGetCachedThumbnail(path, targetWidth);
             if (fastCachedBmp != null)
             {
                 return fastCachedBmp;
+            }
+
+            if (IsVideoFile(path))
+            {
+                try
+                {
+                    var videoThumb = VideoThumbnailService.GetVideoThumbnail(path, targetWidth, targetWidth, out _, out _);
+                    if (videoThumb != null)
+                    {
+                        try
+                        {
+                            using var vms = new MemoryStream();
+#pragma warning disable CS0618
+                            videoThumb.Save(vms);
+#pragma warning restore CS0618
+                            byte[] vBytes = vms.ToArray();
+                            if (vBytes.Length > 0)
+                            {
+                                ComicDiskCacheService.Instance.SaveCachedThumbnail(path, targetWidth, vBytes);
+                            }
+                        }
+                        catch { }
+                        return videoThumb;
+                    }
+                }
+                catch { }
+                return null;
             }
 
             var bmp = DecodeCoverThumbnailInternal(path, targetWidth);
