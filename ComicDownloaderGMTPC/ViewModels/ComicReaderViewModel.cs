@@ -4729,7 +4729,7 @@ public partial class ComicReaderViewModel : ViewModelBase
     public async Task JumpToBookmarkAsync(ReaderBookmarkItem? item)
     {
         if (item == null) return;
-        ActivePopup = string.Empty;
+        // Bảo toàn tool list đánh dấu tiếp tục hiển thị (show) theo yêu cầu người dùng, không tự ẩn popup
 
         var targetChap = ChapterList.FirstOrDefault(c =>
             (!string.IsNullOrWhiteSpace(c.EffectiveProgressKey) && !string.IsNullOrWhiteSpace(item.ChapterProgressKey) &&
@@ -5486,6 +5486,12 @@ public partial class ComicReaderViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanDeleteCurrentChapterFolder));
         OnPropertyChanged(nameof(CurrentChapterFolderName));
 
+        // Khi người dùng đổi chương: mặc định mở từ ảnh 1 (Index 0), trừ khi có TargetInitialPageIndex (từ Bookmark)
+        if (!TargetInitialPageIndex.HasValue)
+        {
+            TargetInitialPageIndex = 0;
+        }
+
         _ = LoadChapterInternalAsync(value);
     }
 
@@ -5839,40 +5845,16 @@ public partial class ComicReaderViewModel : ViewModelBase
             ApplyFitModeLayout();
 
             int initIndex;
-            if (_isNavigatingToPreviousChapter)
+            if (TargetInitialPageIndex.HasValue)
             {
-                initIndex = Math.Max(0, TotalPages - 1);
-            }
-            else if (TargetInitialPageIndex.HasValue)
-            {
+                // Ưu tiên cao nhất: Nhảy chính xác đến trang được yêu cầu (từ Bookmark, bảo toàn kể cả trang 1 lẫn các trang khác)
                 initIndex = Math.Clamp(TargetInitialPageIndex.Value, 0, Math.Max(0, TotalPages - 1));
                 TargetInitialPageIndex = null;
             }
             else
             {
-                int lastSaved1Based = _progressStore.GetLastReadPage(chapter.EffectiveProgressKey);
-                if (lastSaved1Based <= 0 && !string.IsNullOrWhiteSpace(chapter.LocalPath))
-                {
-                    lastSaved1Based = _progressStore.GetLastReadPage(chapter.LocalPath);
-                }
-                if (lastSaved1Based <= 0 && chapter.LastReadPage > 0)
-                {
-                    lastSaved1Based = chapter.LastReadPage;
-                }
-                string? comicRootPath = ParentComic?.RootFolderPath;
-                if (lastSaved1Based <= 0 && !string.IsNullOrWhiteSpace(comicRootPath))
-                {
-                    lastSaved1Based = _progressStore.GetLastReadPage(comicRootPath);
-                }
-                if (lastSaved1Based <= 0 && ParentComic != null)
-                {
-                    var resumeEntry = _progressStore.FindResumeEntryForComic(ParentComic.Title, ParentComic.RootFolderPath);
-                    if (resumeEntry != null && resumeEntry.LastReadPage > 0)
-                    {
-                        lastSaved1Based = resumeEntry.LastReadPage;
-                    }
-                }
-                initIndex = lastSaved1Based > 0 ? Math.Clamp(lastSaved1Based - 1, 0, Math.Max(0, TotalPages - 1)) : 0;
+                // Khi mở chương mới: luôn luôn mở ảnh 1 (Index 0). TUYỆT ĐỐI không lấy lastReadPage từ comicRootPath hay resumeEntry của chương khác!
+                initIndex = 0;
             }
             _isNavigatingToPreviousChapter = false;
             CurrentPageIndex = initIndex;
@@ -6048,43 +6030,16 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
 
-            if (_isNavigatingToPreviousChapter)
+            if (TargetInitialPageIndex.HasValue)
             {
-                // Khi người dùng bấm nút Quay lại chương trước: mở trang cuối của chương
-                savedPageIndex = Math.Max(0, TotalPages - 1);
-            }
-            else if (TargetInitialPageIndex.HasValue)
-            {
-                // Nhảy chính xác đến trang được yêu cầu (từ Bookmark)
+                // Ưu tiên cao nhất: Nhảy chính xác đến trang được yêu cầu (từ Bookmark, bảo toàn kể cả trang 1 lẫn các trang khác)
                 savedPageIndex = Math.Clamp(TargetInitialPageIndex.Value, 0, Math.Max(0, TotalPages - 1));
                 TargetInitialPageIndex = null;
             }
             else
             {
-                // Đọc lại vị trí đọc dở đã lưu của chương (nếu có) thay vì luôn luôn ép về 0
-                int lastSaved1Based = _progressStore.GetLastReadPage(chapter.EffectiveProgressKey);
-                if (lastSaved1Based <= 0 && !string.IsNullOrWhiteSpace(chapter.LocalPath))
-                {
-                    lastSaved1Based = _progressStore.GetLastReadPage(chapter.LocalPath);
-                }
-                if (lastSaved1Based <= 0 && chapter.LastReadPage > 0)
-                {
-                    lastSaved1Based = chapter.LastReadPage;
-                }
-                string? comicRootPath = ParentComic?.RootFolderPath;
-                if (lastSaved1Based <= 0 && !string.IsNullOrWhiteSpace(comicRootPath))
-                {
-                    lastSaved1Based = _progressStore.GetLastReadPage(comicRootPath);
-                }
-                if (lastSaved1Based <= 0 && ParentComic != null)
-                {
-                    var resumeEntry = _progressStore.FindResumeEntryForComic(ParentComic.Title, ParentComic.RootFolderPath);
-                    if (resumeEntry != null && resumeEntry.LastReadPage > 0)
-                    {
-                        lastSaved1Based = resumeEntry.LastReadPage;
-                    }
-                }
-                savedPageIndex = lastSaved1Based > 0 ? Math.Clamp(lastSaved1Based - 1, 0, Math.Max(0, TotalPages - 1)) : 0;
+                // Khi mở chương mới: luôn luôn mở ảnh 1 (Index 0). TUYỆT ĐỐI không lấy lastReadPage từ comicRootPath hay resumeEntry của chương khác!
+                savedPageIndex = 0;
             }
 
 
@@ -6736,9 +6691,9 @@ public partial class ComicReaderViewModel : ViewModelBase
                     }
                     else
                     {
-                        int totalP = pages.Count;
-                        int startP = Math.Max(0, totalP - 6);
-                        for (int i = startP; i < totalP; i++)
+                        // Khi lùi chương cũng mở từ trang 1: preload sẵn các trang đầu để chuyển tức thì 0ms
+                        int preloadCount = Math.Min(6, pages.Count);
+                        for (int i = 0; i < preloadCount; i++)
                         {
                             if (pages[i] != null && !LibraryScannerService.IsVideoFile(pages[i].SourcePath))
                             {
@@ -7336,64 +7291,36 @@ public partial class ComicReaderViewModel : ViewModelBase
 
 
     [RelayCommand]
-
     public void NextChapter()
-
     {
-
         ActivePopup = string.Empty;
-
         if (Environment.TickCount64 < _suppressAutoChapterUntilTick) return;
-
         if (CurrentChapter == null) return;
-
         int idx = ChapterList.IndexOf(CurrentChapter);
-
         if (idx >= 0 && idx < ChapterList.Count - 1)
-
         {
-
             _isNavigatingToPreviousChapter = false;
-
+            TargetInitialPageIndex = 0; // Khi sang chương sau: luôn luôn mở ảnh 1 (Index 0)
             CurrentChapter = ChapterList[idx + 1];
-
             ShowTransientToast($"⏭ Chuyển sang: {CurrentChapter.Title}");
-
         }
-
     }
-
-
 
     [RelayCommand]
-
     public void PrevChapter()
-
     {
-
         ActivePopup = string.Empty;
-
         if (Environment.TickCount64 < _suppressAutoChapterUntilTick) return;
-
         if (CurrentChapter == null) return;
-
         int idx = ChapterList.IndexOf(CurrentChapter);
-
         if (idx > 0)
-
         {
-
-            _isNavigatingToPreviousChapter = true;
-
+            _isNavigatingToPreviousChapter = false;
+            TargetInitialPageIndex = 0; // Khi quay lại chương trước: luôn luôn mở ảnh 1 (Index 0) theo yêu cầu người dùng
             CurrentChapter = ChapterList[idx - 1];
-
             ShowTransientToast($"⏮ Quay lại: {CurrentChapter.Title}");
-
         }
-
     }
-
-
 
     [RelayCommand]
 

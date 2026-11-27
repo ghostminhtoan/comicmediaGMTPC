@@ -50,16 +50,8 @@ $mandatoryFiles = @(
     "ComicDownloaderGMTPC.Desktop.exe",
     "ComicDownloaderGMTPC-linux-x64.tar.gz"
 )
-$optionalRuntimeFiles = @(
-    "runtime-net10-win-x64.zip",
-    "runtime-net10-linux-x64.tar.gz"
-)
+# Cac goi runtime duoc upload rieng vao release tag 'material', khong dua vao tag 'beta'
 $targetFiles = @($mandatoryFiles)
-foreach ($rt in $optionalRuntimeFiles) {
-    if (Test-Path (Join-Path $publishDir $rt)) {
-        $targetFiles += $rt
-    }
-}
 
 $missingFiles = @()
 $uploadList = @()
