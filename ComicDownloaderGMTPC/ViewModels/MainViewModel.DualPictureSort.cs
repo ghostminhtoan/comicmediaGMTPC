@@ -466,12 +466,14 @@ public partial class MainViewModel
     public void ToggleDualSortTrueFullScreen()
     {
         IsDualSortTrueFullScreen = !IsDualSortTrueFullScreen;
+        IsDualSortControlsOverlayVisible = false; // Mặc định ẩn công cụ trong True Full Screen
         if (IsDualSortTrueFullScreen && !IsDualSortPreviewMaximized)
         {
             ToggleDualSortPreviewMaximize();
         }
         OnPropertyChanged(nameof(DualSortTrueFullScreenIcon));
         OnPropertyChanged(nameof(DualSortTrueFullScreenTooltip));
+        OnPropertyChanged(nameof(IsDualSortControlsVisible));
     }
 
     [RelayCommand]
@@ -553,10 +555,179 @@ public partial class MainViewModel
     private bool _isScrubbingDragging = false;
 
     [ObservableProperty]
-    private bool _isDualSortControlsVisible = true;
+    private bool _isDualSortControlsOverlayVisible = false;
+
+    public bool IsDualSortControlsVisible
+    {
+        get
+        {
+            if (!IsDualSortVideoSeekable) return false;
+            if (IsDualSortTrueFullScreen)
+            {
+                return IsDualSortControlsOverlayVisible;
+            }
+            return true;
+        }
+    }
 
     [ObservableProperty]
     private double _dualSortControlsOpacity = 1.0;
+
+    [ObservableProperty]
+    private double _dualSortBrightness = 100.0;
+
+    partial void OnDualSortBrightnessChanged(double value)
+    {
+        OnPropertyChanged(nameof(DualSortBrightnessOverlayOpacity));
+    }
+
+    public double DualSortBrightnessOverlayOpacity => Math.Clamp((100.0 - DualSortBrightness) / 100.0 * 0.85, 0.0, 0.85);
+
+    [ObservableProperty]
+    private bool _isDualSortGestureHudVisible = false;
+
+    [ObservableProperty]
+    private string _dualSortGestureHudIcon = "🔊";
+
+    [ObservableProperty]
+    private string _dualSortGestureHudText = string.Empty;
+
+    [ObservableProperty]
+    private double _dualSortGestureHudProgress = 0.5;
+
+    [ObservableProperty]
+    private bool _isDualSortGestureHudProgressVisible = true;
+
+    private System.Threading.CancellationTokenSource? _dualSortGestureHudCts;
+    private System.Threading.CancellationTokenSource? _autoHideControlsCts;
+
+    public void ShowDualSortGestureHud(string icon, string text, double progress, bool showProgress = true)
+    {
+        _dualSortGestureHudCts?.Cancel();
+        _dualSortGestureHudCts = new System.Threading.CancellationTokenSource();
+        var ct = _dualSortGestureHudCts.Token;
+
+        DualSortGestureHudIcon = icon;
+        DualSortGestureHudText = text;
+        DualSortGestureHudProgress = Math.Clamp(progress, 0.0, 1.0);
+        IsDualSortGestureHudProgressVisible = showProgress;
+        IsDualSortGestureHudVisible = true;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1100, ct);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested)
+                    {
+                        IsDualSortGestureHudVisible = false;
+                    }
+                });
+            }
+            catch { }
+        });
+    }
+
+    public long DualSortVideoCurrentPlaybackMs => _dualSortVideoCurrentPlaybackMs;
+
+    public void SetDualSortVideoVolume(double volume)
+    {
+        DualSortVideoVolume = Math.Clamp(volume, 0.0, 100.0);
+        if (DualSortVideoVolume > 0 && IsDualSortVideoMuted)
+        {
+            IsDualSortVideoMuted = false;
+            OnPropertyChanged(nameof(IsDualSortVideoMuted));
+        }
+        try { _dualSortAudioPlayer?.SetVolume((int)DualSortVideoVolume); } catch { }
+        try { _dualSortMpvPlayer?.SetVolume((int)DualSortVideoVolume); } catch { }
+        OnPropertyChanged(nameof(DualSortVideoVolumeIcon));
+    }
+
+    public void SeekDualSortVideoToMs(long targetMs)
+    {
+        if (DualSortVideoDurationMs <= 0) return;
+        targetMs = Math.Clamp(targetMs, 0, DualSortVideoDurationMs);
+        _dualSortVideoCurrentPlaybackMs = targetMs;
+        _dualSortLastSeekMs = targetMs;
+        _dualSortLastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        try { _dualSortMpvPlayer?.Seek(targetMs); } catch { }
+        try { _dualSortAudioPlayer?.Seek(targetMs / 1000.0); } catch { }
+        try { _dualSortActivePlayer?.Seek(targetMs); } catch { }
+
+        double pct = (double)targetMs / DualSortVideoDurationMs * 100.0;
+        _isInternalDualSortSeekUpdating = true;
+        try
+        {
+            DualSortVideoSeekPosition = pct;
+            UpdateDualSortVideoTimeText(targetMs);
+        }
+        finally
+        {
+            _isInternalDualSortSeekUpdating = false;
+        }
+    }
+
+    public void ToggleDualSortControlsOverlay()
+    {
+        if (!IsDualSortTrueFullScreen)
+        {
+            ToggleDualSortVideoPlayPause();
+            return;
+        }
+
+        IsDualSortControlsOverlayVisible = !IsDualSortControlsOverlayVisible;
+        OnPropertyChanged(nameof(IsDualSortControlsVisible));
+
+        _autoHideControlsCts?.Cancel();
+        if (IsDualSortControlsOverlayVisible)
+        {
+            _autoHideControlsCts = new System.Threading.CancellationTokenSource();
+            var ct = _autoHideControlsCts.Token;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(3500, ct);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!ct.IsCancellationRequested && IsDualSortTrueFullScreen && IsDualSortControlsOverlayVisible)
+                        {
+                            IsDualSortControlsOverlayVisible = false;
+                            OnPropertyChanged(nameof(IsDualSortControlsVisible));
+                        }
+                    });
+                }
+                catch { }
+            });
+        }
+    }
+
+    public void ResetAutoHideControlsTimer()
+    {
+        if (!IsDualSortTrueFullScreen || !IsDualSortControlsOverlayVisible) return;
+        _autoHideControlsCts?.Cancel();
+        _autoHideControlsCts = new System.Threading.CancellationTokenSource();
+        var ct = _autoHideControlsCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(3500, ct);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested && IsDualSortTrueFullScreen && IsDualSortControlsOverlayVisible)
+                    {
+                        IsDualSortControlsOverlayVisible = false;
+                        OnPropertyChanged(nameof(IsDualSortControlsVisible));
+                    }
+                });
+            }
+            catch { }
+        });
+    }
 
     [ObservableProperty]
     private bool _showRemainingTime = false;
@@ -3463,7 +3634,12 @@ public partial class MainViewModel
         IsDualSortPreviewVisible = false;
         IsDualSortPreviewMaximized = false;
         IsDualSortTrueFullScreen = false;
+        IsDualSortControlsOverlayVisible = false;
+        DualSortBrightness = 100.0;
+        IsDualSortGestureHudVisible = false;
         OnPropertyChanged(nameof(DualSortTrueFullScreenIcon));
+        OnPropertyChanged(nameof(IsDualSortControlsVisible));
+        OnPropertyChanged(nameof(DualSortBrightnessOverlayOpacity));
         DualSortLooperPointAMs = null;
         DualSortLooperPointBMs = null;
         IsDualSortScrubbingVisible = false;

@@ -4005,12 +4005,158 @@ public partial class MainView : UserControl
         }
     }
 
+    #region Dual Picture Sort Touch & Gesture Handling (MX Player / Cốc Cốc Player Standard)
+    private Point _dualSortSwipeStartPoint;
+    private bool _isDualSortSwiping = false;
+    private bool _isDualSortSwipeThresholdReached = false;
+    private enum DualSortSwipeType { None, Brightness, Volume, Seek }
+    private DualSortSwipeType _dualSortSwipeType = DualSortSwipeType.None;
+    private double _dualSortSwipeInitialBrightness = 100.0;
+    private double _dualSortSwipeInitialVolume = 50.0;
+    private long _dualSortSwipeInitialMs = 0;
+    private long _dualSortSwipeTargetMs = 0;
+    private long _dualSortSwipeStartTick = 0;
+
+    private void OnDualSortVideoPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || !vm.IsDualSortPreviewVisible) return;
+        var container = this.FindControl<Border>("DualSortImageContainer");
+        if (container == null) return;
+
+        var point = e.GetCurrentPoint(container);
+        if (point.Properties.IsLeftButtonPressed)
+        {
+            _dualSortSwipeStartPoint = point.Position;
+            _dualSortSwipeStartTick = Environment.TickCount64;
+            _isDualSortSwiping = true;
+            _isDualSortSwipeThresholdReached = false;
+            _dualSortSwipeType = DualSortSwipeType.None;
+            _dualSortSwipeInitialBrightness = vm.DualSortBrightness;
+            _dualSortSwipeInitialVolume = vm.DualSortVideoVolume;
+            _dualSortSwipeInitialMs = vm.DualSortVideoCurrentPlaybackMs;
+            _dualSortSwipeTargetMs = _dualSortSwipeInitialMs;
+        }
+    }
+
+    private void OnDualSortVideoPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_isDualSortSwiping || DataContext is not MainViewModel vm || !vm.IsDualSortPreviewVisible) return;
+        var container = this.FindControl<Border>("DualSortImageContainer");
+        if (container == null) return;
+
+        var curPos = e.GetPosition(container);
+        double dx = curPos.X - _dualSortSwipeStartPoint.X;
+        double dy = curPos.Y - _dualSortSwipeStartPoint.Y;
+        double absX = Math.Abs(dx);
+        double absY = Math.Abs(dy);
+
+        double width = container.Bounds.Width;
+        double height = container.Bounds.Height;
+        if (width <= 10 || height <= 10) return;
+
+        const double THRESHOLD = 14.0;
+
+        if (!_isDualSortSwipeThresholdReached)
+        {
+            if (absX < THRESHOLD && absY < THRESHOLD) return;
+
+            _isDualSortSwipeThresholdReached = true;
+            if (absY > absX)
+            {
+                // Vuốt dọc (Vertical Swipe): Nửa trái = Độ sáng, Nửa phải = Âm lượng
+                if (_dualSortSwipeStartPoint.X < width * 0.5)
+                {
+                    _dualSortSwipeType = DualSortSwipeType.Brightness;
+                }
+                else
+                {
+                    _dualSortSwipeType = DualSortSwipeType.Volume;
+                }
+            }
+            else
+            {
+                // Vuốt ngang (Horizontal Swipe): Tua tới / lùi video
+                if (vm.IsDualSortVideoSeekable && vm.DualSortVideoDurationMs > 0)
+                {
+                    _dualSortSwipeType = DualSortSwipeType.Seek;
+                }
+                else
+                {
+                    _dualSortSwipeType = DualSortSwipeType.None;
+                }
+            }
+        }
+
+        if (_dualSortSwipeType == DualSortSwipeType.Brightness)
+        {
+            double deltaPct = -dy / (height * 0.65) * 100.0;
+            double newBrightness = Math.Clamp(_dualSortSwipeInitialBrightness + deltaPct, 10.0, 100.0);
+            vm.DualSortBrightness = newBrightness;
+            vm.ShowDualSortGestureHud("☀️", $"{Math.Round(newBrightness)}%", (newBrightness - 10.0) / 90.0);
+            e.Handled = true;
+        }
+        else if (_dualSortSwipeType == DualSortSwipeType.Volume)
+        {
+            double deltaPct = -dy / (height * 0.65) * 100.0;
+            double newVolume = Math.Clamp(_dualSortSwipeInitialVolume + deltaPct, 0.0, 100.0);
+            vm.SetDualSortVideoVolume(newVolume);
+            string icon = newVolume <= 0 ? "🔇" : (newVolume > 50 ? "🔊" : "🔉");
+            vm.ShowDualSortGestureHud(icon, $"{Math.Round(newVolume)}%", newVolume / 100.0);
+            e.Handled = true;
+        }
+        else if (_dualSortSwipeType == DualSortSwipeType.Seek)
+        {
+            double seekFactor = Math.Max(45.0, Math.Min(300.0, vm.DualSortVideoDurationMs / 1000.0 * 0.25));
+            double deltaSec = (dx / (width * 0.75)) * seekFactor;
+            long targetMs = Math.Clamp(_dualSortSwipeInitialMs + (long)(deltaSec * 1000.0), 0, vm.DualSortVideoDurationMs);
+            _dualSortSwipeTargetMs = targetMs;
+
+            string icon = deltaSec >= 0 ? "⏩" : "⏪";
+            string sign = deltaSec >= 0 ? "+" : "";
+            string timeText = $"{VideoMetadataParser.FormatDuration(targetMs)} ({sign}{(int)deltaSec}s)";
+            vm.ShowDualSortGestureHud(icon, timeText, (double)targetMs / Math.Max(1, vm.DualSortVideoDurationMs));
+            e.Handled = true;
+        }
+    }
+
+    private void OnDualSortVideoPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_isDualSortSwiping) return;
+        bool wasThresholdReached = _isDualSortSwipeThresholdReached;
+        var swipeType = _dualSortSwipeType;
+        long targetMs = _dualSortSwipeTargetMs;
+
+        _isDualSortSwiping = false;
+        _isDualSortSwipeThresholdReached = false;
+        _dualSortSwipeType = DualSortSwipeType.None;
+
+        if (DataContext is not MainViewModel vm || !vm.IsDualSortPreviewVisible) return;
+
+        if (wasThresholdReached)
+        {
+            if (swipeType == DualSortSwipeType.Seek)
+            {
+                vm.SeekDualSortVideoToMs(targetMs);
+            }
+            e.Handled = true;
+        }
+    }
+
+    private void OnDualSortVideoPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        _isDualSortSwiping = false;
+        _isDualSortSwipeThresholdReached = false;
+        _dualSortSwipeType = DualSortSwipeType.None;
+    }
+
     private void OnDualSortVideoTapped(object? sender, TappedEventArgs e)
     {
-        if (DataContext is MainViewModel vm && vm.IsDualSortPreviewVisible && vm.IsDualSortVideoSeekable)
+        if (_isDualSortSwipeThresholdReached) return;
+
+        if (DataContext is MainViewModel vm && vm.IsDualSortPreviewVisible)
         {
-            vm.ToggleDualSortVideoPlayPauseCommand.Execute(null);
-            vm.DualSortControlsOpacity = 1.0;
+            // Tap vào giữa màn hình để Ẩn / Hiện thanh công cụ khi ở True Full Screen
+            vm.ToggleDualSortControlsOverlay();
             e.Handled = true;
         }
     }
@@ -4019,18 +4165,28 @@ public partial class MainView : UserControl
     {
         if (DataContext is MainViewModel vm && vm.IsDualSortPreviewVisible && vm.IsDualSortVideoSeekable)
         {
-            if (vm.IsDualSortTrueFullScreen)
-            {
-                vm.ToggleDualSortTrueFullScreenCommand.Execute(null);
-            }
-            else
-            {
-                vm.ToggleDualSortPreviewMaximizeCommand.Execute(null);
-            }
-            vm.DualSortControlsOpacity = 1.0;
+            // Double tap để Play / Pause nhanh chuẩn Player
+            vm.ToggleDualSortVideoPlayPauseCommand.Execute(null);
             e.Handled = true;
         }
     }
+
+    private void OnDualSortControlsPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            vm.ResetAutoHideControlsTimer();
+        }
+    }
+
+    private void OnDualSortControlsPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            vm.ResetAutoHideControlsTimer();
+        }
+    }
+    #endregion
 
     private void OnDualSortVideoPointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
