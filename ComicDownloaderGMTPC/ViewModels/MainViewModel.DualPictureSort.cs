@@ -3005,11 +3005,12 @@ public partial class MainViewModel
                                 item.UpdateDimensions(nativeW, nativeH);
                             });
 
+                            int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
                             int bufW = vW;
                             int bufH = vH;
-                            if (bufW > 1280 || bufH > 1280)
+                            if (bufW > maxDim || bufH > maxDim)
                             {
-                                double scale = 1280.0 / Math.Max(bufW, bufH);
+                                double scale = (double)maxDim / Math.Max(bufW, bufH);
                                 bufW = Math.Max(2, (int)Math.Round(bufW * scale));
                                 bufH = Math.Max(2, (int)Math.Round(bufH * scale));
                                 bufW = (bufW + 1) & ~1;

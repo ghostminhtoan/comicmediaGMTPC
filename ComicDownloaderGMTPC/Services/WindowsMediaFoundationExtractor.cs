@@ -512,34 +512,96 @@ public static class WindowsMediaFoundationExtractor
 
                                     if (probeCbLength >= 16)
                                     {
+                                        // Kiểm tra xem sau khi decode 1 sample, Media Type của SourceReader đã cập nhật kích thước chuẩn chưa
+                                        try
+                                        {
+                                            int hrCur2 = reader.GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, out IMFMediaType currentType2);
+                                            if (hrCur2 == 0 && currentType2 != null)
+                                            {
+                                                try
+                                                {
+                                                    int hrSize2 = currentType2.GetUINT64(MF_MT_FRAME_SIZE, out ulong packedSize2);
+                                                    if (hrSize2 == 0 && packedSize2 > 0)
+                                                    {
+                                                        int w2 = (int)(packedSize2 >> 32);
+                                                        int h2 = (int)(packedSize2 & 0xFFFFFFFF);
+                                                        if (w2 > 0 && h2 > 0)
+                                                        {
+                                                            videoW = w2;
+                                                            videoH = h2;
+                                                        }
+                                                    }
+                                                    int hrStride2 = currentType2.GetUINT32(MF_MT_DEFAULT_STRIDE, out uint rawStride2);
+                                                    if (hrStride2 == 0 && rawStride2 != 0)
+                                                    {
+                                                        defaultStride = unchecked((int)rawStride2);
+                                                    }
+                                                }
+                                                finally
+                                                {
+                                                    Marshal.ReleaseComObject(currentType2);
+                                                }
+                                            }
+                                        }
+                                        catch { }
+
+                                        // Nhận diện kích thước thông minh dựa trên dung lượng bộ đệm uncompressed RGB32
                                         if (videoW <= 0 || videoH <= 0)
                                         {
                                             int totalPixels = probeCbLength / 4;
-                                            if (totalPixels == 1920 * 1088 || totalPixels == 1920 * 1080) { videoW = 1920; videoH = 1080; }
-                                            else if (totalPixels == 1080 * 1920) { videoW = 1080; videoH = 1920; }
-                                            else if (totalPixels == 1280 * 720) { videoW = 1280; videoH = 720; }
-                                            else if (totalPixels == 720 * 1280) { videoW = 720; videoH = 1280; }
-                                            else if (totalPixels == 960 * 540) { videoW = 960; videoH = 540; }
-                                            else if (totalPixels == 540 * 960) { videoW = 540; videoH = 960; }
-                                            else if (totalPixels == 854 * 480) { videoW = 854; videoH = 480; }
-                                            else if (totalPixels == 480 * 854) { videoW = 480; videoH = 854; }
-                                            else if (totalPixels == 640 * 360) { videoW = 640; videoH = 360; }
-                                            else if (totalPixels == 360 * 640) { videoW = 360; videoH = 640; }
-                                            else if (totalPixels == 480 * 270) { videoW = 480; videoH = 270; }
-                                            else if (totalPixels == 270 * 480) { videoW = 270; videoH = 480; }
+                                            if (totalPixels >= 1920 * 1080)
+                                            {
+                                                videoW = 1920;
+                                                videoH = 1080;
+                                            }
+                                            else if (totalPixels >= 1280 * 720)
+                                            {
+                                                videoW = 1280;
+                                                videoH = 720;
+                                            }
+                                            else if (totalPixels >= 960 * 540)
+                                            {
+                                                videoW = 960;
+                                                videoH = 540;
+                                            }
+                                            else if (totalPixels >= 854 * 480)
+                                            {
+                                                videoW = 854;
+                                                videoH = 480;
+                                            }
+                                            else if (totalPixels >= 640 * 360)
+                                            {
+                                                videoW = 640;
+                                                videoH = 360;
+                                            }
                                             else
                                             {
-                                                videoW = (int)Math.Round(Math.Sqrt(totalPixels * 16.0 / 9.0));
+                                                int calcW = (int)Math.Round(Math.Sqrt(totalPixels * 16.0 / 9.0));
+                                                // Luôn căn chỉnh width về bội số của 16 (macroblock alignment) để không bao giờ bị lệch ma trận stride
+                                                calcW = (calcW + 15) & ~15;
+                                                videoW = Math.Max(16, calcW);
                                                 videoH = totalPixels / Math.Max(1, videoW);
                                             }
                                         }
 
+                                        // Nếu videoH là 1088 (H.264 macroblock 16x16 padding cho 1080p), chuẩn hóa về 1080p
+                                        if (videoH == 1088)
+                                        {
+                                            videoH = 1080;
+                                        }
+
+                                        // Tính Stride chuẩn xác tuyệt đối từ độ dài buffer thực tế
                                         if (videoH > 0 && defaultStride == 0)
                                         {
-                                            int calcStride = probeCbLength / videoH;
+                                            int divisor = (videoH == 1080 && probeCbLength % 1088 == 0) ? 1088 : videoH;
+                                            int calcStride = probeCbLength / divisor;
                                             if (calcStride >= videoW * 4)
                                             {
                                                 defaultStride = calcStride;
+                                            }
+                                            else
+                                            {
+                                                defaultStride = videoW * 4;
                                             }
                                         }
                                     }
@@ -782,6 +844,15 @@ public static class WindowsMediaFoundationExtractor
                             using var frameLock = targetBitmap.Lock();
 
                             int srcStride = _stride > 0 ? _stride : (_videoW * 4);
+                            // Đảm bảo srcStride không vượt quá dung lượng buffer thực tế
+                            if ((long)(_videoH - 1) * srcStride + (long)_videoW * 4 > cbLength)
+                            {
+                                int fallbackStride = cbLength / _videoH;
+                                if (fallbackStride >= _videoW * 4)
+                                {
+                                    srcStride = fallbackStride;
+                                }
+                            }
 
                             // 1. Tối ưu siêu tốc GPU (0.1ms, 0% CPU): 64-bit vector copy từng hàng kèm ép Alpha = 0xFF (255 Opaque)
                             // Hỗ trợ cả Bottom-Up lẫn Top-Down DIB bitmap một cách hoàn hảo
@@ -823,27 +894,37 @@ public static class WindowsMediaFoundationExtractor
                             }
 
                             // 2. Dự phòng khi kích thước khác nhau: Scale nhanh bằng SkiaSharp (SKAlphaType.Opaque)
-                            var srcInfo = new SKImageInfo(_videoW, _videoH, SKColorType.Bgra8888, SKAlphaType.Opaque);
-                            using var srcBmp = new SKBitmap();
-                            srcBmp.InstallPixels(srcInfo, pData, srcStride);
-
-                            var dstInfo = new SKImageInfo(targetW, targetH, SKColorType.Bgra8888, SKAlphaType.Opaque);
-                            using var dstSurface = SKSurface.Create(dstInfo, frameLock.Address, frameLock.RowBytes);
-                            if (dstSurface != null)
+                            // BẢO VỆ CHỐNG CRASH 0xc0000005: Kiểm tra dung lượng buffer trước khi cho SkiaSharp đọc
+                            long requiredBytes = (long)(_videoH - 1) * srcStride + (long)_videoW * 4;
+                            if (cbLength >= requiredBytes)
                             {
-                                var canvas = dstSurface.Canvas;
-                                using var paint = new SKPaint { IsAntialias = false };
-                                if (_isBottomUp)
+                                try
                                 {
-                                    canvas.Save();
-                                    canvas.Scale(1, -1, 0, targetH / 2.0f);
-                                    canvas.DrawBitmap(srcBmp, new SKRect(0, 0, _videoW, _videoH), new SKRect(0, 0, targetW, targetH), paint);
-                                    canvas.Restore();
+                                    var srcInfo = new SKImageInfo(_videoW, _videoH, SKColorType.Bgra8888, SKAlphaType.Opaque);
+                                    using var srcBmp = new SKBitmap();
+                                    srcBmp.InstallPixels(srcInfo, pData, srcStride);
+
+                                    var dstInfo = new SKImageInfo(targetW, targetH, SKColorType.Bgra8888, SKAlphaType.Opaque);
+                                    using var dstSurface = SKSurface.Create(dstInfo, frameLock.Address, frameLock.RowBytes);
+                                    if (dstSurface != null)
+                                    {
+                                        var canvas = dstSurface.Canvas;
+                                        using var paint = new SKPaint { IsAntialias = false };
+                                        if (_isBottomUp)
+                                        {
+                                            canvas.Save();
+                                            canvas.Scale(1, -1, 0, targetH / 2.0f);
+                                            canvas.DrawBitmap(srcBmp, new SKRect(0, 0, _videoW, _videoH), new SKRect(0, 0, targetW, targetH), paint);
+                                            canvas.Restore();
+                                        }
+                                        else
+                                        {
+                                            canvas.DrawBitmap(srcBmp, new SKRect(0, 0, _videoW, _videoH), new SKRect(0, 0, targetW, targetH), paint);
+                                        }
+                                    }
+                                    return true;
                                 }
-                                else
-                                {
-                                    canvas.DrawBitmap(srcBmp, new SKRect(0, 0, _videoW, _videoH), new SKRect(0, 0, targetW, targetH), paint);
-                                }
+                                catch { }
                             }
 
                             return true;

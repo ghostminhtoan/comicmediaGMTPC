@@ -391,11 +391,12 @@ public partial class LibraryViewModel
                         int vW = player.VideoWidth > 0 ? player.VideoWidth : 1280;
                         int vH = player.VideoHeight > 0 ? player.VideoHeight : 720;
 
+                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
                         int bufW = vW;
                         int bufH = vH;
-                        if (bufW > 1280 || bufH > 1280)
+                        if (bufW > maxDim || bufH > maxDim)
                         {
-                            double scale = 1280.0 / Math.Max(bufW, bufH);
+                            double scale = (double)maxDim / Math.Max(bufW, bufH);
                             bufW = Math.Max(2, (int)Math.Round(bufW * scale));
                             bufH = Math.Max(2, (int)Math.Round(bufH * scale));
                             bufW = (bufW + 1) & ~1;
@@ -425,6 +426,7 @@ public partial class LibraryViewModel
                         {
                             bool useWbA = true;
                             bool isFrameRendering = false;
+                            string lastReportedTimeStr = string.Empty;
                             while (!cts.IsCancellationRequested && _libraryActivePlayer != null)
                             {
                                 try
@@ -434,9 +436,15 @@ public partial class LibraryViewModel
                                         var currentWb = useWbA ? _libraryWbA : _libraryWbB;
                                         if (currentWb != null && !isFrameRendering)
                                         {
-                                            if (OperatingSystem.IsWindows() && _libraryActivePlayer.ReadNextFrameDirect(currentWb, out _))
+                                            long targetAudioMs;
+                                            double curSec = _libraryAudioPlayer?.CurrentPositionSeconds ?? -1;
+                                            long curAudioMs = (long)(curSec * 1000.0);
+                                            targetAudioMs = curAudioMs >= 0 ? curAudioMs : VideoCurrentPlaybackMs;
+
+                                            if (OperatingSystem.IsWindows() && _libraryActivePlayer.ReadNextFrameSynced(targetAudioMs, currentWb, out long frameMs))
                                             {
                                                 isFrameRendering = true;
+                                                VideoCurrentPlaybackMs = frameMs;
                                                 var curRenderedWb = currentWb;
                                                 Dispatcher.UIThread.Post(() =>
                                                 {
@@ -454,28 +462,33 @@ public partial class LibraryViewModel
                                                     }
                                                 }, DispatcherPriority.Render);
 
+                                                string curTimeStr = VideoMetadataParser.FormatDuration(frameMs);
+                                                if (curTimeStr != lastReportedTimeStr && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
+                                                {
+                                                    lastReportedTimeStr = curTimeStr;
+                                                    double pct = VideoDurationMs > 0 ? (double)frameMs / VideoDurationMs * 100.0 : 0;
+                                                    Dispatcher.UIThread.Post(() =>
+                                                    {
+                                                        if (!cts.IsCancellationRequested && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
+                                                        {
+                                                            _isInternalVideoSeekUpdating = true;
+                                                            try
+                                                            {
+                                                                VideoCurrentTimeText = curTimeStr;
+                                                                VideoSeekPosition = pct;
+                                                                VideoSeekTimeText = $"{curTimeStr} / {VideoDurationText}";
+                                                            }
+                                                            finally
+                                                            {
+                                                                _isInternalVideoSeekUpdating = false;
+                                                            }
+                                                        }
+                                                    }, DispatcherPriority.Background);
+                                                }
+
                                                 useWbA = !useWbA;
                                             }
                                         }
-                                    }
-
-                                    double curSec = _libraryAudioPlayer?.CurrentPositionSeconds ?? -1;
-                                    if (curSec >= 0 && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
-                                    {
-                                        long curMs = (long)(curSec * 1000.0);
-                                        Dispatcher.UIThread.Post(() =>
-                                        {
-                                            if (!cts.IsCancellationRequested && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
-                                            {
-                                                VideoCurrentPlaybackMs = curMs;
-                                                VideoCurrentTimeText = VideoMetadataParser.FormatDuration(curMs);
-                                                if (VideoDurationMs > 0)
-                                                {
-                                                    VideoSeekPosition = (double)curMs / VideoDurationMs * 100.0;
-                                                    VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
-                                                }
-                                            }
-                                        });
                                     }
 
                                     double spd = VideoPlaybackSpeed > 0 ? VideoPlaybackSpeed : 1.0;
@@ -523,16 +536,29 @@ public partial class LibraryViewModel
         try { _libraryMpvPlayer?.Dispose(); } catch { }
         _libraryMpvPlayer = null;
 
-        if (OperatingSystem.IsWindows())
-        {
-            try { _libraryActivePlayer?.Dispose(); } catch { }
-        }
+        var activePlayer = _libraryActivePlayer;
         _libraryActivePlayer = null;
+        if (OperatingSystem.IsWindows() && activePlayer != null)
+        {
+            Task.Run(() =>
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    try { activePlayer.Dispose(); } catch { }
+                }
+            });
+        }
 
-        try { _libraryWbA?.Dispose(); } catch { }
-        try { _libraryWbB?.Dispose(); } catch { }
+        var wbA = _libraryWbA;
+        var wbB = _libraryWbB;
         _libraryWbA = null;
         _libraryWbB = null;
+        Task.Run(async () =>
+        {
+            await Task.Delay(100);
+            try { wbA?.Dispose(); } catch { }
+            try { wbB?.Dispose(); } catch { }
+        });
 
         VideoFrameBitmap = null;
         IsInlineVideoPlayerVisible = false;
@@ -589,9 +615,20 @@ public partial class LibraryViewModel
         VideoCurrentPlaybackMs = targetMs;
 
         try { _libraryMpvPlayer?.Seek(targetMs); } catch { }
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() && _libraryActivePlayer != null)
         {
-            try { _libraryActivePlayer?.Seek(targetMs); } catch { }
+            var targetWb = (VideoFrameBitmap == _libraryWbA) ? (_libraryWbB ?? _libraryWbA) : (_libraryWbA ?? _libraryWbB);
+            if (targetWb != null)
+            {
+                if (_libraryActivePlayer.SeekDirect(targetMs, targetWb, out _))
+                {
+                    VideoFrameBitmap = targetWb;
+                }
+            }
+            else
+            {
+                try { _libraryActivePlayer.Seek(targetMs); } catch { }
+            }
         }
         try { _libraryAudioPlayer?.Seek(targetMs / 1000.0); } catch { }
 
@@ -615,6 +652,7 @@ public partial class LibraryViewModel
         try
         {
             _libraryMpvPlayer?.SetMute(IsVideoMuted);
+            _libraryAudioPlayer?.SetMute(IsVideoMuted);
             _libraryAudioPlayer?.SetVolume(IsVideoMuted ? 0 : (int)VideoVolume);
         }
         catch { }
@@ -634,6 +672,7 @@ public partial class LibraryViewModel
         };
         VideoPlaybackSpeed = next;
         try { _libraryMpvPlayer?.SetSpeed(next); } catch { }
+        try { _libraryAudioPlayer?.SetPlaybackRate(next); } catch { }
         ShowVideoGestureHud("⏩", $"{next:0.0}x", next / 2.0, showProgress: false);
     }
 

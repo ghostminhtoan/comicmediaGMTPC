@@ -309,15 +309,15 @@ public partial class VideoPlayerWindow : Window
         _tapDebounceCts?.Cancel();
         _justFinishedSwipe = false;
 
-        // Bỏ qua nếu vừa mở cửa sổ trong vòng 600ms để tránh việc click đúp mở từ danh sách thư viện làm pause video ngay lập tức!
-        if (Environment.TickCount64 - _windowOpenedTick < 600)
-        {
-            e.Handled = true;
-            return;
-        }
-
         if (DataContext is LibraryViewModel vm)
         {
+            // Bỏ qua nếu vừa mở video trong vòng 1000ms để tránh việc click đúp mở từ danh sách thư viện làm pause video ngay lập tức!
+            if (Environment.TickCount64 - vm.LastVideoOpenedTick < 1000)
+            {
+                e.Handled = true;
+                return;
+            }
+
             vm.ToggleVideoPlayPauseCommand.Execute(null);
             e.Handled = true;
         }
