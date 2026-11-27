@@ -82,27 +82,26 @@ public partial class MainView : UserControl
         // Tự động nhận diện Landscape (width > height) vs Portrait (width < height) và tự động căn chỉnh Search Layout
 
         SizeChanged += (s, e) =>
-
         {
-
             if (DataContext is MainViewModel vm && e.NewSize.Width > 0 && e.NewSize.Height > 0)
-
             {
-
                 vm.IsPortraitMode = e.NewSize.Width < e.NewSize.Height;
-
                 vm.UpdateResponsiveThumbnailSize(e.NewSize.Width);
 
+                // Thích ứng real-time khi xoay điện thoại Android hoặc thay đổi kích thước cửa sổ Desktop
+                if (vm.IsDualSortPreviewVisible)
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        UpdateDualSortPopupPosition(new Point(e.NewSize.Width / 2.0, e.NewSize.Height / 2.0));
+                    });
+                }
             }
 
             if (e.NewSize.Width > 0 && e.NewSize.Height > 0)
-
             {
-
                 UpdateSearchLayout(e.NewSize.Width, e.NewSize.Height);
-
             }
-
         };
 
 
@@ -3898,8 +3897,16 @@ public partial class MainView : UserControl
         popup.BorderThickness = new Thickness(1.5);
         popup.CornerRadius = new CornerRadius(8);
 
-        double viewW = this.Bounds.Width > 0 ? this.Bounds.Width : 1200;
-        double viewH = this.Bounds.Height > 0 ? this.Bounds.Height : 850;
+        var container = this.FindControl<Border>("DualSortImageContainer");
+        var img = this.FindControl<Image>("DualSortPreviewImage");
+        if (container != null)
+        {
+            container.CornerRadius = new CornerRadius(4);
+            container.Margin = new Thickness(0, 0, 0, 4);
+        }
+
+        double viewW = this.Bounds.Width > 0 ? this.Bounds.Width : (pos.X > 0 ? pos.X * 2 : 1200);
+        double viewH = this.Bounds.Height > 0 ? this.Bounds.Height : (pos.Y > 0 ? pos.Y * 2 : 850);
 
         bool isPortrait = false;
         if (DataContext is MainViewModel vmItem)
@@ -3913,9 +3920,6 @@ public partial class MainView : UserControl
                 isPortrait = vmItem.DualSortPreviewBitmap.PixelSize.Height > vmItem.DualSortPreviewBitmap.PixelSize.Width;
             }
         }
-
-        var container = this.FindControl<Border>("DualSortImageContainer");
-        var img = this.FindControl<Image>("DualSortPreviewImage");
 
         popup.MaxHeight = Math.Max(280, viewH - 16);
 

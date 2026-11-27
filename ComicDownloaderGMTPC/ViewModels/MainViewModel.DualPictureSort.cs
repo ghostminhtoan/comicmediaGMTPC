@@ -466,19 +466,20 @@ public partial class MainViewModel
     public void ToggleDualSortTrueFullScreen()
     {
         IsDualSortTrueFullScreen = !IsDualSortTrueFullScreen;
-        // Khi bật/tắt True Full Screen: Mặc định luôn show tool trước và tự động ẩn sau 3.5s nếu là True Full Screen
-        IsDualSortControlsOverlayVisible = true;
+        // Khi bật True Full Screen: Mặc định ẩn toàn bộ công cụ ngay từ đầu theo yêu cầu người dùng, khi tap / hold thì mới show
+        IsDualSortControlsOverlayVisible = !IsDualSortTrueFullScreen;
         if (IsDualSortTrueFullScreen && !IsDualSortPreviewMaximized)
         {
             ToggleDualSortPreviewMaximize();
         }
-        if (IsDualSortTrueFullScreen)
+        if (IsDualSortTrueFullScreen && IsDualSortControlsOverlayVisible)
         {
             ResetAutoHideControlsTimer();
         }
         OnPropertyChanged(nameof(DualSortTrueFullScreenIcon));
         OnPropertyChanged(nameof(DualSortTrueFullScreenTooltip));
         OnPropertyChanged(nameof(IsDualSortControlsVisible));
+        OnPropertyChanged(nameof(IsDualSortTopOverlayVisible));
     }
 
     [RelayCommand]
@@ -560,6 +561,8 @@ public partial class MainViewModel
     private bool _isScrubbingDragging = false;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDualSortControlsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsDualSortTopOverlayVisible))]
     private bool _isDualSortControlsOverlayVisible = true;
 
     public bool IsDualSortControlsVisible
@@ -570,6 +573,8 @@ public partial class MainViewModel
             return IsDualSortControlsOverlayVisible;
         }
     }
+
+    public bool IsDualSortTopOverlayVisible => IsDualSortTrueFullScreen && IsDualSortControlsOverlayVisible;
 
     [ObservableProperty]
     private double _dualSortControlsOpacity = 1.0;
@@ -961,6 +966,23 @@ public partial class MainViewModel
         {
             try { _dualSortAudioPlayer?.Resume(); } catch { }
         }
+
+        // Tự động ẩn thông báo thời gian scrubbing preview sau 1.2s
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1200);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!IsScrubbingDragging)
+                    {
+                        IsDualSortScrubbingVisible = false;
+                    }
+                });
+            }
+            catch { }
+        });
     }
 
     [RelayCommand]

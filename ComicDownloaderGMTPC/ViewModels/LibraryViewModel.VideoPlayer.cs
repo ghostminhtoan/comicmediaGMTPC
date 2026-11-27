@@ -1,13 +1,16 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ComicDownloaderGMTPC.Services;
+using ComicDownloaderGMTPC.Views;
 
 namespace ComicDownloaderGMTPC.ViewModels;
 
@@ -113,6 +116,9 @@ public partial class LibraryViewModel
     private CancellationTokenSource? _libraryVideoAutoHideCts;
     private bool _isInternalVideoSeekUpdating = false;
 
+    [ObservableProperty]
+    private bool _isScrubbingDragging = false;
+
     // ==========================================
     // BỘ LỌC MEDIA FILTER TRONG THƯ VIỆN
     // ==========================================
@@ -170,11 +176,35 @@ public partial class LibraryViewModel
 
         PlayingVideoPath = videoPath;
         PlayingVideoTitle = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(videoPath) : title;
-        IsInlineVideoPlayerVisible = true;
         IsVideoControlsVisible = true;
         IsVideoTrueFullScreen = false;
         VideoBrightness = 100.0;
         IsVideoGestureHudVisible = false;
+
+        bool isDesktop = Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
+        IsInlineVideoPlayerVisible = !isDesktop;
+
+        // Trên Desktop: Xem video có cửa sổ riêng biệt VideoPlayerWindow theo yêu cầu của người dùng
+        if (isDesktop && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                var existingWin = desktop.Windows.OfType<VideoPlayerWindow>().FirstOrDefault(w => w.IsVisible);
+                if (existingWin != null)
+                {
+                    existingWin.Activate();
+                    existingWin.Focus();
+                }
+                else
+                {
+                    var videoWin = new VideoPlayerWindow
+                    {
+                        DataContext = this
+                    };
+                    videoWin.Show();
+                }
+            });
+        }
 
         long durMs = VideoThumbnailService.GetVideoDurationMs(videoPath);
         string durText = VideoMetadataParser.FormatDuration(durMs);
@@ -271,20 +301,20 @@ public partial class LibraryViewModel
                                         useWbA = !useWbA;
                                         Dispatcher.UIThread.Post(() =>
                                         {
-                                            if (!cts.IsCancellationRequested && IsInlineVideoPlayerVisible)
+                                            if (!cts.IsCancellationRequested && (IsInlineVideoPlayerVisible || isDesktop))
                                             {
                                                 VideoFrameBitmap = currentWb;
                                             }
                                         }, DispatcherPriority.Render);
                                     }
 
-                                    // Cập nhật vị trí phát
+                                    // Cập nhật vị trí phát (chỉ khi người dùng không đang kéo thả Slider)
                                     long curMs = _libraryMpvPlayer.CurrentPositionMs;
-                                    if (curMs >= 0 && !_isInternalVideoSeekUpdating)
+                                    if (curMs >= 0 && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
                                     {
                                         Dispatcher.UIThread.Post(() =>
                                         {
-                                            if (!cts.IsCancellationRequested && !_isInternalVideoSeekUpdating)
+                                            if (!cts.IsCancellationRequested && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
                                             {
                                                 VideoCurrentPlaybackMs = curMs;
                                                 VideoCurrentTimeText = VideoMetadataParser.FormatDuration(curMs);

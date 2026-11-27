@@ -459,7 +459,7 @@ public sealed class MpvVideoPlayerService : IDisposable
             {
                 string resolvedFormat = !string.IsNullOrEmpty(format)
                     ? format
-                    : (OperatingSystem.IsAndroid() ? "rgba" : "bgr0");
+                    : (OperatingSystem.IsAndroid() ? "rgba" : "bgra");
                 nuint actualStride = stride > 0 ? stride : (nuint)(width * 4);
                 int[] sizeArray = [width, height];
                 nuint[] strideArray = [actualStride]; // BẮT BUỘC size_t 64-bit trên Win64/Linux64!

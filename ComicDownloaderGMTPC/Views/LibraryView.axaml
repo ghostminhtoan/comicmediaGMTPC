@@ -1115,6 +1115,7 @@
                                     Value="{Binding VideoSeekPosition, Mode=TwoWay}"
                                     VerticalAlignment="Center" Height="24"
                                     PointerPressed="OnLibraryVideoSliderPointerPressed"
+                                    PointerMoved="OnLibraryVideoSliderPointerMoved"
                                     PointerReleased="OnLibraryVideoSliderPointerReleased"
                                     PointerCaptureLost="OnLibraryVideoSliderPointerCaptureLost"
                                     ToolTip.Tip="Kéo hoặc click để tua video" />

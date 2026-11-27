@@ -346,6 +346,21 @@ public class MainActivity : AvaloniaMainActivity
 
             base.OnCreate(savedInstanceState);
 
+            try
+            {
+                if (Window != null)
+                {
+                    Window.SetBackgroundDrawable(new global::Android.Graphics.Drawables.ColorDrawable(global::Android.Graphics.Color.ParseColor("#060B14")));
+                    if (global::Android.OS.Build.VERSION.SdkInt >= global::Android.OS.BuildVersionCodes.P && Window.Attributes != null)
+                    {
+#pragma warning disable CA1416
+                        Window.Attributes.LayoutInDisplayCutoutMode = global::Android.Views.LayoutInDisplayCutoutMode.ShortEdges;
+#pragma warning restore CA1416
+                    }
+                }
+            }
+            catch { }
+
 
 
         }
@@ -469,7 +484,8 @@ public class MainActivity : AvaloniaMainActivity
                             {
                                 if (Window?.Attributes != null)
                                 {
-                                    Window.Attributes.LayoutInDisplayCutoutMode = global::Android.Views.LayoutInDisplayCutoutMode.Default;
+                                    // Luôn giữ ShortEdges khi xoay ngang/dọc để tránh tuyệt đối letterbox viền trắng ở camera cutout notch
+                                    Window.Attributes.LayoutInDisplayCutoutMode = global::Android.Views.LayoutInDisplayCutoutMode.ShortEdges;
                                 }
                             }
 
