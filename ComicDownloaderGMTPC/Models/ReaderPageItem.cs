@@ -199,26 +199,15 @@ public partial class ReaderPageItem : ObservableObject
         catch { }
         AnimationPlayer = null;
 
-        var old = Image;
+        // Gỡ bỏ tham chiếu Bitmap trên UI thread để Image control ngắt binding an toàn.
+        // Tuyệt đối KHÔNG tự ý gọi old.Dispose() trên background thread vì trên Android/Skia,
+        // GPU Render Thread có thể đang bind/vẽ texture. Việc giải phóng thủ công con trỏ native
+        // sẽ gây lỗi truy cập bộ nhớ SIGSEGV (SEGV_MAPERR) làm văng app tức thì!
+        // Hãy để .NET GC và Avalonia Finalizer tự thu dọn an toàn 100% khi GPU pipeline đã giải phóng texture.
         Image = null;
         IsLoaded = false;
         IsLoading = false;
         IsLoadFailed = false;
         ErrorMessage = null;
-
-        if (old != null)
-        {
-            // Trì hoãn việc giải phóng Bitmap để Avalonia Render Pipeline kịp gỡ bỏ control khỏi frame vẽ,
-            // triệt tiêu 100% ObjectDisposedException khi RenderCore/MeasurePass đang chạy
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await Task.Delay(200);
-                    old.Dispose();
-                }
-                catch { }
-            });
-        }
     }
 }

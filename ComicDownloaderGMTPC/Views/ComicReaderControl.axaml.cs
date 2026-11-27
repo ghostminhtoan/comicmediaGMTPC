@@ -2385,9 +2385,11 @@ public partial class ComicReaderControl : UserControl
                 double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
                 if (maxY <= 0) return;
 
-                // Đồng bộ siêu mượt nếu sv.Offset.Y bị xê dịch bởi layout hoặc thao tác người dùng (ngưỡng 4px chống giật nảy)
+                // Đồng bộ siêu mượt nếu sv.Offset.Y bị xê dịch bởi thao tác người dùng (vuốt chạm, kéo thanh cuộn)
+                // Tuyệt đối không giật ngược ở ngưỡng nhỏ (như 4px) vì độ trễ layout pass của Avalonia sẽ gây giật nảy hãm ngược (shake)
+                long now = Environment.TickCount64;
                 double diffY = Math.Abs(sv.Offset.Y - _subpixelScrollOffsetY);
-                if (diffY > 4.0)
+                if ((now - _lastUserScrollInputTick < 500 && diffY > 30.0) || diffY > 150.0)
                 {
                     _subpixelScrollOffsetY = sv.Offset.Y;
                 }
@@ -2496,9 +2498,11 @@ public partial class ComicReaderControl : UserControl
                 double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
                 if (maxX <= 0) return;
 
-                // Đồng bộ siêu mượt nếu sv.Offset.X bị xê dịch bởi layout hoặc thao tác người dùng (ngưỡng 4px chống giật nảy)
+                // Đồng bộ siêu mượt nếu sv.Offset.X bị xê dịch bởi thao tác người dùng (vuốt chạm, kéo thanh cuộn)
+                // Tuyệt đối không giật ngược ở ngưỡng nhỏ (như 4px) vì độ trễ layout pass của Avalonia sẽ gây giật nảy hãm ngược (shake)
+                long nowH = Environment.TickCount64;
                 double diffX = Math.Abs(sv.Offset.X - _subpixelScrollOffsetX);
-                if (diffX > 4.0)
+                if ((nowH - _lastUserScrollInputTick < 500 && diffX > 30.0) || diffX > 150.0)
                 {
                     _subpixelScrollOffsetX = sv.Offset.X;
                 }
