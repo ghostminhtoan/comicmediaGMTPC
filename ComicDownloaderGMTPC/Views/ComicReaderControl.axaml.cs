@@ -2736,6 +2736,27 @@ public partial class ComicReaderControl : UserControl
         }
     }
 
+    /// <summary>
+    /// Xử lý click Nút cuộn (Button 6) trực tiếp trên thanh công cụ để bật/tắt nút cuộn rảnh tay
+    /// </summary>
+    private void OnToolbarAutoScrollButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (_isAutoScrollActive || (DataContext is ComicReaderViewModel vm && vm.IsAutoScrolling))
+        {
+            DeactivateAutoScrollHelper();
+            if (DataContext is ComicReaderViewModel vmStop && vmStop.IsAutoScrolling)
+            {
+                vmStop.StopAutoScroll();
+            }
+        }
+        else
+        {
+            double top = Bounds.Height > 0 ? Bounds.Height / 2.0 : 300.0;
+            double right = Bounds.Width > 0 ? Bounds.Width - 40.0 : 400.0;
+            ActivateAutoScrollHelper(new Point(right, top));
+        }
+    }
+
     // =========================================================================
     // XỬ LÝ KÉO KHUNG CẮT LỀ MARGIN CROP (BUTTON 4)
     // =========================================================================
@@ -3906,27 +3927,8 @@ public partial class ComicReaderControl : UserControl
 
         Point pos = e.GetPosition(this);
 
-        // 3. Khởi động Timer Hold Tap cho Android Touch (bỏ hardcode, hỗ trợ mọi vị trí chạm giữ trên màn hình đọc)
-        if ((e.Pointer.Type == PointerType.Touch || OperatingSystem.IsAndroid()) && DataContext is ComicReaderViewModel vmTouch && vmTouch.IsScrollMode)
-        {
-            double w = Bounds.Width;
-            double h = Bounds.Height;
-            bool isEligibleArea = w > 0 && h > 0 && pos.Y >= 20.0 && pos.Y <= h - 20.0;
-            if (isEligibleArea)
-            {
-                _holdScrollCandidatePoint = pos;
-                _holdScrollTimer.Stop();
-                _holdScrollTimer.Start();
-            }
-            else
-            {
-                _holdScrollTimer.Stop();
-            }
-        }
-        else
-        {
-            _holdScrollTimer.Stop();
-        }
+        // 3. Trên Android: Bỏ qua việc hold tap để bật nút cuộn vì đã có nút cuộn trực tiếp trên thanh công cụ
+        _holdScrollTimer.Stop();
         long now = Environment.TickCount64;
 
         long pinchElapsed = now - _lastPinchEndTick;

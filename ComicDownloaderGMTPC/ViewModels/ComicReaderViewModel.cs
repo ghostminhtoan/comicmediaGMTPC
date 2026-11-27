@@ -607,86 +607,46 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     [NotifyPropertyChangedFor(nameof(ToolbarArrowIconText))]
 
-    private int _toolbarPageIndex = 0; // 0: "1-5", 1: "6-10", 2: "11"
-
-
+    private int _toolbarPageIndex = 0; // 0: "1-7", 1: "8-14"
 
     public bool IsToolbarPageOne => ToolbarPageIndex == 0;
-
     public bool IsToolbarPageTwo => ToolbarPageIndex == 1;
-
-    public bool IsToolbarPageThree => ToolbarPageIndex == 2;
-
-
+    public bool IsToolbarPageThree => false;
 
     public string ToolbarPageIndicatorText => ToolbarPageIndex switch
-
     {
-
-        0 => "1-5",
-
-        1 => "6-10",
-
-        _ => "11"
-
+        0 => "1-7",
+        _ => "8-14"
     };
 
 
 
     public string ToolbarArrowIconText => ToolbarPageIndex switch
-
     {
-
         0 => "❯",
-
-        1 => "❯",
-
         _ => "❮"
-
     };
 
-
-
     [RelayCommand]
-
     public void ToggleToolbarPage()
-
     {
-
-        SetToolbarPageIndex((ToolbarPageIndex + 1) % 3);
-
+        SetToolbarPageIndex((ToolbarPageIndex + 1) % 2);
     }
-
-
 
     public void NextToolbarPage()
-
     {
-
-        SetToolbarPageIndex((ToolbarPageIndex + 1) % 3);
-
+        SetToolbarPageIndex((ToolbarPageIndex + 1) % 2);
     }
-
-
 
     public void PrevToolbarPage()
-
     {
-
-        SetToolbarPageIndex((ToolbarPageIndex + 2) % 3);
-
+        SetToolbarPageIndex((ToolbarPageIndex + 1) % 2);
     }
 
-
-
     public void SetToolbarPageIndex(int index)
-
     {
-
-        int clamped = (index % 3 + 3) % 3;
-
+        int clamped = (index % 2 + 2) % 2;
         if (ToolbarPageIndex == clamped) return;
-
         ToolbarPageIndex = clamped;
 
         if (!IsMarginEditorOpen)
@@ -2838,6 +2798,7 @@ public partial class ComicReaderViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AutoScrollButtonText))]
     [NotifyPropertyChangedFor(nameof(AutoScrollButtonBg))]
+    [NotifyPropertyChangedFor(nameof(AutoScrollToolbarBorderBrush))]
     private bool _isAutoScrolling;
 
     [ObservableProperty]
@@ -2848,6 +2809,7 @@ public partial class ComicReaderViewModel : ViewModelBase
 
     public string AutoScrollButtonText => IsAutoScrolling ? "⏸ Dừng Cuộn" : "▶ Tự Cuộn";
     public string AutoScrollButtonBg => IsAutoScrolling ? "#DC2626" : "#1E293B";
+    public string AutoScrollToolbarBorderBrush => IsAutoScrolling ? "#22C55E" : "#475569";
 
     [RelayCommand]
     public void ToggleAutoScroll()

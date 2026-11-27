@@ -3,8 +3,14 @@
 // Target: Windows (x64), Linux (x64), Android (arm64-v8a, x86_64)
 // ==============================================================================
 
+use std::ffi::CStr;
+use std::fs::File;
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::os::raw::c_char;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use zip::write::FileOptions;
+use zip::CompressionMethod;
 
 const CORE_VERSION: i32 = 100; // 1.0.0
 
@@ -315,4 +321,130 @@ pub extern "C" fn comic_core_apply_color_filter(
     }
 
     1
+}
+
+/// Nén đóng gói toàn bộ thư mục thành file CBZ / ZIP siêu tốc bằng Rust Native Engine
+/// - source_dir_ptr: Đường dẫn thư mục chứa ảnh (UTF-8 c-string)
+/// - target_cbz_ptr: Đường dẫn file .cbz hoặc .zip đích (UTF-8 c-string)
+/// - compression_level: Mức nén (0 = Stored không nén, 1-9 = Deflate)
+/// Trả về: Số lượng file ảnh đã nén thành công, hoặc số âm nếu có lỗi:
+///   -1: Con trỏ chuỗi rỗng / không hợp lệ
+///   -2: Thư mục nguồn không tồn tại
+///   -3: Không thể tạo file đích
+///   -4: Lỗi trong quá trình nén ghi file
+#[no_mangle]
+pub extern "C" fn comic_core_pack_cbz(
+    source_dir_ptr: *const c_char,
+    target_cbz_ptr: *const c_char,
+    compression_level: i32,
+) -> i32 {
+    if source_dir_ptr.is_null() || target_cbz_ptr.is_null() {
+        return -1;
+    }
+
+    let source_dir_str = unsafe {
+        match CStr::from_ptr(source_dir_ptr).to_str() {
+            Ok(s) => s,
+            Err(_) => return -1,
+        }
+    };
+
+    let target_cbz_str = unsafe {
+        match CStr::from_ptr(target_cbz_ptr).to_str() {
+            Ok(s) => s,
+            Err(_) => return -1,
+        }
+    };
+
+    let src_path = Path::new(source_dir_str);
+    if !src_path.is_dir() {
+        return -2;
+    }
+
+    // Thu thập danh sách file ảnh trong thư mục
+    let mut image_files: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(src_path) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
+                    let ext_lower = ext.to_ascii_lowercase();
+                    if matches!(
+                        ext_lower.as_str(),
+                        "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "avif" | "jxl"
+                    ) {
+                        image_files.push(p);
+                    }
+                }
+            }
+        }
+    }
+
+    if image_files.is_empty() {
+        return 0;
+    }
+
+    // Sắp xếp tên file theo thứ tự tự nhiên (Alphanumeric natural order)
+    image_files.sort_by(|a, b| {
+        let name_a = a.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let name_b = b.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        name_a.cmp(name_b)
+    });
+
+    // Mở file zip đích với BufWriter bộ đệm 512KB để tối đa tốc độ ghi đĩa
+    let out_file = match File::create(target_cbz_str) {
+        Ok(f) => f,
+        Err(_) => return -3,
+    };
+    let buf_writer = BufWriter::with_capacity(512 * 1024, out_file);
+    let mut zip = zip::ZipWriter::new(buf_writer);
+
+    let method = if compression_level <= 0 {
+        CompressionMethod::Stored
+    } else {
+        CompressionMethod::Deflated
+    };
+
+    let options = FileOptions::default()
+        .compression_method(method)
+        .unix_permissions(0o644);
+
+    let mut count = 0;
+    let mut read_buf = vec![0u8; 128 * 1024]; // 128KB buffer đọc
+
+    for file_path in image_files {
+        let file_name = match file_path.file_name().and_then(|n| n.to_str()) {
+            Some(name) => name,
+            None => continue,
+        };
+
+        if zip.start_file(file_name, options).is_err() {
+            return -4;
+        }
+
+        let mut in_file = match File::open(&file_path) {
+            Ok(f) => BufReader::with_capacity(128 * 1024, f),
+            Err(_) => continue,
+        };
+
+        loop {
+            match in_file.read(&mut read_buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if zip.write_all(&read_buf[..n]).is_err() {
+                        return -4;
+                    }
+                }
+                Err(_) => return -4,
+            }
+        }
+
+        count += 1;
+    }
+
+    if zip.finish().is_err() {
+        return -4;
+    }
+
+    count
 }

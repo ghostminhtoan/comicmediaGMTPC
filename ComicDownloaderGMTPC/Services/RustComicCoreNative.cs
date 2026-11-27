@@ -160,6 +160,31 @@ public static partial class RustComicCoreNative
         }
     }
 
+    /// <summary>
+    /// Nén đóng gói toàn bộ thư mục thành file CBZ / ZIP siêu tốc bằng nhân Rust Native Core Engine
+    /// </summary>
+    /// <param name="sourceDir">Thư mục chứa các file ảnh truyện</param>
+    /// <param name="targetCbzPath">Đường dẫn file .cbz hoặc .zip đích</param>
+    /// <param name="compressionLevel">Mức nén (0 = Stored không nén, 1-9 = Deflate, mặc định 6)</param>
+    /// <returns>Số lượng file ảnh đã nén thành công, hoặc số âm nếu có lỗi</returns>
+    public static int PackCbz(string sourceDir, string targetCbzPath, int compressionLevel = 6)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(sourceDir) || string.IsNullOrWhiteSpace(targetCbzPath))
+        {
+            return -1;
+        }
+
+        try
+        {
+            return NativeMethods.comic_core_pack_cbz(sourceDir, targetCbzPath, compressionLevel);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[RUST CORE] Lỗi khi pack CBZ: {ex.Message}");
+            return -99;
+        }
+    }
+
     private static partial class NativeMethods
     {
         [LibraryImport(LibName, EntryPoint = "comic_core_version")]
@@ -193,5 +218,11 @@ public static partial class RustComicCoreNative
             float contrast,
             int invert,
             int grayscale);
+
+        [LibraryImport(LibName, EntryPoint = "comic_core_pack_cbz", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial int comic_core_pack_cbz(
+            string sourceDir,
+            string targetCbz,
+            int compressionLevel);
     }
 }

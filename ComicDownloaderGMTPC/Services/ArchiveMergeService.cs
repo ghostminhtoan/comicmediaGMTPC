@@ -1235,7 +1235,17 @@ public class ArchiveMergeService
                             : Path.Combine(Path.GetDirectoryName(baseFilePath)!, $"{Path.GetFileNameWithoutExtension(baseFilePath)}_updated{ext}");
                     }
 
-                    ZipFile.CreateFromDirectory(extractDir, tempArchiveOut, CompressionLevel.Fastest, false);
+                    // Tối ưu hóa đóng gói siêu tốc bằng nhân Rust Native Core Engine (Zero-GC / Fast Stream)
+                    bool packedByRust = false;
+                    if (RustComicCoreNative.IsAvailable)
+                    {
+                        int res = RustComicCoreNative.PackCbz(extractDir, tempArchiveOut, 4);
+                        if (res > 0) packedByRust = true;
+                    }
+                    if (!packedByRust)
+                    {
+                        ZipFile.CreateFromDirectory(extractDir, tempArchiveOut, CompressionLevel.Fastest, false);
+                    }
 
                     if (overwriteOriginal)
                     {

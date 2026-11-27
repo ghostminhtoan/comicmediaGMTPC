@@ -1072,12 +1072,12 @@
                         BorderBrush="#374151"
                         BorderThickness="0,0,0,1"
                         Padding="6,4"
-                        ToolTip.Tip="Vuốt ngang (Swipe trái/phải) trên thanh này để chuyển giữa Button 1-5 và Button 6-10">
+                        ToolTip.Tip="Vuốt ngang (Swipe trái/phải) trên thanh này để chuyển giữa Button 1-7 và Button 8-14">
                     <Grid ColumnDefinitions="*, Auto">
 
-                        <!-- TRANG 1: BUTTON 1 -> BUTTON 5 -->
+                        <!-- TRANG 1: BUTTON 1 -> BUTTON 7 -->
                         <UniformGrid Grid.Column="0"
-                                     Columns="5" Rows="1"
+                                     Columns="7" Rows="1"
                                      IsVisible="{Binding IsToolbarPageOne}">
 
                             <!-- BUTTON 1: Page scrolling -->
@@ -1138,17 +1138,27 @@
                                 <TextBlock Text="☀" Foreground="#F8FAFC" FontSize="22" FontWeight="Bold"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Button>
-                        </UniformGrid>
 
-                        <!-- TRANG 2: BUTTON 6 -> BUTTON 10 (HIỆN KHI SWIPE SANG PHẢI/TRÁI HOẶC BẤM MŨI TÊN) -->
-                        <UniformGrid Grid.Column="0"
-                                     Columns="5" Rows="1"
-                                     IsVisible="{Binding IsToolbarPageTwo}">
+                            <!-- BUTTON 6: Nút cuộn (Auto-Scroll) - NẰM NGAY BÊN PHẢI NÚT ĐỘ SÁNG -->
+                            <Button Classes="toolbarBtn"
+                                    Click="OnToolbarAutoScrollButtonClick"
+                                    ToolTip.Tip="Button 6: Nút cuộn (Bật / Tắt nút cuộn tự động rảnh tay)">
+                                <Grid Width="34" Height="30">
+                                    <Border BorderBrush="{Binding AutoScrollToolbarBorderBrush}" BorderThickness="1.6" CornerRadius="4" Background="#1E293B">
+                                        <TextBlock Text="📜" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <Border IsVisible="{Binding IsAutoScrolling}"
+                                            Background="#22C55E" CornerRadius="3" Padding="2,0"
+                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-2,0">
+                                        <TextBlock Text="ON" Foreground="#0F172A" FontSize="7.5" FontWeight="ExtraBold" />
+                                    </Border>
+                                </Grid>
+                            </Button>
 
-                            <!-- BUTTON 6: Pinch Zoom & Smart Zoom & Fit Mode -->
+                            <!-- BUTTON 7: Pinch Zoom & Smart Zoom & Fit Mode -->
                             <Button Classes="toolbarBtn"
                                     Command="{Binding OpenZoomPopupCommand}"
-                                    ToolTip.Tip="Button 6: Zoom &amp; Chế độ Fit khung hình (Fit Width / Fit Height / Stretch Full / Zoom 40%..400%)">
+                                    ToolTip.Tip="Button 7: Zoom &amp; Chế độ Fit khung hình (Fit Width / Fit Height / Stretch Full / Zoom 40%..400%)">
                                 <Grid Width="34" Height="30">
                                     <TextBlock Text="🔍" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     <Border Background="#4FC3F7" CornerRadius="3" Padding="2,0"
@@ -1157,21 +1167,27 @@
                                     </Border>
                                 </Grid>
                             </Button>
+                        </UniformGrid>
 
-                            <!-- BUTTON 7: Filter (Bộ lọc hình ảnh) -->
+                        <!-- TRANG 2: BUTTON 8 -> BUTTON 14 (HIỆN KHI SWIPE SANG PHẢI/TRÁI HOẶC BẤM MŨI TÊN) -->
+                        <UniformGrid Grid.Column="0"
+                                     Columns="7" Rows="1"
+                                     IsVisible="{Binding IsToolbarPageTwo}">
+
+                            <!-- BUTTON 8: Filter (Bộ lọc hình ảnh) -->
                             <Button Classes="toolbarBtn"
                                     Command="{Binding OpenFilterPopupCommand}"
-                                    ToolTip.Tip="Button 7: Filter (Gray Scale, Auto Contrast, Upscaling, Sharpen, Invert, Blue Light)">
+                                    ToolTip.Tip="Button 8: Filter (Gray Scale, Auto Contrast, Upscaling, Sharpen, Invert, Blue Light)">
                                 <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock Text="🪄" Foreground="{Binding Button7IconTint}" FontSize="18" VerticalAlignment="Center" />
                                     <TextBlock Text="✨" Foreground="{Binding Button7IconTint}" FontSize="11" VerticalAlignment="Top" />
                                 </StackPanel>
                             </Button>
 
-                            <!-- BUTTON 8: Page button area (Cài đặt nút chuyển trang) -->
+                            <!-- BUTTON 9: Page button area (Cài đặt nút chuyển trang) -->
                             <Button Classes="toolbarBtn"
                                     Command="{Binding OpenPageButtonAreaPopupCommand}"
-                                    ToolTip.Tip="Button 8: Page button area (Cài đặt nút chuyển trang)">
+                                    ToolTip.Tip="Button 9: Page button area (Cài đặt phím ảo chuyển trang)">
                                 <StackPanel Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center" Width="28">
                                     <Border Height="2.2" Background="{Binding Button8IconTint}" CornerRadius="1" />
                                     <TextBlock Text="⇕" Foreground="{Binding Button8IconTint}" FontSize="13" FontWeight="ExtraBold"
@@ -1180,10 +1196,21 @@
                                 </StackPanel>
                             </Button>
 
-                            <!-- BUTTON 9: Add bookmark (Thêm dấu trang) -->
+                            <!-- BUTTON 10: Bật/Tắt nhanh phím ảo chuyển trang -->
+                            <Button Classes="toolbarBtn"
+                                    Command="{Binding TogglePageButtonAreaEnabledCommand}"
+                                    ToolTip.Tip="Button 10: Bật / Tắt nhanh vùng phím ảo chuyển trang">
+                                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <TextBlock Text="{Binding PageButtonAreaQuickToggleIcon}" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding PageButtonAreaQuickToggleText}" Foreground="{Binding Button11IconTint}"
+                                               FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <!-- BUTTON 11: Add bookmark (Thêm dấu trang) -->
                             <Button Classes="toolbarBtn"
                                     Command="{Binding OpenAddBookmarkPopupCommand}"
-                                    ToolTip.Tip="Button 9: Add bookmark (Thêm dấu trang kèm ghi chú Memo)">
+                                    ToolTip.Tip="Button 11: Add bookmark (Thêm dấu trang kèm ghi chú Memo)">
                                 <Grid Width="34" Height="30">
                                     <TextBlock Text="🔖" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     <Border Background="#4FC3F7" CornerRadius="7" Width="14" Height="14"
@@ -1194,55 +1221,18 @@
                                 </Grid>
                             </Button>
 
-                            <!-- BUTTON 10: Bookmark list (Danh sách dấu trang) -->
+                            <!-- BUTTON 12: Bookmark list (Danh sách dấu trang) -->
                             <Button Classes="toolbarBtn"
                                     Command="{Binding OpenBookmarkListPopupCommand}"
-                                    ToolTip.Tip="Button 10: Danh sách dấu trang đã lưu">
+                                    ToolTip.Tip="Button 12: Danh sách dấu trang đã lưu">
                                 <Grid Width="36" Height="30">
                                     <TextBlock Text="🔖" FontSize="19" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" />
                                     <TextBlock Text="≡" Foreground="#4FC3F7" FontSize="15" FontWeight="ExtraBold"
                                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,1" />
                                 </Grid>
                             </Button>
-                        </UniformGrid>
 
-                        <!-- TRANG 3: BUTTON 11 (PAGE BUTTON AREA) & TIỆN ÍCH ĐỌC LIỀN MẠCH -->
-                        <UniformGrid Grid.Column="0"
-                                     Columns="5" Rows="1"
-                                     IsVisible="{Binding IsToolbarPageThree}">
-
-                            <!-- BUTTON 11: Page button area (Vùng phím ảo chuyển trang chuẩn ComicScreen) -->
-                            <Button Classes="toolbarBtn"
-                                    Command="{Binding OpenPageButtonAreaPopupCommand}"
-                                    ToolTip.Tip="Button 11: Cài đặt phím ảo chuyển trang (Page button area kiểu ComicScreen)">
-                                <Grid Width="36" Height="30">
-                                    <Border BorderBrush="{Binding Button11IconTint}" BorderThickness="1.5" CornerRadius="4"
-                                            Background="#1E293B">
-                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="📱" FontSize="11" VerticalAlignment="Center" />
-                                            <TextBlock Text="🔘" FontSize="11" Foreground="{Binding Button11IconTint}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border IsVisible="{Binding IsPageButtonAreaEnabled}"
-                                            Background="#4FC3F7" CornerRadius="3" Padding="2,0"
-                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-2,0">
-                                        <TextBlock Text="ON" Foreground="#0F172A" FontSize="7.5" FontWeight="ExtraBold" />
-                                    </Border>
-                                </Grid>
-                            </Button>
-
-                            <!-- BẬT/TẮT NHANH PHÍM ẢO CHUYỂN TRANG -->
-                            <Button Classes="toolbarBtn"
-                                    Command="{Binding TogglePageButtonAreaEnabledCommand}"
-                                    ToolTip.Tip="Bật / Tắt nhanh vùng phím ảo chuyển trang">
-                                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <TextBlock Text="{Binding PageButtonAreaQuickToggleIcon}" FontSize="12" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding PageButtonAreaQuickToggleText}" Foreground="{Binding Button11IconTint}"
-                                               FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-
-                            <!-- CHẾ ĐỘ ĐỌC LIỀN MẠCH / PHÂN CHƯƠNG -->
+                            <!-- BUTTON 13: Đọc liền mạch (Continuous chapters mode) -->
                             <Button Classes="toolbarBtn"
                                     Command="{Binding ToggleContinuousChaptersModeCommand}"
                                     ToolTip.Tip="{Binding ContinuousModeTooltipText}">
@@ -1253,17 +1243,10 @@
                                 </StackPanel>
                             </Button>
 
-                            <!-- NÚT PHÓNG TO / THU NHỎ NHANH -->
-                            <Button Classes="toolbarBtn"
-                                    Command="{Binding SmartDoubleTapZoomCommand}"
-                                    ToolTip.Tip="Chạm đúp phóng to nhanh (Smart Zoom)">
-                                <TextBlock Text="🔍⚡" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Button>
-
-                            <!-- NÚT MỞ MENU MỞ RỘNG (⋮) -->
+                            <!-- BUTTON 14: Menu mở rộng (⋮) -->
                             <Button Classes="toolbarBtn"
                                     Command="{Binding ToggleMoreMenuCommand}"
-                                    ToolTip.Tip="Menu cài đặt nâng cao">
+                                    ToolTip.Tip="Button 14: Menu cài đặt nâng cao">
                                 <TextBlock Text="⋮" Foreground="#E2E8F0" FontSize="18" FontWeight="Bold"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Button>
@@ -1277,7 +1260,7 @@
                                 Foreground="#CBD5E1"
                                 Padding="8,4" CornerRadius="6" Margin="4,0,0,0"
                                 VerticalAlignment="Center"
-                                ToolTip.Tip="Chuyển qua lại giữa các cụm nút 1-5, 6-10 và nút 11 (hoặc vuốt ngang trên thanh công cụ)">
+                                ToolTip.Tip="Chuyển qua lại giữa các cụm nút 1-7 và 8-14 (hoặc vuốt ngang trên thanh công cụ)">
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding ToolbarPageIndicatorText}" Foreground="#4FC3F7" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding ToolbarArrowIconText}" Foreground="#F8FAFC" FontSize="13" FontWeight="ExtraBold" VerticalAlignment="Center" />
