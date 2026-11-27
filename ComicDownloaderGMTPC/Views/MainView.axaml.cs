@@ -458,8 +458,6 @@ public partial class MainView : UserControl
         vm.PropertyChanged -= OnVmPropertyChanged;
     }
 
-    private WindowState? _savedDesktopWindowState;
-
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.IsDualSortPreviewMaximized) ||
@@ -472,50 +470,6 @@ public partial class MainView : UserControl
                 var popup = this.FindControl<Border>("DualSortPreviewPopupBorder");
                 if (popup == null) return;
                 UpdateDualSortPopupPosition(new Point(this.Bounds.Width / 2.0, this.Bounds.Height / 2.0));
-            });
-        }
-
-        if (e.PropertyName == nameof(MainViewModel.IsDualSortPreviewMaximized))
-        {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                if (!OperatingSystem.IsAndroid() && DataContext is MainViewModel vm)
-                {
-                    var topLevel = TopLevel.GetTopLevel(this);
-                    if (topLevel is Window win)
-                    {
-                        if (vm.IsDualSortPreviewMaximized)
-                        {
-                            if (win.WindowState != WindowState.FullScreen)
-                            {
-                                _savedDesktopWindowState = win.WindowState;
-                                win.WindowState = WindowState.FullScreen;
-                            }
-                        }
-                        else
-                        {
-                            if (win.WindowState == WindowState.FullScreen)
-                            {
-                                win.WindowState = _savedDesktopWindowState ?? WindowState.Normal;
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        if (e.PropertyName == nameof(MainViewModel.IsDualSortPreviewVisible))
-        {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                if (!OperatingSystem.IsAndroid() && DataContext is MainViewModel vm && !vm.IsDualSortPreviewVisible)
-                {
-                    var topLevel = TopLevel.GetTopLevel(this);
-                    if (topLevel is Window win && win.WindowState == WindowState.FullScreen)
-                    {
-                        win.WindowState = _savedDesktopWindowState ?? WindowState.Normal;
-                    }
-                }
             });
         }
     }
@@ -4119,6 +4073,9 @@ public partial class MainView : UserControl
         }
     }
 
+    private bool _justFinishedSwipeGesture = false;
+    private System.Threading.CancellationTokenSource? _dualSortTapDebounceCts;
+
     private void OnDualSortVideoPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         if (!_isDualSortSwiping) return;
@@ -4134,6 +4091,7 @@ public partial class MainView : UserControl
 
         if (wasThresholdReached)
         {
+            _justFinishedSwipeGesture = true;
             if (swipeType == DualSortSwipeType.Seek)
             {
                 vm.SeekDualSortVideoToMs(targetMs);
@@ -4147,25 +4105,57 @@ public partial class MainView : UserControl
         _isDualSortSwiping = false;
         _isDualSortSwipeThresholdReached = false;
         _dualSortSwipeType = DualSortSwipeType.None;
+        _justFinishedSwipeGesture = false;
     }
 
     private void OnDualSortVideoTapped(object? sender, TappedEventArgs e)
     {
-        if (_isDualSortSwipeThresholdReached) return;
+        if (_justFinishedSwipeGesture)
+        {
+            _justFinishedSwipeGesture = false;
+            return;
+        }
 
         if (DataContext is MainViewModel vm && vm.IsDualSortPreviewVisible)
         {
-            // Tap vào giữa màn hình để Ẩn / Hiện thanh công cụ khi ở True Full Screen
-            vm.ToggleDualSortControlsOverlay();
+            // Single tap/click: Luôn luôn Show / Hide thanh công cụ (bottom tools)
+            // Dùng debounce 240ms để nếu người dùng Double Click/Tap thì sẽ chỉ kích hoạt Play/Pause chứ không toggle công cụ
+            _dualSortTapDebounceCts?.Cancel();
+            _dualSortTapDebounceCts = new System.Threading.CancellationTokenSource();
+            var ct = _dualSortTapDebounceCts.Token;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(240, ct);
+                    if (!ct.IsCancellationRequested)
+                    {
+                        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            if (!ct.IsCancellationRequested && DataContext is MainViewModel currentVm && currentVm.IsDualSortPreviewVisible)
+                            {
+                                currentVm.ToggleDualSortControlsOverlay();
+                            }
+                        });
+                    }
+                }
+                catch { }
+            });
+
             e.Handled = true;
         }
     }
 
     private void OnDualSortVideoDoubleTapped(object? sender, TappedEventArgs e)
     {
+        // Khi phát hiện Double Tap / Double Click, huỷ ngay Single Tap đang chờ debounce
+        _dualSortTapDebounceCts?.Cancel();
+        _justFinishedSwipeGesture = false;
+
         if (DataContext is MainViewModel vm && vm.IsDualSortPreviewVisible && vm.IsDualSortVideoSeekable)
         {
-            // Double tap để Play / Pause nhanh chuẩn Player
+            // Double tap / Double click: Luôn luôn Play / Pause video chuẩn Player chuyên nghiệp
             vm.ToggleDualSortVideoPlayPauseCommand.Execute(null);
             e.Handled = true;
         }

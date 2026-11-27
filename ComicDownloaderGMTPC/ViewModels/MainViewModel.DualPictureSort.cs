@@ -466,10 +466,15 @@ public partial class MainViewModel
     public void ToggleDualSortTrueFullScreen()
     {
         IsDualSortTrueFullScreen = !IsDualSortTrueFullScreen;
-        IsDualSortControlsOverlayVisible = false; // Mặc định ẩn công cụ trong True Full Screen
+        // Khi bật/tắt True Full Screen: Mặc định luôn show tool trước và tự động ẩn sau 3.5s nếu là True Full Screen
+        IsDualSortControlsOverlayVisible = true;
         if (IsDualSortTrueFullScreen && !IsDualSortPreviewMaximized)
         {
             ToggleDualSortPreviewMaximize();
+        }
+        if (IsDualSortTrueFullScreen)
+        {
+            ResetAutoHideControlsTimer();
         }
         OnPropertyChanged(nameof(DualSortTrueFullScreenIcon));
         OnPropertyChanged(nameof(DualSortTrueFullScreenTooltip));
@@ -555,18 +560,14 @@ public partial class MainViewModel
     private bool _isScrubbingDragging = false;
 
     [ObservableProperty]
-    private bool _isDualSortControlsOverlayVisible = false;
+    private bool _isDualSortControlsOverlayVisible = true;
 
     public bool IsDualSortControlsVisible
     {
         get
         {
             if (!IsDualSortVideoSeekable) return false;
-            if (IsDualSortTrueFullScreen)
-            {
-                return IsDualSortControlsOverlayVisible;
-            }
-            return true;
+            return IsDualSortControlsOverlayVisible;
         }
     }
 
@@ -672,36 +673,13 @@ public partial class MainViewModel
 
     public void ToggleDualSortControlsOverlay()
     {
-        if (!IsDualSortTrueFullScreen)
-        {
-            ToggleDualSortVideoPlayPause();
-            return;
-        }
-
         IsDualSortControlsOverlayVisible = !IsDualSortControlsOverlayVisible;
         OnPropertyChanged(nameof(IsDualSortControlsVisible));
 
         _autoHideControlsCts?.Cancel();
-        if (IsDualSortControlsOverlayVisible)
+        if (IsDualSortControlsOverlayVisible && IsDualSortTrueFullScreen)
         {
-            _autoHideControlsCts = new System.Threading.CancellationTokenSource();
-            var ct = _autoHideControlsCts.Token;
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await Task.Delay(3500, ct);
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        if (!ct.IsCancellationRequested && IsDualSortTrueFullScreen && IsDualSortControlsOverlayVisible)
-                        {
-                            IsDualSortControlsOverlayVisible = false;
-                            OnPropertyChanged(nameof(IsDualSortControlsVisible));
-                        }
-                    });
-                }
-                catch { }
-            });
+            ResetAutoHideControlsTimer();
         }
     }
 
@@ -2729,6 +2707,16 @@ public partial class MainViewModel
             IsDualSortVideoSeekable = true;
             IsDualSortVideoPaused = false;
             DualSortVideoSeekPosition = 0;
+
+            // Mặc định khi mới mở video thì luôn luôn show tool (các nút điều khiển ở bottom)
+            IsDualSortControlsOverlayVisible = true;
+            OnPropertyChanged(nameof(IsDualSortControlsOverlayVisible));
+            OnPropertyChanged(nameof(IsDualSortControlsVisible));
+
+            if (IsDualSortTrueFullScreen)
+            {
+                ResetAutoHideControlsTimer();
+            }
         }
         else
         {
@@ -3634,7 +3622,8 @@ public partial class MainViewModel
         IsDualSortPreviewVisible = false;
         IsDualSortPreviewMaximized = false;
         IsDualSortTrueFullScreen = false;
-        IsDualSortControlsOverlayVisible = false;
+        IsDualSortControlsOverlayVisible = true;
+        _autoHideControlsCts?.Cancel();
         DualSortBrightness = 100.0;
         IsDualSortGestureHudVisible = false;
         OnPropertyChanged(nameof(DualSortTrueFullScreenIcon));
