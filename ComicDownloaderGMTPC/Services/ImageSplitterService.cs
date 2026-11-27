@@ -20,6 +20,9 @@ public class ImageSplitterService
     private static readonly Lazy<ImageSplitterService> _instance = new(() => new ImageSplitterService());
     public static ImageSplitterService Instance => _instance.Value;
 
+    // Khống chế số luồng cắt ảnh đồng thời (Trên Android bắt buộc 1 luồng để triệt tiêu 100% rò rỉ RAM và quá tải CPU Snapdragon)
+    private static readonly SemaphoreSlim _splitProcessingLock = new(OperatingSystem.IsAndroid() ? 1 : 2, OperatingSystem.IsAndroid() ? 1 : 2);
+
     private static readonly HashSet<string> SupportedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".jpg", ".jpeg", ".png", ".webp", ".bmp"
@@ -35,6 +38,7 @@ public class ImageSplitterService
             return false;
         }
 
+        _splitProcessingLock.Wait();
         try
         {
             using var srcBitmap = UniversalImageDecoder.DecodeToSkBitmap(filePath);
@@ -113,6 +117,18 @@ public class ImageSplitterService
         catch
         {
             return false;
+        }
+        finally
+        {
+            _splitProcessingLock.Release();
+            if (OperatingSystem.IsAndroid())
+            {
+                try
+                {
+                    GC.Collect(1, GCCollectionMode.Optimized, false);
+                }
+                catch { }
+            }
         }
     }
 

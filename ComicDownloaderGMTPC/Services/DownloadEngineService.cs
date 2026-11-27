@@ -131,6 +131,7 @@ public class DownloadEngineService
     public int AutoSplitHeight { get; set; } = 5000;
     public bool AutoProcessImages { get; set; } = false;
     public Func<ImageEnhancerOptions>? GetImageEnhancerOptions { get; set; }
+    public int LinkCpuThreads { get; set; } = OperatingSystem.IsAndroid() ? 3 : 4;
 
     public bool IsDownloadLatestChapterOnly { get; set; } = false;
 
@@ -1176,45 +1177,37 @@ public class DownloadEngineService
             {
 
                 int currentConcurrency = Math.Clamp(ConcurrentComicDownloads, 1, 16);
+                if (OperatingSystem.IsAndroid())
+                {
+                    // Trên Android khống chế tải tuần tự 1 cuốn truyện tại 1 thời điểm
+                    // Triệt tiêu việc nhiều truyện chạy song song nhân bội số luồng và RAM buffer gây crash bởi LMK
+                    currentConcurrency = 1;
+                }
 
                 var workerTasks = Enumerable.Range(0, currentConcurrency).Select(async _ =>
-
                 {
-
                     while (!ct.IsCancellationRequested)
-
                     {
-
                         var item = TryDequeueNextTopToBottomItem();
-
                         if (item == null)
-
                         {
-
                             break;
-
                         }
 
-
-
                         try
-
                         {
-
                             ThermalAndPowerOptimizationService.Instance.NotifyUserActivity();
 
                             int currentImageThreads = Math.Max(1, ImageDownloadThreads);
                             if (OperatingSystem.IsAndroid())
                             {
-                                currentImageThreads = Math.Min(4, currentImageThreads);
+                                int maxAllowed = Math.Clamp(LinkCpuThreads, 1, 3);
+                                currentImageThreads = Math.Min(maxAllowed, currentImageThreads);
                             }
 
                             if (ThermalAndPowerOptimizationService.Instance.IsThermalThrottled)
-
                             {
-
                                 currentImageThreads = Math.Min(2, currentImageThreads);
-
                             }
 
                             await DownloadComicBookAsync(item, _activeMode, currentImageThreads, ct).ConfigureAwait(false);
@@ -2337,13 +2330,10 @@ public class DownloadEngineService
                     int maxParallel = Math.Max(1, imageThreads);
 
                     if (OperatingSystem.IsAndroid())
-
                     {
-
-                        // Trên Android khống chế tối đa 2-3 luồng để bảo vệ RAM và CPU không bị Low Memory Killer (LMK) kill process
-
-                        maxParallel = Math.Clamp(maxParallel, 1, 3);
-
+                        // Trên Android khống chế số luồng tải ảnh theo LinkCpuThreads (tối đa 1-3 luồng)
+                        int maxAllowed = Math.Clamp(LinkCpuThreads, 1, 3);
+                        maxParallel = Math.Clamp(maxParallel, 1, maxAllowed);
                     }
 
 
@@ -2657,12 +2647,13 @@ public class DownloadEngineService
                                     ProgressUpdated?.Invoke();
                                 }
 
-                                // Thu gom rác nhẹ định kỳ mỗi 20 ảnh trên Android để giải phóng ngay bộ nhớ đệm socket/stream, triệt tiêu OOM
-                                if (OperatingSystem.IsAndroid() && doneNow % 20 == 0)
+                                // Thu gom rác định kỳ mỗi 8 ảnh trên Android để giải phóng ngay bộ nhớ đệm socket/stream và Skia native buffer, triệt tiêu OOM
+                                if (OperatingSystem.IsAndroid() && doneNow % 8 == 0)
                                 {
                                     try
                                     {
-                                        GC.Collect(0, GCCollectionMode.Optimized, false, false);
+                                        GC.Collect(1, GCCollectionMode.Optimized, false);
+                                        GC.WaitForPendingFinalizers();
                                     }
                                     catch { }
                                 }
@@ -2827,19 +2818,13 @@ public class DownloadEngineService
                 chapter.ReaderUrls.Clear();
 
                 if (OperatingSystem.IsAndroid())
-
                 {
-
                     try
-
                     {
-
-                        GC.Collect(1, GCCollectionMode.Optimized, false, false);
-
+                        GC.Collect(2, GCCollectionMode.Forced, false);
+                        GC.WaitForPendingFinalizers();
                     }
-
                     catch { }
-
                 }
 
                 ProgressUpdated?.Invoke();
@@ -3672,6 +3657,7 @@ public class DownloadEngineService
                     File.Move(tempPath, destinationPath, overwrite: true);
 
                     Interlocked.Add(ref _totalBytesDownloadedInWindow, data!.Length);
+                    data = null; // Giải phóng mảng byte tải về ngay lập tức để hạ RAM trước khi xử lý hoặc cắt ảnh
 
                     if (AutoProcessImages && File.Exists(destinationPath))
                     {

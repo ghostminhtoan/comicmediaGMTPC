@@ -290,6 +290,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _scraperService.MaxCpuThreads = clamped;
+        _downloadEngine.LinkCpuThreads = clamped;
         ThumbnailPreviewService.Instance.SetMaxCpuThreads(clamped);
         ParallelCheckCount = clamped;
         QueueBackupService.Instance.CurrentLinkCpuThreads = clamped;
@@ -350,6 +351,7 @@ public partial class MainViewModel : ViewModelBase
         int clampedConnections = Math.Clamp(ImageDownloadThreads, 1, 16);
 
         _scraperService.MaxCpuThreads = clampedCpu;
+        _downloadEngine.LinkCpuThreads = clampedCpu;
         ThumbnailPreviewService.Instance.SetMaxCpuThreads(clampedCpu);
         ParallelCheckCount = clampedCpu;
         _downloadEngine.ConcurrentComicDownloads = clampedConcurrent;
@@ -2749,6 +2751,7 @@ public partial class MainViewModel : ViewModelBase
         };
         _downloadEngine.AddOrderPrefixToTitle = IsAddOrderPrefix;
         _downloadEngine.OrderPrefixStartIndex = OrderPrefixStartIndex;
+        _downloadEngine.LinkCpuThreads = LinkCpuThreads;
         _downloadEngine.GetImageEnhancerOptions = GetDownloadImageEnhancerOptions;
         _downloadEngine.AutoProcessImages = IsAutoProcessImages;
         _langService.LanguageChanged += OnLanguageChanged;

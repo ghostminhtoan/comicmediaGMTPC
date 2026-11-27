@@ -45,6 +45,9 @@ public class ImageEnhancerService
     private static readonly Lazy<ImageEnhancerService> _instance = new(() => new ImageEnhancerService());
     public static ImageEnhancerService Instance => _instance.Value;
 
+    // Khống chế số luồng xử lý ảnh đồng thời (Trên Android bắt buộc 1 luồng để triệt tiêu 100% rò rỉ RAM và quá tải CPU Snapdragon)
+    private static readonly SemaphoreSlim _inFlightProcessingLock = new(OperatingSystem.IsAndroid() ? 1 : 2, OperatingSystem.IsAndroid() ? 1 : 2);
+
     /// <summary>
     /// Xú lý tối ưu / nâng cấp một file ảnh đơn lẻ và ghi đè an toàn (hỗ trợ in-flight processing trong khi tải).
     /// </summary>
@@ -72,6 +75,7 @@ public class ImageEnhancerService
         string targetExt = GetTargetExtension(filePath, options.OutputFormat);
         string tempPath = Path.ChangeExtension(filePath, targetExt) + ".tmp_enh";
 
+        _inFlightProcessingLock.Wait();
         try
         {
             Instance.EnhanceAndSaveImage(filePath, tempPath, options);
@@ -103,6 +107,18 @@ public class ImageEnhancerService
             if (File.Exists(tempPath))
             {
                 try { File.Delete(tempPath); } catch { }
+            }
+        }
+        finally
+        {
+            _inFlightProcessingLock.Release();
+            if (OperatingSystem.IsAndroid())
+            {
+                try
+                {
+                    GC.Collect(1, GCCollectionMode.Optimized, false);
+                }
+                catch { }
             }
         }
 
