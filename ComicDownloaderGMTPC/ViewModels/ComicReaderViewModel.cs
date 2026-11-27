@@ -7634,6 +7634,17 @@ public partial class ComicReaderViewModel : ViewModelBase
                 });
 
             }
+            else
+            {
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        GC.Collect(1, GCCollectionMode.Optimized, false);
+                    }
+                    catch { }
+                });
+            }
 
         }
 

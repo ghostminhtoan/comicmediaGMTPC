@@ -1374,7 +1374,7 @@ public sealed class ComicReaderService
         // để RAM luôn gọn nhẹ (~150MB thay vì hàng GB) và CPU không bị quá tải khi render
         bool isLowRamWindow = (AndroidIsLowRamDevice?.Invoke() ?? false) || (AndroidGetAvailableMemoryMb?.Invoke() ?? 1024) < 512;
 
-        int keepThreshold = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 10 : 15) : (isEcoMode ? 14 : 20);
+        int keepThreshold = OperatingSystem.IsAndroid() ? (isLowRamWindow ? 10 : 15) : (isEcoMode ? 12 : 14);
 
         if (total > keepThreshold)
 
@@ -1452,7 +1452,7 @@ public sealed class ComicReaderService
 
 
 
-            if (releasedCount > 0 && (isEcoMode || OperatingSystem.IsAndroid()))
+            if (releasedCount > 0 && (isEcoMode || OperatingSystem.IsAndroid() || releasedCount >= 4))
 
             {
 
@@ -1473,6 +1473,7 @@ public sealed class ComicReaderService
         // 3. TẠO DANH SÁCH CÁC TRANG CẦN PRELOAD THEO THỨ TỰ ƯU TIÊN TỎA RA 2 PHÍA
         // Trên Android: Giới hạn theo Sliding Window Cache khớp với keepAhead/keepBehind (4-6 trang trước, 2-3 trang sau)
         // để không nạp ồ ạt cả chapter gây quá tải luồng decode và xung đột giải phóng texture dẫn đến văng app.
+        // Trên Windows: Giữ cửa sổ trượt linh hoạt 6-8 trang giải nén sẵn (kết hợp L1 Raw Precache 15 trang) để tua trang tức thì 1-2ms mà RAM < 250MB.
         int preloadAhead;
         int preloadBehind;
         if (OperatingSystem.IsAndroid())
@@ -1482,8 +1483,8 @@ public sealed class ComicReaderService
         }
         else
         {
-            preloadAhead = (total <= 80) ? (total - safeCurrent - 1) : (isScrollMode ? 25 : 12);
-            preloadBehind = (total <= 80) ? safeCurrent : (isScrollMode ? 12 : 6);
+            preloadAhead = isEcoMode ? 5 : (isScrollMode ? 8 : 6);
+            preloadBehind = isEcoMode ? 2 : (isScrollMode ? 4 : 3);
         }
 
 

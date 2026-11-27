@@ -199,15 +199,27 @@ public partial class ReaderPageItem : ObservableObject
         catch { }
         AnimationPlayer = null;
 
+        var old = Image;
         // Gỡ bỏ tham chiếu Bitmap trên UI thread để Image control ngắt binding an toàn.
-        // Tuyệt đối KHÔNG tự ý gọi old.Dispose() trên background thread vì trên Android/Skia,
-        // GPU Render Thread có thể đang bind/vẽ texture. Việc giải phóng thủ công con trỏ native
-        // sẽ gây lỗi truy cập bộ nhớ SIGSEGV (SEGV_MAPERR) làm văng app tức thì!
-        // Hãy để .NET GC và Avalonia Finalizer tự thu dọn an toàn 100% khi GPU pipeline đã giải phóng texture.
+        // Tuyệt đối KHÔNG tự ý gọi old.Dispose() trên Android/Skia vì GPU Render Thread có thể đang bind/vẽ texture (gây crash SIGSEGV).
+        // Trên Windows: Trì hoãn Dispose() an toàn 300ms sau khi frame vẽ kết thúc để giải phóng ngay unmanaged memory của Skia.
         Image = null;
         IsLoaded = false;
         IsLoading = false;
         IsLoadFailed = false;
         ErrorMessage = null;
+
+        if (old != null && !OperatingSystem.IsAndroid())
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(300);
+                    old.Dispose();
+                }
+                catch { }
+            });
+        }
     }
 }

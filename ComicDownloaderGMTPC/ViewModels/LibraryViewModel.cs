@@ -713,8 +713,15 @@ public partial class LibraryViewModel : ViewModelBase
 
     private void LaunchExternalReaderForViewModel(ComicReaderViewModel readerVm, LibraryComicItem? comic)
     {
-        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime)
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Đóng cửa sổ đọc cũ nếu có để giải phóng dứt điểm RAM trước khi mở cửa sổ mới
+            var existingWin = desktop.Windows.OfType<ComicReaderWindow>().FirstOrDefault();
+            if (existingWin != null)
+            {
+                try { existingWin.Close(); } catch { }
+            }
+
             var win = new ComicReaderWindow
             {
                 DataContext = readerVm
@@ -807,8 +814,25 @@ public partial class LibraryViewModel : ViewModelBase
         var readerVm = new ComicReaderViewModel();
         bool useSeparateWindow = forceSeparateWindow || IsSeparateReaderWindowEnabled;
 
-        if (useSeparateWindow && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime)
+        if (useSeparateWindow && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Kiểm tra xem đã có cửa sổ đọc truyện nào đang mở chưa để chống duplicate cửa sổ và ngốn RAM
+            var existingWin = desktop.Windows.OfType<ComicReaderWindow>().FirstOrDefault();
+            if (existingWin != null)
+            {
+                // Nếu cửa sổ đó đang mở đúng chương truyện này: kích hoạt đưa lên đầu
+                if (existingWin.DataContext is ComicReaderViewModel currentVm &&
+                    currentVm.CurrentChapter?.EffectiveProgressKey == chapter.EffectiveProgressKey)
+                {
+                    existingWin.Activate();
+                    existingWin.Focus();
+                    return;
+                }
+
+                // Nếu là chương khác: đóng cửa sổ cũ để giải phóng hoàn toàn bộ nhớ RAM trước khi mở chương mới
+                try { existingWin.Close(); } catch { }
+            }
+
             var win = new ComicReaderWindow
             {
                 DataContext = readerVm
