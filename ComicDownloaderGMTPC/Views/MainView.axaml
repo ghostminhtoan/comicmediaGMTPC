@@ -9063,13 +9063,47 @@
 
                                                     <Button Command="{Binding BrowseDualSortSourceFolderCommand}" Content="📁 Chọn..." Background="#0284C7" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="10.5" Padding="8,3" CornerRadius="4" Margin="0,0,6,0" />
 
+                                                    <!-- Nút Thư mục gần đây (Recent Folders) -->
+                                                    <Button Content="🕒 Gần đây" Background="#1E293B" Foreground="#F59E0B" BorderBrush="#F59E0B" BorderThickness="1"
+                                                            FontWeight="SemiBold" FontSize="10.5" Padding="8,3" CornerRadius="4" Margin="0,0,6,0"
+                                                            ToolTip.Tip="Mở danh sách các thư mục ảnh đã lọc gần đây">
+                                                        <Button.Flyout>
+                                                            <Flyout Placement="Bottom">
+                                                                <Border Background="#0D131F" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="8" MinWidth="260" MaxWidth="360" MaxHeight="300">
+                                                                    <Grid RowDefinitions="Auto, *">
+                                                                        <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,6">
+                                                                            <TextBlock Text="📂 Thư mục gần đây" FontWeight="Bold" FontSize="11" Foreground="#38BDF8" VerticalAlignment="Center" />
+                                                                            <Button Grid.Column="1" Command="{Binding ClearRecentDualSortFoldersCommand}" Content="Xóa" Background="Transparent" Foreground="#94A3B8" FontSize="9.5" Padding="4,1" />
+                                                                        </Grid>
+                                                                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                                                            <ItemsControl ItemsSource="{Binding DualSortRecentFolders}">
+                                                                                <ItemsControl.ItemTemplate>
+                                                                                    <DataTemplate>
+                                                                                        <Button Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectRecentDualSortFolderCommand}"
+                                                                                                CommandParameter="{Binding}"
+                                                                                                Background="Transparent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" Margin="0,1" CornerRadius="4">
+                                                                                            <TextBlock Text="{Binding}" FontSize="10.5" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                                                                                        </Button>
+                                                                                    </DataTemplate>
+                                                                                </ItemsControl.ItemTemplate>
+                                                                            </ItemsControl>
+                                                                        </ScrollViewer>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </Flyout>
+                                                        </Button.Flyout>
+                                                    </Button>
+
                                                     <Button Command="{Binding OpenDualSortSourceFolderCommand}" Content="🔍 Mở" Background="#1E293B" Foreground="#38BDF8" FontWeight="SemiBold" FontSize="10.5" Padding="8,3" CornerRadius="4" Margin="0,0,6,0" ToolTip.Tip="Mở thư mục gốc trong trình quản lý tệp" />
 
                                                     <Button Command="{Binding DualSortPreviousFolderCommand}" Content="⏮️ Trước" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#0284C7" BorderThickness="1" FontWeight="SemiBold" FontSize="10.5" Padding="8,3" CornerRadius="4" Margin="0,0,6,0" ToolTip.Tip="Previous Folder: Chuyển sang thư mục anh em liền trước" />
 
                                                     <Button Command="{Binding DualSortNextFolderCommand}" Content="Tiếp ⏭️" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#0284C7" BorderThickness="1" FontWeight="SemiBold" FontSize="10.5" Padding="8,3" CornerRadius="4" Margin="0,0,6,0" ToolTip.Tip="Next Folder: Chuyển sang thư mục anh em tiếp theo" />
 
-                                                    <Button Command="{Binding DualSortDeleteFolderCommand}" Content="🗑️ Xóa Thư Mục" Background="#7F1D1D" Foreground="#FCA5A5" BorderBrush="#EF4444" BorderThickness="1" FontWeight="Bold" FontSize="10.5" Padding="8,3" CornerRadius="4" ToolTip.Tip="Xóa thư mục gốc hiện tại (chuyển an toàn vào Thùng rác Recycle Bin / Trash) và tự động chuyển sang thư mục kế tiếp" />
+                                                    <Button Command="{Binding DualSortDeleteFolderCommand}" Content="🗑️ Xóa Thư Mục" Background="#7F1D1D" Foreground="#FCA5A5" BorderBrush="#EF4444" BorderThickness="1" FontWeight="Bold" FontSize="10.5" Padding="8,3" CornerRadius="4" Margin="0,0,6,0" ToolTip.Tip="Xóa thư mục gốc hiện tại (Hỏi xác nhận trước khi chuyển vào Thùng rác) và tự động chuyển sang thư mục kế tiếp" />
+
+                                                    <!-- Nút Quản lý Thùng Rác -->
+                                                    <Button Command="{Binding OpenRecycleBinModalCommand}" Content="🗑️ Thùng Rác" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#38BDF8" BorderThickness="1" FontWeight="Bold" FontSize="10.5" Padding="8,3" CornerRadius="4" ToolTip.Tip="Mở Thùng rác: Xem danh sách các file đã xóa, khôi phục hoặc dọn sạch" />
 
                                                 </WrapPanel>
 
@@ -12889,6 +12923,187 @@
         </Border>
 
 
+
+        <!-- ========================================================================= -->
+        <!-- MODAL XÁC NHẬN XÓA THƯ MỤC TRƯỚC KHI THỰC HIỆN                            -->
+        <!-- ========================================================================= -->
+        <Border IsVisible="{Binding IsConfirmDeleteFolderDialogOpen}"
+                Background="#C0000000"
+                ZIndex="6000"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch">
+            <Panel>
+                <Border MaxWidth="440"
+                        Background="#0F172A" BorderBrush="#EF4444" BorderThickness="1.5"
+                        CornerRadius="12" Padding="20"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16"
+                        BoxShadow="0 15 40 0 #DD000000">
+                    <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock Text="⚠️" FontSize="26" VerticalAlignment="Center" />
+                            <TextBlock Text="Xác nhận xóa thư mục" Foreground="#EF4444" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <TextBlock Text="Bạn có chắc chắn muốn xóa thư mục này không?" Foreground="#F8FAFC" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+
+                        <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding ConfirmDeleteFolderName}" Foreground="#FDE047" FontSize="13" FontWeight="Bold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ConfirmDeleteFolderTarget}" Foreground="#94A3B8" FontSize="10.5" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="✓ Thư mục sẽ được chuyển an toàn vào Thùng rác ứng dụng (bạn có thể khôi phục lại bất kỳ lúc nào)." Foreground="#10B981" FontSize="11" TextWrapping="Wrap" />
+
+                        <Grid ColumnDefinitions="*, *" ColumnSpacing="12" Margin="0,6,0,0">
+                            <Button Grid.Column="0" Command="{Binding CancelDeleteFolderCommand}"
+                                    Background="#334155" Foreground="#F8FAFC" FontWeight="SemiBold"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Height="36" CornerRadius="6" Content="✕ Hủy bỏ" />
+
+                            <Button Grid.Column="1" Command="{Binding ConfirmExecuteDeleteFolderCommand}"
+                                    Background="#DC2626" Foreground="#FFFFFF" FontWeight="Bold"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Height="36" CornerRadius="6" Content="🗑️ Xác nhận xóa" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Panel>
+        </Border>
+
+        <!-- ========================================================================= -->
+        <!-- MODAL QUẢN LÝ THÙNG RÁC ỨNG DỤNG (APP RECYCLE BIN MANAGER)                -->
+        <!-- ========================================================================= -->
+        <Border IsVisible="{Binding IsRecycleBinModalOpen}"
+                Background="#B005080F"
+                ZIndex="6100"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch">
+            <Panel>
+                <Border MaxWidth="640" MaxHeight="660"
+                        Background="#0D131F" BorderBrush="#38BDF8" BorderThickness="1.5"
+                        CornerRadius="12" Padding="16"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="14,16"
+                        BoxShadow="0 15 40 0 #DD000000">
+                    <Grid RowDefinitions="Auto, Auto, *, Auto" RowSpacing="12">
+                        <!-- HEADER MODAL -->
+                        <Grid Grid.Row="0" ColumnDefinitions="*, Auto">
+                            <StackPanel Grid.Column="0" Spacing="3">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="🗑️" FontSize="18" VerticalAlignment="Center" />
+                                    <TextBlock Text="THÙNG RÁC ỨNG DỤNG / RECYCLE BIN" Foreground="#38BDF8" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="Quản lý và khôi phục các tệp, thư mục đã xóa an toàn." Foreground="#94A3B8" FontSize="11" />
+                            </StackPanel>
+
+                            <!-- Nút Đóng ✕ -->
+                            <Button Grid.Column="1" Command="{Binding CloseRecycleBinModalCommand}"
+                                    Background="#25FFFFFF" Foreground="#FFFFFF" FontWeight="Bold"
+                                    Width="30" Height="30" CornerRadius="15" Padding="0" VerticalAlignment="Top">
+                                <TextBlock Text="✕" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                        </Grid>
+
+                        <!-- BẬT / TẮT THÙNG RÁC AN TOÀN -->
+                        <Border Grid.Row="1" Background="#131C31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8">
+                            <Grid ColumnDefinitions="*, Auto">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Bảo vệ Thùng rác an toàn" Foreground="#F8FAFC" FontSize="12" FontWeight="Bold" />
+                                    <TextBlock Text="Khi bật: tệp xóa sẽ được chuyển vào Thùng rác để khôi phục. Khi tắt: xóa vĩnh viễn khỏi đĩa." Foreground="#94A3B8" FontSize="10.5" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsAppRecycleBinEnabled, Mode=TwoWay}"
+                                              Command="{Binding ToggleAppRecycleBinEnabledCommand}"
+                                              OnContent="BẬT" OffContent="TẮT" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <!-- DANH SÁCH FILE TRONG THÙNG RÁC -->
+                        <Border Grid.Row="2" Background="#0A0F1D" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="6">
+                            <Grid>
+                                <!-- Khi Thùng rác rỗng -->
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
+                                            IsVisible="{Binding !AppTrashItems.Count}">
+                                    <TextBlock Text="🗑️" FontSize="40" HorizontalAlignment="Center" Opacity="0.4" />
+                                    <TextBlock Text="Thùng rác hiện đang trống." FontSize="13" FontWeight="SemiBold" Foreground="#94A3B8" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Tất cả các tệp hoặc thư mục bị xóa an toàn sẽ xuất hiện tại đây." FontSize="11" Foreground="#64748B" HorizontalAlignment="Center" />
+                                </StackPanel>
+
+                                <!-- ListBox các file trong thùng rác -->
+                                <ListBox ItemsSource="{Binding AppTrashItems}"
+                                         Background="Transparent" BorderThickness="0"
+                                         IsVisible="{Binding AppTrashItems.Count}">
+                                    <ListBox.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Spacing="4" />
+                                        </ItemsPanelTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#131C31" BorderBrush="#1E293B" BorderThickness="1"
+                                                    CornerRadius="6" Padding="10,8" Margin="0,2">
+                                                <Grid ColumnDefinitions="Auto, *, Auto">
+                                                    <!-- Icon -->
+                                                    <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                                                    <!-- Thông tin file -->
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                                        <TextBlock Text="{Binding FileName}" FontSize="12.5" FontWeight="Bold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding OriginalPath, StringFormat='Vị trí cũ: {0}'}" FontSize="10" Foreground="#64748B" TextTrimming="CharacterEllipsis" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                                            <TextBlock Text="{Binding DeletedDateText, StringFormat='🕒 Xóa lúc: {0}'}" FontSize="10" Foreground="#94A3B8" />
+                                                            <TextBlock Text="{Binding SizeText, StringFormat='📦 Dung lượng: {0}'}" FontSize="10" Foreground="#FDE047" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+
+                                                    <!-- Nút Khôi phục & Xóa vĩnh viễn -->
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                        <Button Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RestoreTrashItemCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="#059669" Foreground="#FFFFFF" FontWeight="Bold"
+                                                                Padding="10,5" Height="28" CornerRadius="5"
+                                                                ToolTip.Tip="Khôi phục tệp/thư mục này về vị trí ban đầu">
+                                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                <TextBlock Text="⮌" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                                                                <TextBlock Text="Khôi phục" FontSize="11" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+
+                                                        <Button Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).DeletePermanentlyTrashItemCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="#7F1D1D" Foreground="#FCA5A5" BorderBrush="#EF4444" BorderThickness="1"
+                                                                Width="30" Height="28" CornerRadius="5" Padding="0"
+                                                                ToolTip.Tip="Xóa vĩnh viễn khỏi đĩa">
+                                                            <TextBlock Text="✕" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </Border>
+
+                        <!-- FOOTER: DỌN SẠCH THÙNG RÁC & ĐÓNG -->
+                        <Grid Grid.Row="3" ColumnDefinitions="Auto, *, Auto">
+                            <Button Grid.Column="0" Command="{Binding EmptyAllTrashCommand}"
+                                    IsEnabled="{Binding AppTrashItems.Count}"
+                                    Background="#7F1D1D" Foreground="#FCA5A5" BorderBrush="#EF4444" BorderThickness="1"
+                                    FontWeight="Bold" Padding="12,6" Height="34" CornerRadius="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="🗑️" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="Dọn sạch Thùng rác" FontSize="11.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Column="2" Command="{Binding CloseRecycleBinModalCommand}"
+                                    Background="#334155" Foreground="#F8FAFC" FontWeight="SemiBold"
+                                    Padding="16,6" Height="34" CornerRadius="6" Content="Đóng" />
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Panel>
+        </Border>
 
         <!-- ========================================================================= -->
 

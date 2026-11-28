@@ -895,66 +895,73 @@
                                                               CommandParameter="{Binding}" />
                                                 </ContextMenu>
                                             </Border.ContextMenu>
-                                            <Grid ColumnDefinitions="Auto, *, Auto">
-                                                <!-- Thumbnail Video -->
-                                                <Border Grid.Column="0" Width="90" Height="56" CornerRadius="4"
-                                                        Background="#0B132B" ClipToBounds="True" Margin="0,0,10,0">
-                                                    <Grid>
-                                                        <Image Source="{Binding Poster}" Stretch="UniformToFill"
-                                                               IsVisible="{Binding Poster, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                                        <TextBlock Text="🎬" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   IsVisible="{Binding Poster, Converter={x:Static ObjectConverters.IsNull}}" />
-                                                    </Grid>
-                                                </Border>
+                                            <Grid RowDefinitions="Auto, Auto">
+                                                <!-- HÀNG 0: THUMBNAIL VÀ TIÊU ĐỀ VIDEO (WRAP ĐẦY ĐỦ, KHÔNG CỤT CHỮ) -->
+                                                <Grid Grid.Row="0" ColumnDefinitions="Auto, *">
+                                                    <!-- Thumbnail Video -->
+                                                    <Border Grid.Column="0" Width="76" Height="48" CornerRadius="4"
+                                                            Background="#0B132B" ClipToBounds="True" Margin="0,0,10,0" VerticalAlignment="Top">
+                                                        <Grid>
+                                                            <Image Source="{Binding Poster}" Stretch="UniformToFill"
+                                                                   IsVisible="{Binding Poster, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                            <TextBlock Text="🎬" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                       IsVisible="{Binding Poster, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                        </Grid>
+                                                    </Border>
 
-                                                <!-- Thông tin Video -->
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Bold" Foreground="#F8FAFC"
-                                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FilePath}" />
-                                                    <TextBlock Text="{Binding LastWatchedDateText, StringFormat='🕒 Đã xem lúc: {0}'}"
-                                                               FontSize="10.5" Foreground="#94A3B8" />
+                                                    <!-- Thông tin Video (Wrap tên 2 dòng, status hiển thị rõ nét) -->
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"
+                                                                   TextWrapping="Wrap" MaxLines="2" LineHeight="15"
+                                                                   ToolTip.Tip="{Binding FilePath}" />
+                                                        <TextBlock Text="{Binding LastWatchedDateText, StringFormat='🕒 Đã xem: {0}'}"
+                                                                   FontSize="10" Foreground="#94A3B8"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Grid>
 
+                                                <!-- HÀNG 1: TIẾN ĐỘ XEM VÀ CỤM NÚT THAO TÁC (TÁCH BIỆT, KHÔNG CHỒNG LẤN ẢNH BÌA) -->
+                                                <Grid Grid.Row="1" ColumnDefinitions="*, Auto" Margin="0,6,0,0">
                                                     <!-- Thanh tiến độ xem video -->
-                                                    <Grid ColumnDefinitions="*, Auto" Margin="0,2,0,0">
-                                                        <ProgressBar Grid.Column="0" Value="{Binding ProgressPercent}" Minimum="0" Maximum="100"
-                                                                     Height="4" CornerRadius="2" Foreground="#38BDF8" Background="#334155"
-                                                                     VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding ProgressText}"
-                                                                   FontSize="10" FontWeight="Bold" Foreground="#FDE047" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                                    </Grid>
-                                                </StackPanel>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3" Margin="0,0,10,0">
+                                                        <TextBlock Text="{Binding ProgressText}"
+                                                                   FontSize="10" FontWeight="Bold" Foreground="#FDE047" />
+                                                        <ProgressBar Value="{Binding ProgressPercent}" Minimum="0" Maximum="100"
+                                                                     Height="4" CornerRadius="2" Foreground="#38BDF8" Background="#334155" />
+                                                    </StackPanel>
 
-                                                <!-- Các nút thao tác -->
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                    <!-- Nút ▶ Xem tiếp -->
-                                                    <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).PlayVideoHistoryItemCommand}"
-                                                            CommandParameter="{Binding}"
-                                                            Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
-                                                            Padding="10,5" Height="28" CornerRadius="5">
-                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                            <TextBlock Text="▶" FontSize="10" VerticalAlignment="Center" />
-                                                            <TextBlock Text="Xem tiếp" FontSize="11" VerticalAlignment="Center" />
-                                                        </StackPanel>
-                                                    </Button>
+                                                    <!-- Các nút thao tác -->
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                        <!-- Nút ▶ Xem tiếp -->
+                                                        <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).PlayVideoHistoryItemCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
+                                                                Padding="8,3" Height="26" CornerRadius="4">
+                                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                <TextBlock Text="▶" FontSize="9.5" VerticalAlignment="Center" />
+                                                                <TextBlock Text="Xem tiếp" FontSize="10.5" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
 
-                                                    <!-- Nút 📂 Thư mục -->
-                                                    <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenVideoHistoryFolderCommand}"
-                                                            CommandParameter="{Binding}"
-                                                            Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
-                                                            Foreground="#38BDF8" Padding="6,3" Height="28" CornerRadius="5"
-                                                            ToolTip.Tip="Mở thư mục chứa video">
-                                                        <TextBlock Text="📂" FontSize="11" VerticalAlignment="Center" />
-                                                    </Button>
+                                                        <!-- Nút 📂 Thư mục -->
+                                                        <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenVideoHistoryFolderCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
+                                                                Foreground="#38BDF8" Width="28" Height="26" CornerRadius="4" Padding="0"
+                                                                ToolTip.Tip="Mở thư mục chứa video">
+                                                            <TextBlock Text="📂" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Button>
 
-                                                    <!-- Nút 🗑️ Xóa -->
-                                                    <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveVideoHistoryItemCommand}"
-                                                            CommandParameter="{Binding}"
-                                                            Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
-                                                            Foreground="#EF4444" Padding="6,3" Height="28" CornerRadius="5"
-                                                            ToolTip.Tip="Xóa video này khỏi lịch sử">
-                                                        <TextBlock Text="🗑️" FontSize="11" VerticalAlignment="Center" />
-                                                    </Button>
-                                                </StackPanel>
+                                                        <!-- Nút 🗑️ Xóa -->
+                                                        <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveVideoHistoryItemCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
+                                                                Foreground="#EF4444" Width="28" Height="26" CornerRadius="4" Padding="0"
+                                                                ToolTip.Tip="Xóa video này khỏi lịch sử">
+                                                            <TextBlock Text="🗑️" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

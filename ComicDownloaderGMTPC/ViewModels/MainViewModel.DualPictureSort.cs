@@ -364,6 +364,36 @@ public partial class MainViewModel
     private bool _isOneClickFastSort = false; // Chuyển ngay khi Click
 
     // ==========================================
+    // THƯ MỤC GẦN ĐÂY (RECENT FOLDERS)
+    // ==========================================
+    [ObservableProperty]
+    private ObservableCollection<string> _dualSortRecentFolders = new();
+
+    // ==========================================
+    // XÁC NHẬN XÓA THƯ MỤC (CONFIRM DELETE FOLDER)
+    // ==========================================
+    [ObservableProperty]
+    private bool _isConfirmDeleteFolderDialogOpen = false;
+
+    [ObservableProperty]
+    private string _confirmDeleteFolderTarget = string.Empty;
+
+    [ObservableProperty]
+    private string _confirmDeleteFolderName = string.Empty;
+
+    // ==========================================
+    // QUẢN LÝ THÙNG RÁC ỨNG DỤNG (APP RECYCLE BIN MODAL)
+    // ==========================================
+    [ObservableProperty]
+    private bool _isRecycleBinModalOpen = false;
+
+    [ObservableProperty]
+    private ObservableCollection<TrashItemModel> _appTrashItems = new();
+
+    [ObservableProperty]
+    private bool _isAppRecycleBinEnabled = true;
+
+    // ==========================================
     // TÌM KIẾM & BỘ LỌC
     // ==========================================
     [ObservableProperty]
@@ -1202,6 +1232,7 @@ public partial class MainViewModel
                     catch { }
                 }
                 await LoadBothSortFoldersAsync();
+                AddToDualSortRecentFolders(chosenFolder);
             }
         }
         catch (Exception ex)
@@ -1255,8 +1286,198 @@ public partial class MainViewModel
             : "Cleared Finish folder path.";
     }
 
+    // ==========================================
+    // CÁC HÀM XỬ LÝ RECENT FOLDERS, CONFIRM DELETE & RECYCLE BIN
+    // ==========================================
+
+    public void InitDualPictureSortRecentFolders()
+    {
+        LoadDualSortRecentFolders();
+        IsAppRecycleBinEnabled = RecycleBinService.IsRecycleBinEnabled;
+        RecycleBinService.TrashUpdated += () =>
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (IsRecycleBinModalOpen)
+                {
+                    RefreshAppTrashItems();
+                }
+            });
+        };
+    }
+
+    public void AddToDualSortRecentFolders(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return;
+        try
+        {
+            string clean = Path.GetFullPath(folderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            Dispatcher.UIThread.Post(() =>
+            {
+                var existing = DualSortRecentFolders.FirstOrDefault(f => string.Equals(f, clean, StringComparison.OrdinalIgnoreCase));
+                if (existing != null)
+                {
+                    DualSortRecentFolders.Remove(existing);
+                }
+                DualSortRecentFolders.Insert(0, clean);
+                while (DualSortRecentFolders.Count > 20)
+                {
+                    DualSortRecentFolders.RemoveAt(DualSortRecentFolders.Count - 1);
+                }
+                SaveDualSortRecentFolders();
+            });
+        }
+        catch { }
+    }
+
+    private void LoadDualSortRecentFolders()
+    {
+        try
+        {
+            string baseDir = QueueBackupService.GetAutoSaveDirectory();
+            string path = Path.Combine(baseDir, "dualsort_recent_folders.json");
+            if (File.Exists(path))
+            {
+                string json = File.ReadAllText(path);
+                var list = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json);
+                if (list != null)
+                {
+                    DualSortRecentFolders = new ObservableCollection<string>(list.Where(Directory.Exists));
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void SaveDualSortRecentFolders()
+    {
+        try
+        {
+            string baseDir = QueueBackupService.GetAutoSaveDirectory();
+            string path = Path.Combine(baseDir, "dualsort_recent_folders.json");
+            string json = System.Text.Json.JsonSerializer.Serialize(DualSortRecentFolders.ToList(), new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(path, json);
+        }
+        catch { }
+    }
+
     [RelayCommand]
-    public async Task DualSortDeleteFolderAsync()
+    public async Task SelectRecentDualSortFolderAsync(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return;
+        DualSortSourcePath = folderPath;
+        if (IsAutoCreateSortedFolder)
+        {
+            string dirName = Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            DualSortSortedPath = Path.Combine(folderPath, $"{dirName}-sorted");
+            try
+            {
+                if (!Directory.Exists(DualSortSortedPath)) Directory.CreateDirectory(DualSortSortedPath);
+            }
+            catch { }
+        }
+        AddToDualSortRecentFolders(folderPath);
+        await LoadBothSortFoldersAsync();
+    }
+
+    [RelayCommand]
+    public void ClearRecentDualSortFolders()
+    {
+        DualSortRecentFolders.Clear();
+        SaveDualSortRecentFolders();
+    }
+
+    // --- XÁC NHẬN XÓA THƯ MỤC TRƯỚC KHI XÓA (CONFIRM DIALOG) ---
+    [RelayCommand]
+    public void DualSortDeleteFolder()
+    {
+        if (string.IsNullOrWhiteSpace(DualSortSourcePath) || !Directory.Exists(DualSortSourcePath))
+        {
+            DualSortStatusText = _langService.CurrentLanguage == "VI"
+                ? "Chưa chọn Thư mục gốc cần xóa hoặc thư mục không tồn tại!"
+                : "No source folder selected to delete or folder does not exist!";
+            return;
+        }
+
+        string cleanSource = Path.GetFullPath(DualSortSourcePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        ConfirmDeleteFolderTarget = cleanSource;
+        ConfirmDeleteFolderName = Path.GetFileName(cleanSource);
+        IsConfirmDeleteFolderDialogOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelDeleteFolder()
+    {
+        IsConfirmDeleteFolderDialogOpen = false;
+    }
+
+    [RelayCommand]
+    public async Task ConfirmExecuteDeleteFolderAsync()
+    {
+        IsConfirmDeleteFolderDialogOpen = false;
+        await ExecuteDualSortDeleteFolderAsync();
+    }
+
+    // --- MODAL QUẢN LÝ THÙNG RÁC (RECYCLE BIN MANAGER) ---
+    [RelayCommand]
+    public void OpenRecycleBinModal()
+    {
+        IsAppRecycleBinEnabled = RecycleBinService.IsRecycleBinEnabled;
+        RefreshAppTrashItems();
+        IsRecycleBinModalOpen = true;
+    }
+
+    [RelayCommand]
+    public void CloseRecycleBinModal()
+    {
+        IsRecycleBinModalOpen = false;
+    }
+
+    [RelayCommand]
+    public void ToggleAppRecycleBinEnabled()
+    {
+        RecycleBinService.IsRecycleBinEnabled = !RecycleBinService.IsRecycleBinEnabled;
+        IsAppRecycleBinEnabled = RecycleBinService.IsRecycleBinEnabled;
+    }
+
+    public void RefreshAppTrashItems()
+    {
+        var items = RecycleBinService.GetTrashItems();
+        AppTrashItems = new ObservableCollection<TrashItemModel>(items);
+    }
+
+    [RelayCommand]
+    public void RestoreTrashItem(TrashItemModel? item)
+    {
+        if (item == null) return;
+        bool ok = RecycleBinService.RestoreItem(item.Id);
+        RefreshAppTrashItems();
+        if (ok)
+        {
+            DualSortStatusText = $"✓ Đã khôi phục: {item.FileName} về {item.OriginalPath}";
+            AddLog("INFO", $"[Thùng Rác] Đã khôi phục '{item.FileName}' về '{item.OriginalPath}'");
+        }
+    }
+
+    [RelayCommand]
+    public void DeletePermanentlyTrashItem(TrashItemModel? item)
+    {
+        if (item == null) return;
+        RecycleBinService.DeletePermanently(item.Id);
+        RefreshAppTrashItems();
+        AddLog("INFO", $"[Thùng Rác] Đã xóa vĩnh viễn '{item.FileName}'");
+    }
+
+    [RelayCommand]
+    public void EmptyAllTrash()
+    {
+        RecycleBinService.EmptyTrash();
+        RefreshAppTrashItems();
+        DualSortStatusText = "✓ Đã dọn sạch toàn bộ Thùng rác!";
+        AddLog("INFO", "[Thùng Rác] Đã dọn sạch toàn bộ Thùng rác");
+    }
+
+    private async Task ExecuteDualSortDeleteFolderAsync()
     {
         try
         {

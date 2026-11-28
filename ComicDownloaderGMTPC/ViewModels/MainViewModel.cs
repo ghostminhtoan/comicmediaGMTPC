@@ -2731,6 +2731,7 @@ public partial class MainViewModel : ViewModelBase
         }
         SplashViewModel.ReportGlobalProgress(52, "Khởi tạo cấu hình & kết nối hàng chờ...");
         InitInAppFolderPicker();
+        InitDualPictureSortRecentFolders();
         _downloadPathText = _downloadEngine.DownloadRoot;
         _downloadEngine.BindLiveQueueSource(ComicBooks);
         ComicBooks.CollectionChanged += (s, e) =>
