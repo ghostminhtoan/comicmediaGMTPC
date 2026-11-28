@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace ComicDownloaderGMTPC.Services;
 
@@ -28,6 +29,11 @@ public interface INativeAudioPlayerInstance : IDisposable
 public sealed class NativeAudioPlaybackService : IDisposable
 {
     private static readonly object _lock = new();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint SetErrorMode(uint uMode);
+    private const uint SEM_FAILCRITICALERRORS = 0x0001;
+    private const uint SEM_NOGPFAULTERRORBOX = 0x0002;
 
     // Android provider delegates
     public static Func<string, double, INativeAudioPlayerInstance?>? ExternalAndroidAudioPlayerProvider { get; set; }
@@ -122,6 +128,9 @@ public sealed class NativeAudioPlaybackService : IDisposable
             {
                 try
                 {
+                    // Chặn triệt để hộp thoại System Error popup của Windows (0xc0000005) nếu COM bị Access Violation
+                    try { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX); } catch { }
+
                     var wmpType = Type.GetTypeFromProgID("WMPlayer.OCX");
                     if (wmpType != null)
                     {

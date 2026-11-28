@@ -253,7 +253,7 @@ public partial class LibraryViewModel
                         int vW = mpv.VideoWidth > 0 ? mpv.VideoWidth : 1280;
                         int vH = mpv.VideoHeight > 0 ? mpv.VideoHeight : 720;
 
-                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1280;
+                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
                         int bufW = vW;
                         int bufH = vH;
                         if (bufW > maxDim || bufH > maxDim)

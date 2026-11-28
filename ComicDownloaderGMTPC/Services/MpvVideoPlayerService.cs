@@ -270,6 +270,11 @@ public sealed class MpvVideoPlayerService : IDisposable
             var mpv = new MpvContext();
             mpv.SetOptionString("vo", "libmpv");
 
+            void SafeSetOption(string name, string val)
+            {
+                try { mpv.SetOptionString(name, val); } catch { }
+            }
+
             // Software Rendering vào Avalonia WriteableBitmap:
             // Trên Android: BẮT BUỘC dùng hwdec="no" (FFmpeg NEON CPU Software Decode) và ao="null" (Tắt hẳn audio MPV).
             // Tuyệt đối không dùng ao="audiotrack" hay "opensles" vì audiotrack gọi JNI vào is.xyz.mpv.MPVLib gây crash SIGSEGV (SEGV_MAPERR),
@@ -277,27 +282,27 @@ public sealed class MpvVideoPlayerService : IDisposable
             // Đồng thời giới hạn 2 decode threads để chống cạn kiệt pthread quota trên nhân Linux/Android.
             if (OperatingSystem.IsAndroid())
             {
-                mpv.SetOptionString("hwdec", "no");
-                mpv.SetOptionString("ao", "null");
-                mpv.SetOptionString("vd-lavc-threads", "2");
+                SafeSetOption("hwdec", "no");
+                SafeSetOption("ao", "null");
+                SafeSetOption("vd-lavc-threads", "2");
             }
             else
             {
-                mpv.SetOptionString("hwdec", "auto-copy");
-                mpv.SetOptionString("audio-device", "auto");
+                SafeSetOption("hwdec", "auto-copy");
+                SafeSetOption("audio-device", "auto");
             }
 
             // Tắt direct rendering nguy hiểm tránh xung đột pointer SW buffer
-            mpv.SetOptionString("vd-lavc-dr", "no");
+            SafeSetOption("vd-lavc-dr", "no");
             // Tối ưu demuxer hỗ trợ hoàn hảo định dạng MPEG-TS (.ts) và Matroska (.mkv)
-            mpv.SetOptionString("demuxer-lavf-analyzeduration", "5");
-            mpv.SetOptionString("demuxer-lavf-probesize", "32M");
+            SafeSetOption("demuxer-lavf-analyzeduration", "5");
+            SafeSetOption("demuxer-lavf-probesize", "33554432");
             // Kiểm soát bộ đệm demuxer để ngăn ngừa Out-Of-Memory trên thiết bị Android
-            mpv.SetOptionString("demuxer-max-bytes", "32MiB");
-            mpv.SetOptionString("demuxer-max-back-bytes", "16MiB");
+            SafeSetOption("demuxer-max-bytes", "32MiB");
+            SafeSetOption("demuxer-max-back-bytes", "16MiB");
 
-            mpv.SetOptionString("keep-open", "yes");
-            mpv.SetOptionString("loop-file", "inf");
+            SafeSetOption("keep-open", "yes");
+            SafeSetOption("loop-file", "inf");
 
             // Khởi tạo Render Context "sw" an toàn:
             bool renderContextOk = false;
