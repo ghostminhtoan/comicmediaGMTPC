@@ -35,6 +35,7 @@ namespace ComicDownloaderGMTPC.Android;
     ResizeableActivity = true,
     Exported = true,
     WindowSoftInputMode = SoftInput.AdjustResize,
+    ScreenOrientation = ScreenOrientation.Unspecified,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.Density | ConfigChanges.FontScale)]
 // === CÁC INTENT FILTER CHO PHÉP MỞ TRỰC TIẾP VIDEO PLAYER TỪ FILE MANAGER & CHIA SẺ ===
 // 1. MIME Types: Video Formats
@@ -97,10 +98,10 @@ public class VideoPlayerActivity : AvaloniaActivity
         }
         catch { }
 
-        // Mặc định cho phép xoay màn hình tự do theo thời gian thực (Real-time FullUser Sensor)
+        // Mặc định tuân theo cấu hình hệ thống Android (Unspecified để Android OS tự hiện nút Rotate Suggestion cạnh nút Back khi tắt Auto-rotate)
         try
         {
-            RequestedOrientation = ScreenOrientation.FullUser;
+            RequestedOrientation = ScreenOrientation.Unspecified;
         }
         catch { }
 

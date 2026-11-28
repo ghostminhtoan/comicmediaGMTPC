@@ -114,9 +114,7 @@ namespace ComicDownloaderGMTPC.Android;
 
 
     WindowSoftInputMode = SoftInput.AdjustResize,
-
-
-
+    ScreenOrientation = ScreenOrientation.Unspecified,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.Density | ConfigChanges.FontScale)]
 [MetaData("android.app.shortcuts", Resource = "@xml/shortcuts")]
 

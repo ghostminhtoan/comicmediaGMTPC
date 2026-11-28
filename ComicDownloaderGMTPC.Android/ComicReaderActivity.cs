@@ -36,6 +36,7 @@ namespace ComicDownloaderGMTPC.Android;
     ResizeableActivity = true,
     Exported = true,
     WindowSoftInputMode = SoftInput.AdjustResize,
+    ScreenOrientation = ScreenOrientation.Unspecified,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.Density | ConfigChanges.FontScale)]
 // === CÁC INTENT FILTER CHO PHÉP MỞ TRỰC TIẾP TRÌNH ĐỌC VỚI TỆP TRUYỆN & HÌNH ẢNH (ZERO DOUBLE LOAD SCREEN) ===
 // 1. MIME Types: Sách & Tệp nén truyện
@@ -161,6 +162,8 @@ public class ComicReaderActivity : AvaloniaActivity
 
         base.OnCreate(savedInstanceState);
         CurrentInstance = this;
+
+        try { RequestedOrientation = ScreenOrientation.Unspecified; } catch { }
 
         AndroidStorageHelper.WakeUpStorage(this);
         AndroidStorageHelper.RequestAppStoragePermissions(this);
