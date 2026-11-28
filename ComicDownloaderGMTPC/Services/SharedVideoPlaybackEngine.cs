@@ -913,13 +913,13 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
     }
 
     /// <summary>
-    /// Đặt âm lượng (0.0 đến 100.0).
+    /// Đặt âm lượng (0.0 đến 200.0 - Hỗ trợ Volume Boost 200% chuẩn MX Player).
     /// </summary>
     public void SetVolume(double volume)
     {
-        _volume = Math.Clamp(volume, 0.0, 100.0);
+        _volume = Math.Clamp(volume, 0.0, 200.0);
         try { _mpvPlayer?.SetVolume((int)_volume); } catch { }
-        try { _audioPlayer?.SetVolume((int)_volume); } catch { }
+        try { _audioPlayer?.SetVolume((int)Math.Min(100.0, _volume)); } catch { }
     }
 
     /// <summary>

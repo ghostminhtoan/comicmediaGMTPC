@@ -85,12 +85,15 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     private bool _isScrubbingDragging = false;
 
     // ==========================================
-    // ÂM LƯỢNG & ĐỘ SÁNG
+    // ÂM LƯỢNG & ĐỘ SÁNG (HỖ TRỢ VOLUME BOOST 200%)
     // ==========================================
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VideoVolumeIcon))]
+    [NotifyPropertyChangedFor(nameof(VideoVolumePercentText))]
     private double _videoVolume = 80.0;
+
+    public string VideoVolumePercentText => $"{(int)VideoVolume}%";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VideoVolumeIcon))]
@@ -101,6 +104,139 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     private double _videoBrightness = 100.0;
 
     public double VideoBrightnessOverlayOpacity => Math.Max(0.0, Math.Min(0.9, (100.0 - VideoBrightness) / 100.0));
+
+    // ==========================================
+    // KHÓA MÀN HÌNH (SCREEN LOCK CHUẨN MX PLAYER)
+    // ==========================================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScreenLockIcon))]
+    [NotifyPropertyChangedFor(nameof(ScreenLockTooltip))]
+    [NotifyPropertyChangedFor(nameof(IsControlsAvailable))]
+    private bool _isScreenLocked = false;
+
+    public string ScreenLockIcon => IsScreenLocked ? "🔒" : "🔓";
+    public string ScreenLockTooltip => IsScreenLocked ? "Màn hình đang khóa (Bấm để mở)" : "Khóa màn hình chống chạm nhầm";
+    public bool IsControlsAvailable => !IsScreenLocked && IsVideoControlsVisible;
+
+    [RelayCommand]
+    public void ToggleScreenLock()
+    {
+        IsScreenLocked = !IsScreenLocked;
+        OnPropertyChanged(nameof(IsScreenLocked));
+        OnPropertyChanged(nameof(ScreenLockIcon));
+        OnPropertyChanged(nameof(ScreenLockTooltip));
+        OnPropertyChanged(nameof(IsControlsAvailable));
+
+        if (IsScreenLocked)
+        {
+            ShowVideoGestureHud("🔒", "ĐÃ KHÓA MÀN HÌNH", 0, showProgress: false);
+        }
+        else
+        {
+            ShowVideoGestureHud("🔓", "ĐÃ MỞ KHÓA MÀN HÌNH", 0, showProgress: false);
+            ResetVideoAutoHideTimer();
+        }
+    }
+
+    // ==========================================
+    // TỶ LỆ KHUNG HÌNH (ASPECT RATIO MODES)
+    // ==========================================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VideoStretchMode))]
+    [NotifyPropertyChangedFor(nameof(AspectRatioButtonText))]
+    private string _aspectRatioMode = "Fit"; // "Fit", "Crop", "Stretch"
+
+    public Avalonia.Media.Stretch VideoStretchMode => AspectRatioMode switch
+    {
+        "Crop" => Avalonia.Media.Stretch.UniformToFill,
+        "Stretch" => Avalonia.Media.Stretch.Fill,
+        _ => Avalonia.Media.Stretch.Uniform
+    };
+
+    public string AspectRatioButtonText => AspectRatioMode switch
+    {
+        "Crop" => "📐 Cắt viền",
+        "Stretch" => "📐 Giãn đầy",
+        _ => "📐 Vừa khung"
+    };
+
+    [RelayCommand]
+    public void CycleAspectRatio()
+    {
+        AspectRatioMode = AspectRatioMode switch
+        {
+            "Fit" => "Crop",
+            "Crop" => "Stretch",
+            _ => "Fit"
+        };
+        OnPropertyChanged(nameof(AspectRatioMode));
+        OnPropertyChanged(nameof(VideoStretchMode));
+        OnPropertyChanged(nameof(AspectRatioButtonText));
+        ShowVideoGestureHud("📐", AspectRatioButtonText, 0, showProgress: false);
+    }
+
+    // ==========================================
+    // ĐỔI HƯỚNG XOAY (SMART ORIENTATION SENSOR)
+    // ==========================================
+
+    [ObservableProperty]
+    private string _currentOrientationText = "🔄 Auto";
+
+    [RelayCommand]
+    public void CycleOrientation()
+    {
+        string next = CurrentOrientationText switch
+        {
+            "🔄 Auto" => "📲 Ngang",
+            "📲 Ngang" => "📱 Dọc",
+            _ => "🔄 Auto"
+        };
+        CurrentOrientationText = next;
+        int mode = next switch
+        {
+            "📲 Ngang" => 1,
+            "📱 Dọc" => 2,
+            _ => 0
+        };
+        try
+        {
+            if (OperatingSystem.IsAndroid())
+            {
+                SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(mode);
+                AndroidScreenControlService.SetOrientationMode?.Invoke(mode);
+            }
+        }
+        catch { }
+        ShowVideoGestureHud("🔄", next, 0, showProgress: false);
+    }
+
+    // ==========================================
+    // TUA NHANH 2.0X KHI GIỮ MÀN HÌNH (LONG-PRESS 2X)
+    // ==========================================
+
+    private double _savedSpeedBeforeFastForward = 1.0;
+
+    [ObservableProperty]
+    private bool _isFastForwardActive = false;
+
+    public void StartFastForward2x()
+    {
+        if (IsFastForwardActive) return;
+        _savedSpeedBeforeFastForward = VideoPlaybackSpeed;
+        IsFastForwardActive = true;
+        SharedVideoPlaybackEngine.Instance.SetPlaybackSpeed(2.0);
+        ShowVideoGestureHud("⏩", "2.0X (TUA NHANH)", 1.0, showProgress: false);
+    }
+
+    public void StopFastForward()
+    {
+        if (!IsFastForwardActive) return;
+        IsFastForwardActive = false;
+        SharedVideoPlaybackEngine.Instance.SetPlaybackSpeed(_savedSpeedBeforeFastForward);
+        ShowVideoGestureHud("▶", $"{_savedSpeedBeforeFastForward:0.0}x", _savedSpeedBeforeFastForward / 2.0, showProgress: false);
+    }
 
     // ==========================================
     // TOÀN MÀN HÌNH & TỐC ĐỘ PHÁT
@@ -123,7 +259,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
 
     public string VideoPlayPauseIcon => IsVideoPlaying ? "⏸" : "▶";
 
-    public string VideoVolumeIcon => IsVideoMuted || VideoVolume <= 0 ? "🔇" : (VideoVolume > 50 ? "🔊" : "🔉");
+    public string VideoVolumeIcon => IsVideoMuted || VideoVolume <= 0 ? "🔇" : (VideoVolume > 100 ? "🔊+" : (VideoVolume > 50 ? "🔊" : "🔉"));
 
     // ==========================================
     // A-B LOOPER (LẶP ĐOẠN)
@@ -196,6 +332,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         IsVideoTrueFullScreen = false;
         VideoBrightness = 100.0;
         IsVideoGestureHudVisible = false;
+        IsScreenLocked = false;
         LastVideoOpenedTick = Environment.TickCount64;
 
         long durMs = VideoThumbnailService.GetVideoDurationMs(videoPath);
@@ -492,9 +629,25 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         catch { }
     }
 
+    public Avalonia.Media.IBrush VideoGestureHudBarBrush => VideoVolume > 100.0 && VideoGestureHudIcon.Contains("🔊")
+        ? Avalonia.Media.Brushes.OrangeRed
+        : Avalonia.Media.Brush.Parse("#38BDF8");
+
+    public void SeekRelative10s(bool forward)
+    {
+        long delta = forward ? 10000 : -10000;
+        long dur = VideoDurationMs > 0 ? VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+        if (dur <= 0) return;
+        long target = Math.Clamp(VideoCurrentPlaybackMs + delta, 0, dur);
+        SeekVideoToMs(target);
+        string icon = forward ? "⏩" : "⏪";
+        string text = forward ? "+10s" : "-10s";
+        ShowVideoGestureHud(icon, $"{text} ({VideoMetadataParser.FormatDuration(target)})", (double)target / Math.Max(1, dur));
+    }
+
     public void SetVideoVolume(double volume)
     {
-        volume = Math.Clamp(volume, 0.0, 100.0);
+        volume = Math.Clamp(volume, 0.0, 200.0);
         VideoVolume = volume;
         if (volume > 0 && IsVideoMuted)
         {
@@ -503,6 +656,8 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         SharedVideoPlaybackEngine.Instance.SetVolume(volume);
         SharedVideoPlaybackEngine.Instance.SetMute(IsVideoMuted);
         OnPropertyChanged(nameof(VideoVolumeIcon));
+        OnPropertyChanged(nameof(VideoVolumePercentText));
+        OnPropertyChanged(nameof(VideoGestureHudBarBrush));
     }
 
     public void ResetVideoAutoHideTimer()

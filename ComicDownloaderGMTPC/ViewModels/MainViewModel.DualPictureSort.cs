@@ -836,6 +836,15 @@ public partial class MainViewModel
                 AndroidScreenControlService.SetOrientationMode?.Invoke(0);
             }
         }
+        else if (Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow != null)
+        {
+            desktop.MainWindow.WindowState = IsDualSortPreviewMaximized ? Avalonia.Controls.WindowState.FullScreen : Avalonia.Controls.WindowState.Normal;
+        }
+
+        if (IsDualSortPreviewVideo)
+        {
+            DualSortVideoPlayer.IsVideoTrueFullScreen = IsDualSortPreviewMaximized;
+        }
     }
 
     [RelayCommand]
@@ -2697,6 +2706,31 @@ public partial class MainViewModel
                         DualSortVideoPlayer.RequestFullScreenChanged = isFs =>
                         {
                             IsDualSortTrueFullScreen = isFs;
+                            IsDualSortPreviewMaximized = isFs;
+                            OnPropertyChanged(nameof(DualSortPreviewMaximizeIcon));
+                            OnPropertyChanged(nameof(DualSortPreviewMaximizeTooltip));
+
+                            if (OperatingSystem.IsAndroid())
+                            {
+                                try
+                                {
+                                    AndroidScreenControlService.SetImmersiveFullScreen?.Invoke(isFs);
+                                    if (isFs)
+                                    {
+                                        bool isLandscape = item.Width <= 0 || item.Height <= 0 || item.Width >= item.Height;
+                                        AndroidScreenControlService.SetOrientationMode?.Invoke(isLandscape ? 1 : 2);
+                                    }
+                                    else
+                                    {
+                                        AndroidScreenControlService.SetOrientationMode?.Invoke(0);
+                                    }
+                                }
+                                catch { }
+                            }
+                            else if (Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow != null)
+                            {
+                                desktop.MainWindow.WindowState = isFs ? Avalonia.Controls.WindowState.FullScreen : Avalonia.Controls.WindowState.Normal;
+                            }
                         };
                     });
 

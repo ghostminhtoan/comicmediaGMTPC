@@ -12,8 +12,8 @@ using ComicDownloaderGMTPC.ViewModels;
 namespace ComicDownloaderGMTPC.Views;
 
 /// <summary>
-/// USERCONTROL TRÌNH PHÁT VIDEO DÙNG CHUNG (Single Source of Truth cho Video UI)
-/// Tự động xử lý 100% cử chỉ chạm vuốt (Swipe Seek, Volume, Brightness), phím tắt, Double tap Play/Pause, tua mượt.
+/// USERCONTROL TRÌNH PHÁT VIDEO DÙNG CHUNG CHUẨN MX PLAYER (Single Source of Truth cho Video UI)
+/// Tự động xử lý cử chỉ: Swipe Seek / Volume Boost 200% / Brightness, Double Tap 10s, Long-Press 2x, Screen Lock, Aspect Ratio.
 /// </summary>
 public partial class SharedVideoPlayerControl : UserControl
 {
@@ -27,6 +27,8 @@ public partial class SharedVideoPlayerControl : UserControl
     private long _swipeTargetMs = 0;
     private bool _justFinishedSwipe = false;
     private CancellationTokenSource? _tapDebounceCts;
+    private CancellationTokenSource? _longPressCts;
+    private bool _isLongPressTriggered = false;
 
     public SharedVideoPlayerControl()
     {
@@ -38,6 +40,7 @@ public partial class SharedVideoPlayerControl : UserControl
     private void OnControlKeyDown(object? sender, KeyEventArgs e)
     {
         if (DataContext is not SharedVideoPlayerViewModel vm) return;
+        if (vm.IsScreenLocked && e.Key != Key.Escape) return;
 
         if (e.Key == Key.Space)
         {
@@ -51,12 +54,12 @@ public partial class SharedVideoPlayerControl : UserControl
         }
         else if (e.Key == Key.Left)
         {
-            vm.SeekVideoBackward5sCommand.Execute(null);
+            vm.SeekRelative10s(false);
             e.Handled = true;
         }
         else if (e.Key == Key.Right)
         {
-            vm.SeekVideoForward5sCommand.Execute(null);
+            vm.SeekRelative10s(true);
             e.Handled = true;
         }
         else if (e.Key == Key.F || e.Key == Key.F11)
@@ -66,7 +69,11 @@ public partial class SharedVideoPlayerControl : UserControl
         }
         else if (e.Key == Key.Escape)
         {
-            if (vm.IsVideoTrueFullScreen)
+            if (vm.IsScreenLocked)
+            {
+                vm.ToggleScreenLockCommand.Execute(null);
+            }
+            else if (vm.IsVideoTrueFullScreen)
             {
                 vm.ToggleVideoTrueFullScreenCommand.Execute(null);
             }
@@ -78,11 +85,13 @@ public partial class SharedVideoPlayerControl : UserControl
         }
     }
 
-    // --- Cử chỉ chạm / Vuốt trên khung Video ---
+    // --- Cử chỉ chạm / Vuốt trên khung Video chuẩn MX Player ---
 
     private void OnVideoPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (DataContext is not SharedVideoPlayerViewModel vm) return;
+        if (vm.IsScreenLocked) return;
+
         vm.ResetVideoAutoHideTimer();
 
         if (sender is Control control)
@@ -93,6 +102,31 @@ public partial class SharedVideoPlayerControl : UserControl
             _isSwipeThresholdReached = false;
             _swipeType = VideoSwipeType.None;
             _justFinishedSwipe = false;
+            _isLongPressTriggered = false;
+
+            // Long-press timer: Sau 380ms không di chuyển thì kích hoạt Tua Nhanh 2.0x (Long-Press 2x)
+            _longPressCts?.Cancel();
+            _longPressCts = new CancellationTokenSource();
+            var ct = _longPressCts.Token;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(380, ct);
+                    if (!ct.IsCancellationRequested && _isSwiping && !_isSwipeThresholdReached)
+                    {
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            if (_isSwiping && !_isSwipeThresholdReached && DataContext is SharedVideoPlayerViewModel vmActive)
+                            {
+                                _isLongPressTriggered = true;
+                                vmActive.StartFastForward2x();
+                            }
+                        });
+                    }
+                }
+                catch { }
+            });
         }
     }
 
@@ -100,7 +134,7 @@ public partial class SharedVideoPlayerControl : UserControl
     {
         if (DataContext is SharedVideoPlayerViewModel vmGeneral)
         {
-            if (!vmGeneral.IsVideoControlsVisible)
+            if (!vmGeneral.IsScreenLocked && !vmGeneral.IsVideoControlsVisible)
             {
                 vmGeneral.IsVideoControlsVisible = true;
             }
@@ -108,7 +142,7 @@ public partial class SharedVideoPlayerControl : UserControl
         }
 
         if (!_isSwiping || sender is not Visual visual || DataContext is not SharedVideoPlayerViewModel vm) return;
-        vm.ResetVideoAutoHideTimer();
+        if (vm.IsScreenLocked) return;
 
         var currentPos = e.GetPosition(visual);
         double dx = currentPos.X - _touchStartPos.X;
@@ -117,9 +151,16 @@ public partial class SharedVideoPlayerControl : UserControl
         double height = visual.Bounds.Height;
         if (width <= 0 || height <= 0) return;
 
+        double dist = Math.Sqrt(dx * dx + dy * dy);
+        if (dist > 10.0)
+        {
+            _longPressCts?.Cancel();
+        }
+
+        if (_isLongPressTriggered) return;
+
         if (!_isSwipeThresholdReached)
         {
-            double dist = Math.Sqrt(dx * dx + dy * dy);
             if (dist < 12.0) return;
 
             _isSwipeThresholdReached = true;
@@ -154,23 +195,27 @@ public partial class SharedVideoPlayerControl : UserControl
         }
         else if (_swipeType == VideoSwipeType.Volume)
         {
-            double deltaPct = -dy / (height * 0.7) * 100.0;
-            double targetVol = Math.Clamp(_swipeInitialValue + deltaPct, 0.0, 100.0);
+            // Vuốt âm lượng hỗ trợ Volume Boost lên đến 200%
+            double deltaPct = -dy / (height * 0.7) * 200.0;
+            double targetVol = Math.Clamp(_swipeInitialValue + deltaPct, 0.0, 200.0);
             vm.SetVideoVolume(targetVol);
-            string volIcon = targetVol <= 0 || vm.IsVideoMuted ? "🔇" : (targetVol > 50 ? "🔊" : "🔉");
-            vm.ShowVideoGestureHud(volIcon, $"{(int)targetVol}%", targetVol / 100.0);
+            string volIcon = targetVol <= 0 || vm.IsVideoMuted ? "🔇" : (targetVol > 100 ? "🔊+" : (targetVol > 50 ? "🔊" : "🔉"));
+            string volText = targetVol > 100 ? $"{(int)targetVol}% [BOOST]" : $"{(int)targetVol}%";
+            vm.ShowVideoGestureHud(volIcon, volText, targetVol / 200.0);
             e.Handled = true;
         }
         else if (_swipeType == VideoSwipeType.Seek)
         {
-            double seekFactor = Math.Max(45.0, Math.Min(300.0, vm.VideoDurationMs / 1000.0 * 0.25));
+            double durSec = vm.VideoDurationMs / 1000.0;
+            double seekFactor = Math.Max(45.0, Math.Min(300.0, durSec > 0 ? durSec * 0.25 : 60.0));
             double deltaSec = (dx / (width * 0.75)) * seekFactor;
-            long targetMs = Math.Clamp(_swipeInitialMs + (long)(deltaSec * 1000.0), 0, vm.VideoDurationMs);
+            long targetMs = Math.Clamp(_swipeInitialMs + (long)(deltaSec * 1000.0), 0, vm.VideoDurationMs > 0 ? vm.VideoDurationMs : _swipeInitialMs + 60000);
             _swipeTargetMs = targetMs;
 
             string icon = deltaSec >= 0 ? "⏩" : "⏪";
             string sign = deltaSec >= 0 ? "+" : "";
-            vm.ShowVideoGestureHud(icon, $"{sign}{deltaSec:0}s ({VideoMetadataParser.FormatDuration(targetMs)})", (double)targetMs / Math.Max(1, vm.VideoDurationMs));
+            double durSafe = Math.Max(1, vm.VideoDurationMs);
+            vm.ShowVideoGestureHud(icon, $"{sign}{deltaSec:0}s ({VideoMetadataParser.FormatDuration(targetMs)})", (double)targetMs / durSafe);
             e.Handled = true;
         }
     }
@@ -178,31 +223,52 @@ public partial class SharedVideoPlayerControl : UserControl
     private void OnVideoPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         if (sender is Visual) e.Pointer.Capture(null);
-        if (!_isSwiping) return;
+        _longPressCts?.Cancel();
 
-        bool wasThresholdReached = _isSwipeThresholdReached;
-        var swipeType = _swipeType;
-        long targetMs = _swipeTargetMs;
+        if (DataContext is SharedVideoPlayerViewModel vm)
+        {
+            if (_isLongPressTriggered)
+            {
+                _isLongPressTriggered = false;
+                vm.StopFastForward();
+                _justFinishedSwipe = true;
+                _isSwiping = false;
+                e.Handled = true;
+                return;
+            }
+
+            if (_isSwiping && _isSwipeThresholdReached)
+            {
+                _justFinishedSwipe = true;
+                if (_swipeType == VideoSwipeType.Seek && _swipeTargetMs >= 0)
+                {
+                    vm.SeekVideoToMs(_swipeTargetMs);
+                }
+                e.Handled = true;
+            }
+        }
 
         _isSwiping = false;
         _isSwipeThresholdReached = false;
         _swipeType = VideoSwipeType.None;
-
-        if (DataContext is not SharedVideoPlayerViewModel vm) return;
-
-        if (wasThresholdReached)
-        {
-            _justFinishedSwipe = true;
-            if (swipeType == VideoSwipeType.Seek)
-            {
-                vm.SeekVideoToMs(targetMs);
-            }
-            e.Handled = true;
-        }
     }
 
     private void OnVideoPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
+        _longPressCts?.Cancel();
+        if (DataContext is SharedVideoPlayerViewModel vm)
+        {
+            if (_isLongPressTriggered)
+            {
+                _isLongPressTriggered = false;
+                vm.StopFastForward();
+            }
+            if (_isSwiping && _isSwipeThresholdReached && _swipeType == VideoSwipeType.Seek && _swipeTargetMs >= 0)
+            {
+                vm.SeekVideoToMs(_swipeTargetMs);
+            }
+        }
+
         _isSwiping = false;
         _isSwipeThresholdReached = false;
         _swipeType = VideoSwipeType.None;
@@ -212,13 +278,16 @@ public partial class SharedVideoPlayerControl : UserControl
     private void OnVideoPointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
         if (DataContext is not SharedVideoPlayerViewModel vm) return;
+        if (vm.IsScreenLocked) return;
+
         vm.ResetVideoAutoHideTimer();
 
         double step = e.Delta.Y > 0 ? 5.0 : -5.0;
-        double targetVol = Math.Clamp(vm.VideoVolume + step, 0.0, 100.0);
+        double targetVol = Math.Clamp(vm.VideoVolume + step, 0.0, 200.0);
         vm.SetVideoVolume(targetVol);
-        string volIcon = targetVol <= 0 || vm.IsVideoMuted ? "🔇" : (targetVol > 50 ? "🔊" : "🔉");
-        vm.ShowVideoGestureHud(volIcon, $"{(int)targetVol}%", targetVol / 100.0);
+        string volIcon = targetVol <= 0 || vm.IsVideoMuted ? "🔇" : (targetVol > 100 ? "🔊+" : (targetVol > 50 ? "🔊" : "🔉"));
+        string volText = targetVol > 100 ? $"{(int)targetVol}% [BOOST]" : $"{(int)targetVol}%";
+        vm.ShowVideoGestureHud(volIcon, volText, targetVol / 200.0);
         e.Handled = true;
     }
 
@@ -232,6 +301,13 @@ public partial class SharedVideoPlayerControl : UserControl
 
         if (DataContext is SharedVideoPlayerViewModel vm)
         {
+            if (vm.IsScreenLocked)
+            {
+                vm.ShowVideoGestureHud("🔒", "MÀN HÌNH ĐANG KHÓA", 0, showProgress: false);
+                e.Handled = true;
+                return;
+            }
+
             _tapDebounceCts?.Cancel();
             _tapDebounceCts = new CancellationTokenSource();
             var ct = _tapDebounceCts.Token;
@@ -258,15 +334,44 @@ public partial class SharedVideoPlayerControl : UserControl
     private void OnVideoDoubleTapped(object? sender, TappedEventArgs e)
     {
         _tapDebounceCts?.Cancel();
+        _longPressCts?.Cancel();
         _justFinishedSwipe = false;
 
         if (DataContext is SharedVideoPlayerViewModel vm)
         {
-            // Bỏ qua nếu vừa mở video trong vòng 1000ms để tránh việc click đúp mở từ danh sách làm pause video ngay lập tức!
+            if (vm.IsScreenLocked) return;
+
+            // Bỏ qua nếu vừa mở video trong vòng 1000ms để tránh việc click đúp mở từ danh sách làm pause video ngay lập tức
             if (Environment.TickCount64 - vm.LastVideoOpenedTick < 1000)
             {
                 e.Handled = true;
                 return;
+            }
+
+            // Nhấn đúp chia 3 vùng chuẩn MX Player:
+            // - Trái (< 35%): Tua lùi 10s
+            // - Phải (> 65%): Tua tới 10s
+            // - Giữa (35% - 65%): Play/Pause
+            if (sender is Visual visual)
+            {
+                var pos = e.GetPosition(visual);
+                double w = visual.Bounds.Width;
+                if (w > 0)
+                {
+                    double ratio = pos.X / w;
+                    if (ratio < 0.35)
+                    {
+                        vm.SeekRelative10s(false);
+                        e.Handled = true;
+                        return;
+                    }
+                    else if (ratio > 0.65)
+                    {
+                        vm.SeekRelative10s(true);
+                        e.Handled = true;
+                        return;
+                    }
+                }
             }
 
             vm.ToggleVideoPlayPauseCommand.Execute(null);
@@ -274,7 +379,7 @@ public partial class SharedVideoPlayerControl : UserControl
         }
     }
 
-    // --- Slider Tua Video (Scrubbing) ---
+    // --- Slider Tua Video (Scrubbing / Dragging) ---
 
     private void OnVideoSliderPointerPressed(object? sender, PointerPressedEventArgs e)
     {

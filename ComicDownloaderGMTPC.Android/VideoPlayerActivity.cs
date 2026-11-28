@@ -90,6 +90,13 @@ public class VideoPlayerActivity : AvaloniaActivity
         }
         catch { }
 
+        // Mặc định cho phép xoay màn hình tự do theo thời gian thực (Real-time FullUser Sensor)
+        try
+        {
+            RequestedOrientation = ScreenOrientation.FullUser;
+        }
+        catch { }
+
         SharedVideoPlayerService.AndroidSetOrientationMode = ApplyOrientationMode;
 
         _playerControl = new SharedVideoPlayerControl();
@@ -260,11 +267,21 @@ public class VideoPlayerActivity : AvaloniaActivity
                 {
                     1 => ScreenOrientation.SensorLandscape,
                     2 => ScreenOrientation.SensorPortrait,
-                    _ => ScreenOrientation.Unspecified
+                    _ => ScreenOrientation.FullUser
                 };
             }
             catch { }
         });
+    }
+
+    public override void OnConfigurationChanged(global::Android.Content.Res.Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        try
+        {
+            ApplyImmersiveFullScreen(_subscribedVm?.IsVideoTrueFullScreen ?? false);
+        }
+        catch { }
     }
 
 #pragma warning disable CA1422, CS0618
