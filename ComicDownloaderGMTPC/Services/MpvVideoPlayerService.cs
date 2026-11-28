@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
 using Avalonia.Media.Imaging;
+using ComicDownloaderGMTPC.Models;
 using HanumanInstitute.LibMpv;
 using HanumanInstitute.LibMpv.Core;
 
@@ -586,6 +588,117 @@ public sealed class MpvVideoPlayerService : IDisposable
             _mpv.Dispose();
         }
         catch { }
+    }
+
+    /// <summary>
+    /// Lấy danh sách toàn bộ các track âm thanh và phụ đề đang được demux từ video.
+    /// </summary>
+    public IReadOnlyList<VideoTrackInfo> GetTracks()
+    {
+        var list = new List<VideoTrackInfo>();
+        if (_disposed) return list;
+
+        try
+        {
+            string? countStr = _mpv.GetPropertyString("track-list/count");
+            if (!int.TryParse(countStr, out int count) || count <= 0)
+            {
+                return list;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                try
+                {
+                    string prefix = $"track-list/{i}";
+                    string type = _mpv.GetPropertyString($"{prefix}/type") ?? string.Empty;
+                    if (type != "audio" && type != "sub") continue;
+
+                    string? idStr = _mpv.GetPropertyString($"{prefix}/id");
+                    if (!int.TryParse(idStr, out int id) || id <= 0) continue;
+
+                    string title = _mpv.GetPropertyString($"{prefix}/title") ?? string.Empty;
+                    string lang = _mpv.GetPropertyString($"{prefix}/lang") ?? string.Empty;
+                    string codec = _mpv.GetPropertyString($"{prefix}/codec") ?? string.Empty;
+                    bool isSelected = string.Equals(_mpv.GetPropertyString($"{prefix}/selected"), "yes", StringComparison.OrdinalIgnoreCase);
+                    bool isDefault = string.Equals(_mpv.GetPropertyString($"{prefix}/default"), "yes", StringComparison.OrdinalIgnoreCase);
+                    bool isExternal = string.Equals(_mpv.GetPropertyString($"{prefix}/external"), "yes", StringComparison.OrdinalIgnoreCase);
+
+                    list.Add(new VideoTrackInfo
+                    {
+                        Id = id,
+                        Type = type,
+                        Title = title,
+                        Language = lang,
+                        Codec = codec,
+                        IsSelected = isSelected,
+                        IsDefault = isDefault,
+                        IsExternal = isExternal
+                    });
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Chọn luồng âm thanh theo ID (trackId <= 0 là tắt tiếng / no audio).
+    /// </summary>
+    public void SetAudioTrack(int trackId)
+    {
+        if (_disposed) return;
+        try
+        {
+            if (trackId <= 0)
+            {
+                _mpv.SetProperty("aid", "no");
+            }
+            else
+            {
+                _mpv.SetProperty("aid", trackId.ToString());
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Chọn luồng phụ đề theo ID (trackId <= 0 là tắt phụ đề / no sub).
+    /// </summary>
+    public void SetSubtitleTrack(int trackId)
+    {
+        if (_disposed) return;
+        try
+        {
+            if (trackId <= 0)
+            {
+                _mpv.SetProperty("sid", "no");
+            }
+            else
+            {
+                _mpv.SetProperty("sid", trackId.ToString());
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Nạp tệp phụ đề từ bên ngoài (.srt, .ass, .ssa, .vtt) và tự động chọn hiển thị ngay.
+    /// </summary>
+    public bool AddExternalSubtitle(string subtitlePath)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(subtitlePath) || !File.Exists(subtitlePath)) return false;
+        try
+        {
+            _mpv.RunCommand(null, new object[] { "sub-add", subtitlePath, "select" });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }
 

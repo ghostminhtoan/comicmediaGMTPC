@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using ComicDownloaderGMTPC.Models;
+using ComicDownloaderGMTPC.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ComicDownloaderGMTPC.Services;
 
 namespace ComicDownloaderGMTPC.ViewModels;
 
@@ -45,6 +49,70 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     private bool _isVideoControlsVisible = true;
 
     public bool IsVideoTopControlsVisible => !IsVideoTrueFullScreen || IsVideoControlsVisible;
+
+    // ==========================================
+    // QUẢN LÝ TRACKS (AUDIO & SUBTITLE)
+    // ==========================================
+
+    public ObservableCollection<VideoTrackInfo> AudioTracks { get; } = new();
+    public ObservableCollection<VideoTrackInfo> SubtitleTracks { get; } = new();
+
+    [ObservableProperty]
+    private VideoTrackInfo? _selectedAudioTrack;
+
+    [ObservableProperty]
+    private VideoTrackInfo? _selectedSubtitleTrack;
+
+    [ObservableProperty]
+    private bool _hasMultipleAudioTracks = false;
+
+    [ObservableProperty]
+    private bool _hasSubtitles = false;
+
+    [ObservableProperty]
+    private string _audioTrackSummary = "Âm thanh";
+
+    [ObservableProperty]
+    private string _subtitleTrackSummary = "Tắt";
+
+    public SharedVideoPlayerViewModel()
+    {
+        SharedVideoPlaybackEngine.Instance.OnTracksResolved += (aTracks, sTracks) =>
+        {
+            Dispatcher.UIThread.Post(() => UpdateTracksFromEngine(aTracks, sTracks));
+        };
+    }
+
+    private void UpdateTracksFromEngine(IReadOnlyList<VideoTrackInfo> aTracks, IReadOnlyList<VideoTrackInfo> sTracks)
+    {
+        AudioTracks.Clear();
+        foreach (var a in aTracks)
+        {
+            AudioTracks.Add(a);
+        }
+
+        SubtitleTracks.Clear();
+        foreach (var s in sTracks)
+        {
+            SubtitleTracks.Add(s);
+        }
+
+        HasMultipleAudioTracks = AudioTracks.Count > 1;
+        HasSubtitles = SubtitleTracks.Count > 0;
+
+        SelectedAudioTrack = AudioTracks.FirstOrDefault(a => a.IsSelected);
+        SelectedSubtitleTrack = SubtitleTracks.FirstOrDefault(s => s.IsSelected);
+
+        AudioTrackSummary = SelectedAudioTrack != null ? SelectedAudioTrack.DisplayName : (AudioTracks.Count > 0 ? AudioTracks[0].DisplayName : "Âm thanh");
+        SubtitleTrackSummary = SelectedSubtitleTrack != null ? SelectedSubtitleTrack.DisplayName : "Tắt";
+
+        OnPropertyChanged(nameof(AudioTracks));
+        OnPropertyChanged(nameof(SubtitleTracks));
+        OnPropertyChanged(nameof(HasMultipleAudioTracks));
+        OnPropertyChanged(nameof(HasSubtitles));
+        OnPropertyChanged(nameof(AudioTrackSummary));
+        OnPropertyChanged(nameof(SubtitleTrackSummary));
+    }
 
     // ==========================================
     // TIẾN ĐỘ & TUA VIDEO (SEEKBAR)
@@ -858,5 +926,81 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             }
             catch { }
         });
+    }
+
+    // ==========================================
+    // CÁC LỆNH ĐIỀU KHIỂN TRACK (AUDIO & SUBTITLE)
+    // ==========================================
+
+    [RelayCommand]
+    public void SelectAudioTrack(VideoTrackInfo? track)
+    {
+        if (track == null) return;
+        SharedVideoPlaybackEngine.Instance.SelectAudioTrack(track.Id);
+        ShowVideoGestureHud("🎵", $"ÂM THANH: {track.DisplayName}", 0, showProgress: false);
+    }
+
+    [RelayCommand]
+    public void SelectSubtitleTrack(VideoTrackInfo? track)
+    {
+        int sid = track?.Id ?? 0;
+        SharedVideoPlaybackEngine.Instance.SelectSubtitleTrack(sid);
+        string text = sid > 0 ? $"PHỤ ĐỀ: {track!.DisplayName}" : "ĐÃ TẮT PHỤ ĐỀ";
+        ShowVideoGestureHud("💬", text, 0, showProgress: false);
+    }
+
+    [RelayCommand]
+    public void DisableSubtitle()
+    {
+        SharedVideoPlaybackEngine.Instance.SelectSubtitleTrack(0);
+        ShowVideoGestureHud("💬", "ĐÃ TẮT PHỤ ĐỀ", 0, showProgress: false);
+    }
+
+    [RelayCommand]
+    public async Task PickExternalSubtitleAsync()
+    {
+        try
+        {
+            var topLevel = Avalonia.Application.Current?.ApplicationLifetime switch
+            {
+                Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop => desktop.MainWindow,
+                Avalonia.Controls.ApplicationLifetimes.ISingleViewApplicationLifetime singleView => Avalonia.Controls.TopLevel.GetTopLevel(singleView.MainView),
+                _ => null
+            };
+
+            if (topLevel?.StorageProvider != null)
+            {
+                var files = await topLevel.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+                {
+                    Title = "Chọn tệp phụ đề rời cho video",
+                    AllowMultiple = false,
+                    FileTypeFilter = new[]
+                    {
+                        new Avalonia.Platform.Storage.FilePickerFileType("Phụ đề Video (*.srt, *.ass, *.ssa, *.vtt)")
+                        {
+                            Patterns = new[] { "*.srt", "*.ass", "*.ssa", "*.vtt" }
+                        },
+                        new Avalonia.Platform.Storage.FilePickerFileType("Tất cả tệp (*.*)")
+                        {
+                            Patterns = new[] { "*.*" }
+                        }
+                    }
+                });
+
+                if (files != null && files.Count > 0)
+                {
+                    string localPath = files[0].Path.LocalPath;
+                    if (File.Exists(localPath))
+                    {
+                        bool ok = SharedVideoPlaybackEngine.Instance.AddExternalSubtitle(localPath);
+                        ShowVideoGestureHud("💬", ok ? "ĐÃ NẠP PHỤ ĐỀ MỚI" : "LỖI NẠP PHỤ ĐỀ", 0, showProgress: false);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[PickExternalSubtitle Error]: {ex.Message}");
+        }
     }
 }

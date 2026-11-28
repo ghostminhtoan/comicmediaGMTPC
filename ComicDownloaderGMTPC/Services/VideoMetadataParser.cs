@@ -1,18 +1,37 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using ComicDownloaderGMTPC.Models;
 
 namespace ComicDownloaderGMTPC.Services;
 
 /// <summary>
 /// Trình phân tích container video siêu nhẹ thuần C# (0ms, 0 phụ thuộc thư viện ngoài).
-/// Hỗ trợ đọc chính xác thời lượng (Duration) và kích thước (Width x Height) của các định dạng:
+/// Hỗ trợ đọc chính xác thời lượng (Duration), kích thước (Width x Height), và các luồng Audio/Subtitle của các định dạng:
 /// - MP4 / MOV / M4V / 3GP (chuẩn ISO/IEC 14496-12 qua Box 'mvhd')
-/// - WebM / MKV (chuẩn Matroska/EBML qua Segment Info 'Duration' & 'TimestampScale')
+/// - WebM / MKV (chuẩn Matroska/EBML qua Segment Info 'Duration' & 'TimestampScale' & 'Tracks')
 /// Hoạt động 100% trên cả Windows, Linux và Android.
 /// </summary>
 public static class VideoMetadataParser
 {
+    public static List<VideoTrackInfo> GetVideoTracks(string videoPath)
+    {
+        var tracks = new List<VideoTrackInfo>();
+        if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return tracks;
+
+        try
+        {
+            string ext = Path.GetExtension(videoPath).ToLowerInvariant();
+            if (ext == ".webm" || ext == ".mkv")
+            {
+                return ParseMatroskaTracks(videoPath);
+            }
+        }
+        catch { }
+
+        return tracks;
+    }
     public static long GetVideoDurationMs(string videoPath)
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return 0;
@@ -401,6 +420,188 @@ public static class VideoMetadataParser
         catch { }
 
         return false;
+    }
+
+    private static List<VideoTrackInfo> ParseMatroskaTracks(string filePath)
+    {
+        var tracks = new List<VideoTrackInfo>();
+        try
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            int bufferSize = (int)Math.Min(1048576, fs.Length);
+            byte[] buf = new byte[bufferSize];
+            int read = fs.Read(buf, 0, bufferSize);
+            if (read < 16) return tracks;
+
+            if (buf[0] != 0x1A || buf[1] != 0x45 || buf[2] != 0xDF || buf[3] != 0xA3) return tracks;
+
+            int tracksStart = -1;
+            for (int i = 4; i < read - 8; i++)
+            {
+                if (buf[i] == 0x16 && buf[i + 1] == 0x54 && buf[i + 2] == 0xAE && buf[i + 3] == 0x6B)
+                {
+                    tracksStart = i + 4;
+                    break;
+                }
+            }
+
+            if (tracksStart < 0) return tracks;
+
+            int tracksLen = ParseEbmlVint(buf, tracksStart, read, out int tracksVintBytes);
+            int tracksEnd = Math.Min(read, tracksStart + tracksVintBytes + tracksLen);
+            int pos = tracksStart + tracksVintBytes;
+
+            int audioIdx = 1;
+            int subIdx = 1;
+
+            while (pos < tracksEnd - 4)
+            {
+                if (buf[pos] == 0xAE)
+                {
+                    int entryLen = ParseEbmlVint(buf, pos + 1, tracksEnd, out int entryVintBytes);
+                    int entryEnd = Math.Min(tracksEnd, pos + 1 + entryVintBytes + entryLen);
+                    int cur = pos + 1 + entryVintBytes;
+
+                    int trackNumber = 0;
+                    int trackType = 0;
+                    string name = string.Empty;
+                    string lang = string.Empty;
+                    string codec = string.Empty;
+                    bool isDefault = false;
+
+                    while (cur < entryEnd - 2)
+                    {
+                        byte b1 = buf[cur];
+                        if (b1 == 0xD7)
+                        {
+                            int valLen = ParseEbmlVint(buf, cur + 1, entryEnd, out int vBytes);
+                            int start = cur + 1 + vBytes;
+                            if (valLen >= 1 && valLen <= 4 && start + valLen <= entryEnd)
+                            {
+                                int val = 0;
+                                for (int b = 0; b < valLen; b++) val = (val << 8) | buf[start + b];
+                                trackNumber = val;
+                            }
+                            cur = start + valLen;
+                            continue;
+                        }
+                        if (b1 == 0x83)
+                        {
+                            int valLen = ParseEbmlVint(buf, cur + 1, entryEnd, out int vBytes);
+                            int start = cur + 1 + vBytes;
+                            if (valLen >= 1 && valLen <= 4 && start + valLen <= entryEnd)
+                            {
+                                int val = 0;
+                                for (int b = 0; b < valLen; b++) val = (val << 8) | buf[start + b];
+                                trackType = val;
+                            }
+                            cur = start + valLen;
+                            continue;
+                        }
+                        if (b1 == 0x88)
+                        {
+                            int valLen = ParseEbmlVint(buf, cur + 1, entryEnd, out int vBytes);
+                            int start = cur + 1 + vBytes;
+                            if (valLen >= 1 && start + valLen <= entryEnd)
+                            {
+                                isDefault = buf[start] != 0;
+                            }
+                            cur = start + valLen;
+                            continue;
+                        }
+                        if (b1 == 0x86)
+                        {
+                            int valLen = ParseEbmlVint(buf, cur + 1, entryEnd, out int vBytes);
+                            int start = cur + 1 + vBytes;
+                            if (valLen > 0 && start + valLen <= entryEnd)
+                            {
+                                codec = Encoding.ASCII.GetString(buf, start, valLen).TrimEnd('\0');
+                            }
+                            cur = start + valLen;
+                            continue;
+                        }
+                        if (cur + 1 < entryEnd && buf[cur] == 0x53 && buf[cur + 1] == 0x6E)
+                        {
+                            int valLen = ParseEbmlVint(buf, cur + 2, entryEnd, out int vBytes);
+                            int start = cur + 2 + vBytes;
+                            if (valLen > 0 && start + valLen <= entryEnd)
+                            {
+                                name = Encoding.UTF8.GetString(buf, start, valLen).TrimEnd('\0');
+                            }
+                            cur = start + valLen;
+                            continue;
+                        }
+                        if (cur + 2 < entryEnd && buf[cur] == 0x22 && buf[cur + 1] == 0xB5 && buf[cur + 2] == 0x9C)
+                        {
+                            int valLen = ParseEbmlVint(buf, cur + 3, entryEnd, out int vBytes);
+                            int start = cur + 3 + vBytes;
+                            if (valLen > 0 && start + valLen <= entryEnd)
+                            {
+                                lang = Encoding.ASCII.GetString(buf, start, valLen).TrimEnd('\0');
+                            }
+                            cur = start + valLen;
+                            continue;
+                        }
+
+                        cur++;
+                    }
+
+                    if (trackType == 2)
+                    {
+                        tracks.Add(new VideoTrackInfo
+                        {
+                            Id = trackNumber > 0 ? trackNumber : audioIdx,
+                            Type = "audio",
+                            Title = name,
+                            Language = lang,
+                            Codec = CleanCodecName(codec),
+                            IsDefault = isDefault,
+                            IsSelected = audioIdx == 1
+                        });
+                        audioIdx++;
+                    }
+                    else if (trackType == 17)
+                    {
+                        tracks.Add(new VideoTrackInfo
+                        {
+                            Id = trackNumber > 0 ? trackNumber : subIdx,
+                            Type = "sub",
+                            Title = name,
+                            Language = lang,
+                            Codec = CleanCodecName(codec),
+                            IsDefault = isDefault,
+                            IsSelected = false
+                        });
+                        subIdx++;
+                    }
+
+                    pos = entryEnd;
+                    continue;
+                }
+                pos++;
+            }
+        }
+        catch { }
+        return tracks;
+    }
+
+    private static string CleanCodecName(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        if (raw.StartsWith("A_AAC", StringComparison.OrdinalIgnoreCase)) return "aac";
+        if (raw.StartsWith("A_AC3", StringComparison.OrdinalIgnoreCase)) return "ac3";
+        if (raw.StartsWith("A_EAC3", StringComparison.OrdinalIgnoreCase)) return "eac3";
+        if (raw.StartsWith("A_DTS", StringComparison.OrdinalIgnoreCase)) return "dts";
+        if (raw.StartsWith("A_FLAC", StringComparison.OrdinalIgnoreCase)) return "flac";
+        if (raw.StartsWith("A_OPUS", StringComparison.OrdinalIgnoreCase)) return "opus";
+        if (raw.StartsWith("A_VORBIS", StringComparison.OrdinalIgnoreCase)) return "vorbis";
+        if (raw.StartsWith("A_MP3", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("A_MPEG/L3", StringComparison.OrdinalIgnoreCase)) return "mp3";
+        if (raw.StartsWith("S_TEXT/ASS", StringComparison.OrdinalIgnoreCase)) return "ass";
+        if (raw.StartsWith("S_TEXT/SSA", StringComparison.OrdinalIgnoreCase)) return "ssa";
+        if (raw.StartsWith("S_TEXT/UTF8", StringComparison.OrdinalIgnoreCase)) return "srt";
+        if (raw.StartsWith("S_HDMV/PGS", StringComparison.OrdinalIgnoreCase)) return "pgs";
+        if (raw.StartsWith("S_VOBSUB", StringComparison.OrdinalIgnoreCase)) return "vobsub";
+        return raw;
     }
 
     private static int ParseEbmlVint(byte[] buf, int offset, int maxLen, out int vintBytes)

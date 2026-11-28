@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using ComicDownloaderGMTPC.Models;
 
 namespace ComicDownloaderGMTPC.Services;
 
@@ -82,6 +84,19 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
     public long? LooperPointAMs => _looperPointAMs;
     public long? LooperPointBMs => _looperPointBMs;
 
+    // Quản lý Tracks (Audio & Subtitle)
+    private readonly List<VideoTrackInfo> _audioTracks = new();
+    private readonly List<VideoTrackInfo> _subtitleTracks = new();
+    private int _currentAudioTrackId = 1;
+    private int _currentSubtitleTrackId = 0;
+
+    public IReadOnlyList<VideoTrackInfo> AudioTracks { get { lock (_stateLock) return _audioTracks.ToArray(); } }
+    public IReadOnlyList<VideoTrackInfo> SubtitleTracks { get { lock (_stateLock) return _subtitleTracks.ToArray(); } }
+    public int CurrentAudioTrackId => _currentAudioTrackId;
+    public int CurrentSubtitleTrackId => _currentSubtitleTrackId;
+
+    public event Action<IReadOnlyList<VideoTrackInfo>, IReadOnlyList<VideoTrackInfo>>? OnTracksResolved;
+
     private SharedVideoPlaybackEngine()
     {
     }
@@ -132,7 +147,32 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
             _isPaused = false;
             _lastSeekMs = -1;
             _lastSeekTicks = 0;
+            _audioTracks.Clear();
+            _subtitleTracks.Clear();
+            _currentAudioTrackId = 1;
+            _currentSubtitleTrackId = 0;
         }
+
+        // Đọc trước danh sách track tức thì từ container MKV/WebM để UI hiển thị ngay
+        try
+        {
+            var fastTracks = VideoMetadataParser.GetVideoTracks(videoPath);
+            if (fastTracks.Count > 0)
+            {
+                lock (_stateLock)
+                {
+                    foreach (var trk in fastTracks)
+                    {
+                        if (trk.Type == "audio") _audioTracks.Add(trk);
+                        else if (trk.Type == "sub") _subtitleTracks.Add(trk);
+                    }
+                }
+                var aTracks = AudioTracks;
+                var sTracks = SubtitleTracks;
+                Dispatcher.UIThread.Post(() => OnTracksResolved?.Invoke(aTracks, sTracks));
+            }
+        }
+        catch { }
 
         // Lấy thời lượng chuẩn
         long durMs = VideoThumbnailService.GetVideoDurationMs(videoPath);
@@ -257,6 +297,13 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                 _isPlaying = true;
                                 _isPaused = false;
                                 _onPlayPauseChanged?.Invoke(true);
+                            });
+
+                            // Đợi MPV demuxer nạp xong toàn bộ tracks và sync với UI
+                            _ = Task.Run(async () =>
+                            {
+                                await Task.Delay(250);
+                                RefreshTracks();
                             });
 
                             // Vòng lặp phát LibMpv
@@ -1063,7 +1110,132 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
             _onPositionChanged = null;
             _onPlayPauseChanged = null;
             _onDimensionsResolved = null;
+
+            _audioTracks.Clear();
+            _subtitleTracks.Clear();
+            _currentAudioTrackId = 1;
+            _currentSubtitleTrackId = 0;
         }
+    }
+
+    /// <summary>
+    /// Đồng bộ lại danh sách Audio Tracks và Subtitle Tracks từ engine giải mã (MPV).
+    /// </summary>
+    public void RefreshTracks()
+    {
+        var player = _mpvPlayer;
+        if (player == null) return;
+
+        try
+        {
+            var tracks = player.GetTracks();
+            if (tracks != null && tracks.Count > 0)
+            {
+                lock (_stateLock)
+                {
+                    _audioTracks.Clear();
+                    _subtitleTracks.Clear();
+
+                    foreach (var t in tracks)
+                    {
+                        if (t.Type == "audio")
+                        {
+                            if (t.IsSelected) _currentAudioTrackId = t.Id;
+                            _audioTracks.Add(t);
+                        }
+                        else if (t.Type == "sub")
+                        {
+                            if (t.IsSelected) _currentSubtitleTrackId = t.Id;
+                            _subtitleTracks.Add(t);
+                        }
+                    }
+
+                    foreach (var a in _audioTracks) a.IsSelected = a.Id == _currentAudioTrackId;
+                    foreach (var s in _subtitleTracks) s.IsSelected = s.Id == _currentSubtitleTrackId;
+                }
+
+                var aList = AudioTracks;
+                var sList = SubtitleTracks;
+                Dispatcher.UIThread.Post(() => OnTracksResolved?.Invoke(aList, sList));
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Chuyển đổi luồng âm thanh (Audio Track) theo ID (<= 0 là tắt tiếng).
+    /// </summary>
+    public void SelectAudioTrack(int trackId)
+    {
+        lock (_stateLock)
+        {
+            _currentAudioTrackId = trackId;
+            foreach (var a in _audioTracks)
+            {
+                a.IsSelected = a.Id == trackId;
+            }
+        }
+
+        try
+        {
+            _mpvPlayer?.SetAudioTrack(trackId);
+        }
+        catch { }
+
+        var aList = AudioTracks;
+        var sList = SubtitleTracks;
+        Dispatcher.UIThread.Post(() => OnTracksResolved?.Invoke(aList, sList));
+    }
+
+    /// <summary>
+    /// Chuyển đổi phụ đề (Subtitle Track) theo ID (<= 0 là tắt phụ đề).
+    /// </summary>
+    public void SelectSubtitleTrack(int trackId)
+    {
+        lock (_stateLock)
+        {
+            _currentSubtitleTrackId = trackId;
+            foreach (var s in _subtitleTracks)
+            {
+                s.IsSelected = s.Id == trackId;
+            }
+        }
+
+        try
+        {
+            _mpvPlayer?.SetSubtitleTrack(trackId);
+        }
+        catch { }
+
+        var aList = AudioTracks;
+        var sList = SubtitleTracks;
+        Dispatcher.UIThread.Post(() => OnTracksResolved?.Invoke(aList, sList));
+    }
+
+    /// <summary>
+    /// Nạp tệp phụ đề rời từ máy tính (.srt, .ass, .ssa, .vtt) và tự động chọn phát.
+    /// </summary>
+    public bool AddExternalSubtitle(string subtitlePath)
+    {
+        if (string.IsNullOrWhiteSpace(subtitlePath) || !File.Exists(subtitlePath)) return false;
+
+        bool added = false;
+        try
+        {
+            if (_mpvPlayer != null)
+            {
+                added = _mpvPlayer.AddExternalSubtitle(subtitlePath);
+            }
+        }
+        catch { }
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(250);
+            RefreshTracks();
+        });
+
+        return added;
     }
 
     public void Dispose()
