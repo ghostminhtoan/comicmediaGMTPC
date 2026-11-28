@@ -368,7 +368,7 @@ public class LanguageService
         AddPair("Restore Default Tag", "Khôi phục Tag mặc định");
         AddPair("Browse History", "Lịch sử duyệt");
         AddPair("Save Bookmark", "Lưu Bookmark");
-        AddPair("Video History", "Lịch sử xem video");
+        AddPair("Video History", "Lịch sử Video");
         AddPair("Clear Video History", "Xóa lịch sử xem video");
         AddPair("Clear all video history", "Xóa toàn bộ lịch sử xem video");
         AddPair("No video playback history yet.", "Chưa có lịch sử xem video nào.");

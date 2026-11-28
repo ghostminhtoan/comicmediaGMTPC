@@ -213,7 +213,25 @@ public partial class LibraryViewModel
             IsVideoTrueFullScreen = isFs;
         };
 
-        // Trên Desktop: Xem video có cửa sổ riêng biệt VideoPlayerWindow theo yêu cầu của người dùng
+        // 2.5 Trên Android: Xem video có Cửa sổ / Activity riêng biệt (VideoPlayerActivity - Tách thẻ trong Recents)
+        if (OperatingSystem.IsAndroid() && SharedVideoPlayerService.AndroidLaunchSeparateVideoPlayerTask != null)
+        {
+            IsInlineVideoPlayerVisible = false;
+            SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = VideoPlayer;
+            SharedVideoPlayerService.Instance.ActiveExternalPlayerClosedCallback = () =>
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    CloseInlineVideoPlayerInternal();
+                });
+            };
+
+            SharedVideoPlayerService.AndroidLaunchSeparateVideoPlayerTask.Invoke(VideoPlayer, videoPath, PlayingVideoTitle);
+            await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle);
+            return;
+        }
+
+        // Trên Desktop (Windows, Linux): Xem video có cửa sổ riêng biệt VideoPlayerWindow theo yêu cầu của người dùng
         if (isDesktop && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             Dispatcher.UIThread.Post(() =>

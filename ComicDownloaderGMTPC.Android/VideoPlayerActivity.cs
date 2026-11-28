@@ -1,0 +1,408 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+using Android.OS;
+using Android.Views;
+using Android.Widget;
+using Avalonia.Android;
+using ComicDownloaderGMTPC.Services;
+using ComicDownloaderGMTPC.ViewModels;
+using ComicDownloaderGMTPC.Views;
+
+namespace ComicDownloaderGMTPC.Android;
+
+/// <summary>
+/// Activity phát Video độc lập trên Android (Multiple Tasks / New Task Launch Mode).
+/// Chạy trên một Task riêng biệt (TaskAffinity = .videoplayer),
+/// hiển thị tách thành thẻ ứng dụng độc lập trong danh sách Đa nhiệm (Recents).
+/// Khắc phục 100% lỗi Black Screen trên Android do chia sẻ Surface của MainActivity.
+/// </summary>
+[Activity(
+    Name = "com.CompanyName.ComicDownloaderGMTPC.VideoPlayerActivity",
+    Label = "Video Player - ComicDownloaderGMTPC",
+    Theme = "@style/MyTheme.NoActionBar",
+    Icon = "@drawable/icon",
+    MainLauncher = false,
+    TaskAffinity = "com.CompanyName.ComicDownloaderGMTPC.videoplayer",
+    LaunchMode = LaunchMode.SingleTask,
+    DocumentLaunchMode = DocumentLaunchMode.IntoExisting,
+    AutoRemoveFromRecents = false,
+    SupportsPictureInPicture = true,
+    ResizeableActivity = true,
+    Exported = true,
+    WindowSoftInputMode = SoftInput.AdjustResize,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.Density | ConfigChanges.FontScale)]
+// === CÁC INTENT FILTER CHO PHÉP MỞ TRỰC TIẾP VIDEO PLAYER TỪ FILE MANAGER & CHIA SẺ ===
+// 1. MIME Types: Video Formats
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/mp4")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/mkv")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/webm")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/avi")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/quicktime")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/x-matroska")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/x-msvideo")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/3gpp")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataMimeType = "video/*")]
+// 2. Scheme file:// cho toàn bộ định dạng Video
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.mp4")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.MP4")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.mkv")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.MKV")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.webm")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.WEBM")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.avi")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.AVI")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.mov")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "file", DataHost = "*", DataPathPattern = ".*\\.MOV")]
+// 3. Scheme content:// cho Video
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "content", DataHost = "*", DataPathPattern = ".*\\.mp4")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "content", DataHost = "*", DataPathPattern = ".*\\.mkv")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "content", DataHost = "*", DataPathPattern = ".*\\.webm")]
+[IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable }, DataScheme = "content", DataHost = "*", DataPathPattern = ".*\\.avi")]
+// 4. ActionSend (Chia sẻ video sang app)
+[IntentFilter(new[] { Intent.ActionSend }, Categories = new[] { Intent.CategoryDefault }, DataMimeType = "video/*")]
+public class VideoPlayerActivity : AvaloniaActivity
+{
+    public const string ExtraVideoPath = "video_path";
+    public const string ExtraVideoTitle = "video_title";
+
+    public static VideoPlayerActivity? CurrentInstance { get; private set; }
+
+    private SharedVideoPlayerControl? _playerControl;
+    private SharedVideoPlayerViewModel? _subscribedVm;
+    private bool _isClosingTask;
+
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+        CurrentInstance = this;
+
+        AndroidStorageHelper.WakeUpStorage(this);
+        AndroidStorageHelper.RequestAppStoragePermissions(this);
+
+        try
+        {
+            Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+        }
+        catch { }
+
+        SharedVideoPlayerService.AndroidSetOrientationMode = ApplyOrientationMode;
+
+        _playerControl = new SharedVideoPlayerControl();
+        Content = _playerControl;
+
+        BindOrRestorePlayerSession(Intent);
+        ApplyImmersiveFullScreen(true);
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        _isClosingTask = false;
+        Intent = intent;
+        BindOrRestorePlayerSession(intent);
+        ApplyImmersiveFullScreen(true);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _isClosingTask = false;
+        CurrentInstance = this;
+        AndroidStorageHelper.WakeUpStorage(this);
+        SharedVideoPlayerService.AndroidSetOrientationMode = ApplyOrientationMode;
+
+        if (SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel != null &&
+            !ReferenceEquals(_subscribedVm, SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel))
+        {
+            BindOrRestorePlayerSession(Intent);
+        }
+        ApplyImmersiveFullScreen(true);
+    }
+
+    private void BindOrRestorePlayerSession(Intent? intent)
+    {
+        // 1. Nếu mở từ Thư viện qua SharedVideoPlayerService
+        var activeVm = SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel;
+        if (activeVm != null)
+        {
+            AttachViewModel(activeVm);
+            return;
+        }
+
+        // 2. Nếu mở trực tiếp từ Intent File Manager / ActionView / ActionSend
+        if (intent != null)
+        {
+            string? action = intent.Action;
+            if (action == Intent.ActionView || action == Intent.ActionSend)
+            {
+                OpenIncomingVideoDirectly(intent);
+                return;
+            }
+
+            string? videoPath = intent.GetStringExtra(ExtraVideoPath);
+            string? videoTitle = intent.GetStringExtra(ExtraVideoTitle);
+            if (!string.IsNullOrWhiteSpace(videoPath) && File.Exists(videoPath))
+            {
+                var vm = new SharedVideoPlayerViewModel();
+                SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = vm;
+                AttachViewModel(vm);
+                _ = vm.PlayVideoAsync(videoPath, videoTitle);
+                return;
+            }
+        }
+
+        // 3. Fallback: khôi phục video gần nhất trong VideoHistory
+        try
+        {
+            var historyItem = VideoHistoryStore.Instance.GetAll().FirstOrDefault(h => File.Exists(h.FilePath));
+            if (historyItem != null)
+            {
+                var vm = new SharedVideoPlayerViewModel();
+                SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = vm;
+                AttachViewModel(vm);
+                _ = vm.PlayVideoAsync(historyItem.FilePath, historyItem.Title, historyItem.LastPositionMs);
+                return;
+            }
+        }
+        catch { }
+
+        AttachViewModel(null);
+    }
+
+    private void OpenIncomingVideoDirectly(Intent intent)
+    {
+        string? action = intent.Action;
+        global::Android.Net.Uri? uri = intent.Data;
+#pragma warning disable CA1422
+        if (uri == null && action == Intent.ActionSend)
+        {
+            uri = intent.GetParcelableExtra(Intent.ExtraStream) as global::Android.Net.Uri;
+        }
+#pragma warning restore CA1422
+
+        if (uri == null)
+        {
+            Toast.MakeText(this, "Không tìm thấy dữ liệu tệp video.", ToastLength.Short)?.Show();
+            return;
+        }
+
+        var activeVm = new SharedVideoPlayerViewModel();
+        SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = activeVm;
+        AttachViewModel(activeVm);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                AndroidStorageHelper.WakeUpStorage(this);
+                string? resolvedFilePath = await AndroidStorageHelper.ResolveUriToFilePathAsync(this, uri);
+
+                if (string.IsNullOrWhiteSpace(resolvedFilePath) || !File.Exists(resolvedFilePath))
+                {
+                    await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        Toast.MakeText(this, "Không thể đọc tệp video.", ToastLength.Short)?.Show();
+                    });
+                    return;
+                }
+
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+                {
+                    await activeVm.PlayVideoAsync(resolvedFilePath, Path.GetFileName(resolvedFilePath));
+                });
+            }
+            catch (Exception ex)
+            {
+                global::Android.Util.Log.Error("ComicGMTPC_Video", $"Lỗi mở video intent: {ex.Message}");
+            }
+        });
+    }
+
+    private void AttachViewModel(SharedVideoPlayerViewModel? vm)
+    {
+        if (_subscribedVm != null)
+        {
+            _subscribedVm.RequestClose = null;
+            _subscribedVm.RequestFullScreenChanged = null;
+        }
+
+        _subscribedVm = vm;
+        if (_playerControl != null)
+        {
+            _playerControl.DataContext = vm;
+        }
+
+        if (vm != null)
+        {
+            vm.RequestClose = () =>
+            {
+                RunOnUiThread(() => ClosePlayerTask());
+            };
+            vm.RequestFullScreenChanged = isFs =>
+            {
+                RunOnUiThread(() => ApplyImmersiveFullScreen(isFs));
+            };
+        }
+    }
+
+    public void ApplyOrientationMode(int mode)
+    {
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                RequestedOrientation = mode switch
+                {
+                    1 => ScreenOrientation.SensorLandscape,
+                    2 => ScreenOrientation.SensorPortrait,
+                    _ => ScreenOrientation.Unspecified
+                };
+            }
+            catch { }
+        });
+    }
+
+#pragma warning disable CA1422, CS0618
+    private void ApplyImmersiveFullScreen(bool fullScreen)
+    {
+        try
+        {
+            var window = Window;
+            if (window == null) return;
+
+            if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                window.SetDecorFitsSystemWindows(false);
+                var controller = window.InsetsController;
+                if (controller != null)
+                {
+                    if (fullScreen)
+                    {
+                        controller.Hide(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
+                        controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+                    }
+                    else
+                    {
+                        controller.Show(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
+                        controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowBarsByTouch;
+                    }
+                }
+            }
+            else
+            {
+                var decorView = window.DecorView;
+                if (decorView != null)
+                {
+                    if (fullScreen)
+                    {
+                        decorView.SystemUiVisibility = (StatusBarVisibility)(
+                            SystemUiFlags.ImmersiveSticky |
+                            SystemUiFlags.Fullscreen |
+                            SystemUiFlags.HideNavigation |
+                            SystemUiFlags.LayoutStable |
+                            SystemUiFlags.LayoutFullscreen |
+                            SystemUiFlags.LayoutHideNavigation);
+                    }
+                    else
+                    {
+                        decorView.SystemUiVisibility = (StatusBarVisibility)(
+                            SystemUiFlags.LayoutStable |
+                            SystemUiFlags.LayoutFullscreen |
+                            SystemUiFlags.LayoutHideNavigation);
+                    }
+                }
+            }
+        }
+        catch { }
+    }
+#pragma warning restore CA1422, CS0618
+
+#pragma warning disable CA1422
+    public override void OnBackPressed()
+    {
+        ClosePlayerTask();
+    }
+#pragma warning restore CA1422
+
+    public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
+    {
+        if (keyCode == Keycode.Back && e?.Action == KeyEventActions.Down)
+        {
+            ClosePlayerTask();
+            return true;
+        }
+
+        return base.OnKeyDown(keyCode, e);
+    }
+
+    private void ClosePlayerTask()
+    {
+        if (_isClosingTask) return;
+        _isClosingTask = true;
+
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                var vm = _subscribedVm;
+                AttachViewModel(null);
+
+                if (ReferenceEquals(SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel, vm))
+                {
+                    SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = null;
+                }
+
+                SharedVideoPlayerService.Instance.ActiveExternalPlayerClosedCallback?.Invoke();
+
+                if (vm != null)
+                {
+                    try { vm.StopVideo(); } catch { }
+                }
+                SharedVideoPlaybackEngine.Instance.Stop();
+
+                FinishAndRemoveTask();
+            }
+            catch (Exception ex)
+            {
+                global::Android.Util.Log.Error("ComicGMTPC_Video", $"Lỗi thoát VideoPlayerTask: {ex.Message}");
+                try { Finish(); } catch { }
+            }
+        });
+    }
+
+    protected override void OnPause()
+    {
+        base.OnPause();
+        try
+        {
+            if (_subscribedVm != null && !string.IsNullOrWhiteSpace(_subscribedVm.PlayingVideoPath))
+            {
+                VideoHistoryStore.Instance.AddOrUpdate(
+                    _subscribedVm.PlayingVideoPath,
+                    _subscribedVm.PlayingVideoTitle,
+                    _subscribedVm.VideoCurrentPlaybackMs,
+                    _subscribedVm.VideoDurationMs);
+            }
+        }
+        catch { }
+    }
+
+    protected override void OnDestroy()
+    {
+        base.OnDestroy();
+        try
+        {
+            if (ReferenceEquals(CurrentInstance, this))
+            {
+                CurrentInstance = null;
+            }
+            SharedVideoPlaybackEngine.Instance.Stop();
+        }
+        catch { }
+    }
+}

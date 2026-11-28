@@ -471,6 +471,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         {
             if (OperatingSystem.IsAndroid())
             {
+                SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(1);
                 AndroidScreenControlService.SetOrientationMode?.Invoke(1);
             }
         }
@@ -484,6 +485,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         {
             if (OperatingSystem.IsAndroid())
             {
+                SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(2);
                 AndroidScreenControlService.SetOrientationMode?.Invoke(2);
             }
         }

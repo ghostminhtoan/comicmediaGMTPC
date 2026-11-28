@@ -1125,6 +1125,7 @@ public class MainActivity : AvaloniaMainActivity
 
 
         Services.ComicReaderService.AndroidLaunchSeparateReaderTask = LaunchComicReaderTask;
+        Services.SharedVideoPlayerService.AndroidLaunchSeparateVideoPlayerTask = LaunchVideoPlayerTask;
 
 
 
@@ -1667,16 +1668,25 @@ public class MainActivity : AvaloniaMainActivity
 
 
         try
-
-
-
         {
+            string? mime = intent.Type?.ToLowerInvariant();
+            string? dataStr = intent.DataString?.ToLowerInvariant();
+            bool isVideo = (!string.IsNullOrEmpty(mime) && mime.StartsWith("video/")) ||
+                           (!string.IsNullOrEmpty(dataStr) && (dataStr.EndsWith(".mp4") || dataStr.EndsWith(".mkv") || dataStr.EndsWith(".webm") || dataStr.EndsWith(".avi") || dataStr.EndsWith(".mov") || dataStr.EndsWith(".3gp")));
 
-
+            if (isVideo)
+            {
+                var videoIntent = new Intent(this, typeof(VideoPlayerActivity));
+                videoIntent.SetAction(intent.Action);
+                if (intent.Data != null) videoIntent.SetDataAndType(intent.Data, intent.Type);
+                if (intent.Extras != null) videoIntent.PutExtras(intent.Extras);
+                videoIntent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTop);
+                StartActivity(videoIntent);
+                Finish();
+                return;
+            }
 
             var readerIntent = new Intent(this, typeof(ComicReaderActivity));
-
-
 
             readerIntent.SetAction(intent.Action);
 
@@ -1866,6 +1876,30 @@ public class MainActivity : AvaloniaMainActivity
 
 
 
+    }
+
+    private void LaunchVideoPlayerTask(ViewModels.SharedVideoPlayerViewModel playerVm, string videoPath, string? title)
+    {
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                var intent = new Intent(this, typeof(VideoPlayerActivity));
+                intent.SetData(global::Android.Net.Uri.Parse("gmtpc://videoplayer/session"));
+                intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.NewDocument | ActivityFlags.MultipleTask);
+                intent.PutExtra(VideoPlayerActivity.ExtraVideoPath, videoPath);
+                if (!string.IsNullOrWhiteSpace(title))
+                {
+                    intent.PutExtra(VideoPlayerActivity.ExtraVideoTitle, title);
+                }
+                Services.SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = playerVm;
+                StartActivity(intent);
+            }
+            catch (Exception ex)
+            {
+                global::Android.Util.Log.Error("ComicGMTPC_Video", $"Lỗi mở cửa sổ phát video độc lập: {ex.Message}");
+            }
+        });
     }
 
 
@@ -2278,6 +2312,7 @@ public class MainActivity : AvaloniaMainActivity
 
 
         Services.ComicReaderService.AndroidLaunchSeparateReaderTask = null;
+        Services.SharedVideoPlayerService.AndroidLaunchSeparateVideoPlayerTask = null;
 
 
 
