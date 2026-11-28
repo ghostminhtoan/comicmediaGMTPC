@@ -9102,8 +9102,10 @@
 
                                                     <Button Command="{Binding DualSortDeleteFolderCommand}" Content="🗑️ Xóa Thư Mục" Background="#7F1D1D" Foreground="#FCA5A5" BorderBrush="#EF4444" BorderThickness="1" FontWeight="Bold" FontSize="10.5" Padding="8,3" CornerRadius="4" Margin="0,0,6,0" ToolTip.Tip="Xóa thư mục gốc hiện tại (Hỏi xác nhận trước khi chuyển vào Thùng rác) và tự động chuyển sang thư mục kế tiếp" />
 
-                                                    <!-- Nút Quản lý Thùng Rác -->
-                                                    <Button Command="{Binding OpenRecycleBinModalCommand}" Content="🗑️ Thùng Rác" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#38BDF8" BorderThickness="1" FontWeight="Bold" FontSize="10.5" Padding="8,3" CornerRadius="4" ToolTip.Tip="Mở Thùng rác: Xem danh sách các file đã xóa, khôi phục hoặc dọn sạch" />
+                                                    <!-- Nút Quản lý Thùng Rác & Mở Thư Mục Thùng Rác Vật Lý -->
+                                                    <Button Command="{Binding OpenRecycleBinModalCommand}" Content="🗑️ Thùng Rác" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#38BDF8" BorderThickness="1" FontWeight="Bold" FontSize="10.5" Padding="8,3" CornerRadius="4" Margin="0,0,6,0" ToolTip.Tip="Mở Thùng rác: Xem danh sách các file đã xóa, khôi phục hoặc dọn sạch" />
+
+                                                    <Button Command="{Binding OpenDualSortRecycleBinFolderCommand}" Content="📂 Mở Folder Rác" Background="#1E293B" Foreground="#A78BFA" BorderBrush="#8B5CF6" BorderThickness="1" FontWeight="Bold" FontSize="10.5" Padding="8,3" CornerRadius="4" ToolTip.Tip="Mở trực tiếp thư mục Thùng rác Dual Sort (downloads\recycle bin\) trong trình quản lý tệp" />
 
                                                 </WrapPanel>
 
@@ -13084,8 +13086,8 @@
                             </Grid>
                         </Border>
 
-                        <!-- FOOTER: DỌN SẠCH THÙNG RÁC & ĐÓNG -->
-                        <Grid Grid.Row="3" ColumnDefinitions="Auto, *, Auto">
+                        <!-- FOOTER: DỌN SẠCH THÙNG RÁC, MỞ FOLDER VẬT LÝ & ĐÓNG -->
+                        <Grid Grid.Row="3" ColumnDefinitions="Auto, *, Auto, Auto">
                             <Button Grid.Column="0" Command="{Binding EmptyAllTrashCommand}"
                                     IsEnabled="{Binding AppTrashItems.Count}"
                                     Background="#7F1D1D" Foreground="#FCA5A5" BorderBrush="#EF4444" BorderThickness="1"
@@ -13096,7 +13098,17 @@
                                 </StackPanel>
                             </Button>
 
-                            <Button Grid.Column="2" Command="{Binding CloseRecycleBinModalCommand}"
+                            <Button Grid.Column="2" Command="{Binding OpenDualSortRecycleBinFolderCommand}"
+                                    Background="#1E293B" Foreground="#38BDF8" BorderBrush="#0284C7" BorderThickness="1"
+                                    FontWeight="SemiBold" Padding="12,6" Height="34" CornerRadius="6" Margin="0,0,8,0"
+                                    ToolTip.Tip="Mở trực tiếp thư mục Thùng rác (downloads\recycle bin\) trên ổ đĩa">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="📂" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="Mở downloads\recycle bin\" FontSize="11" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Column="3" Command="{Binding CloseRecycleBinModalCommand}"
                                     Background="#334155" Foreground="#F8FAFC" FontWeight="SemiBold"
                                     Padding="16,6" Height="34" CornerRadius="6" Content="Đóng" />
                         </Grid>

@@ -508,4 +508,152 @@ public static class RecycleBinService
             return false;
         }
     }
+
+    /// <summary>
+    /// Thư mục Thùng rác vật lý chuyên biệt cho chức năng Dual Sort: downloads\recycle bin\
+    /// Lưu giữ nguyên vẹn tệp và thư mục đã xóa để người dùng có thể mở trực tiếp kiểm tra,
+    /// chỉ khi người dùng chủ động xóa vĩnh viễn trong Thùng rác thì mới biến mất khỏi đĩa.
+    /// </summary>
+    public static string GetDualSortRecycleBinDirectory()
+    {
+        string downloads;
+        if (OperatingSystem.IsAndroid())
+        {
+            downloads = "/storage/emulated/0/Download";
+            if (!Directory.Exists(downloads))
+            {
+                downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Download");
+            }
+        }
+        else
+        {
+            downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            if (!Directory.Exists(downloads))
+            {
+                downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Downloads");
+            }
+        }
+
+        string recycleBinDir = Path.Combine(downloads, "recycle bin");
+        try
+        {
+            if (!Directory.Exists(recycleBinDir))
+            {
+                Directory.CreateDirectory(recycleBinDir);
+            }
+        }
+        catch { }
+        return recycleBinDir;
+    }
+
+    /// <summary>
+    /// Xóa tệp hoặc thư mục trong Dual Sort: Chuyển (Move) an toàn vào downloads\recycle bin\.
+    /// Nếu tính năng Thùng rác bị tắt, mới xóa vĩnh viễn khỏi đĩa.
+    /// </summary>
+    public static bool DeleteDualSortToRecycleBin(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+
+        try
+        {
+            if (!IsRecycleBinEnabled)
+            {
+                return PermanentDelete(path);
+            }
+
+            lock (_lock)
+            {
+                string fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (!File.Exists(fullPath) && !Directory.Exists(fullPath)) return true;
+
+                string recycleBinDir = GetDualSortRecycleBinDirectory();
+                string id = Guid.NewGuid().ToString("N");
+                string origFileName = Path.GetFileName(fullPath);
+                if (string.IsNullOrWhiteSpace(origFileName)) origFileName = "folder";
+
+                string targetTrashPath = Path.Combine(recycleBinDir, origFileName);
+
+                // Nếu trong downloads\recycle bin\ đã có tệp/thư mục cùng tên thì đổi tên duy nhất
+                if (File.Exists(targetTrashPath) || Directory.Exists(targetTrashPath))
+                {
+                    string nameNoExt = Path.GetFileNameWithoutExtension(origFileName);
+                    string ext = Path.GetExtension(origFileName);
+                    string timeStamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                    targetTrashPath = Path.Combine(recycleBinDir, $"{nameNoExt}_{timeStamp}_{id[..6]}{ext}");
+                }
+
+                bool isDir = Directory.Exists(fullPath);
+                long size = 0;
+                if (!isDir)
+                {
+                    try { size = new FileInfo(fullPath).Length; } catch { }
+                    File.Move(fullPath, targetTrashPath);
+                }
+                else
+                {
+                    try
+                    {
+                        var di = new DirectoryInfo(fullPath);
+                        size = di.EnumerateFiles("*", SearchOption.AllDirectories).Sum(fi => fi.Length);
+                    }
+                    catch { }
+                    Directory.Move(fullPath, targetTrashPath);
+                }
+
+                var item = new TrashItemModel
+                {
+                    Id = id,
+                    OriginalPath = fullPath,
+                    FileName = origFileName,
+                    TrashPath = targetTrashPath,
+                    DeletedDate = DateTime.Now,
+                    Size = size,
+                    IsDirectory = isDir
+                };
+
+                var items = GetTrashItems();
+                items.Insert(0, item);
+                SaveManifest(items);
+                TrashUpdated?.Invoke();
+                return true;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Mở thư mục Thùng rác Dual Sort (downloads\recycle bin\) bằng Trình quản lý tệp hệ thống.
+    /// </summary>
+    public static void OpenDualSortRecycleBinFolder()
+    {
+        try
+        {
+            string trashDir = GetDualSortRecycleBinDirectory();
+            if (Directory.Exists(trashDir))
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = $"\"{trashDir}\"",
+                        UseShellExecute = true
+                    });
+                }
+                else if (OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid())
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "xdg-open",
+                        Arguments = $"\"{trashDir}\"",
+                        UseShellExecute = true
+                    });
+                }
+            }
+        }
+        catch { }
+    }
 }

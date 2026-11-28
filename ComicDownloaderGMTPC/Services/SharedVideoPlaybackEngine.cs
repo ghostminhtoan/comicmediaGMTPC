@@ -301,6 +301,19 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                     if (curMs >= 0)
                                                     {
                                                         _currentPositionMs = curMs;
+
+                                                        // KIỂM TRA LẶP ĐOẠN A - B CHO LIBMPV
+                                                        if (_looperPointAMs.HasValue && _looperPointBMs.HasValue && _looperPointBMs.Value > _looperPointAMs.Value)
+                                                        {
+                                                            long loopA = _looperPointAMs.Value;
+                                                            long loopB = _looperPointBMs.Value;
+                                                            if (curMs >= loopB || curMs < loopA - 500)
+                                                            {
+                                                                SeekToMs(loopA);
+                                                                curMs = loopA;
+                                                            }
+                                                        }
+
                                                         string curTimeStr = VideoMetadataParser.FormatDuration(curMs);
                                                         if (curTimeStr != lastReportedTimeStr)
                                                         {
@@ -322,7 +335,46 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                         }
 
                                         double spd = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
-                                        await Task.Delay((int)Math.Max(12, 33 / spd), cts.Token);
+                                        int targetDelayMs = (int)Math.Max(10, 33 / spd);
+
+                                        // ĐỒNG BỘ A/V SYNC TRÊN ANDROID (AUDIO MASTER CLOCK)
+                                        // Triệt tiêu 100% hiện tượng audio đi trước ảnh do thời gian render Skia
+                                        if (OperatingSystem.IsAndroid() && _audioPlayer != null && _isPlaying && !_isPaused)
+                                        {
+                                            try
+                                            {
+                                                double audioSec = _audioPlayer.CurrentPositionSeconds;
+                                                if (audioSec > 0)
+                                                {
+                                                    long audioMs = (long)(audioSec * 1000.0);
+                                                    long videoMs = mpv.CurrentPositionMs;
+                                                    long driftMs = audioMs - videoMs;
+
+                                                    if (driftMs > 80)
+                                                    {
+                                                        if (driftMs > 350)
+                                                        {
+                                                            // Video trễ quá 350ms so với Audio -> Seek kéo video bắt kịp tức thì
+                                                            mpv.Seek(audioMs + 50);
+                                                            targetDelayMs = 2;
+                                                        }
+                                                        else
+                                                        {
+                                                            // Video chậm hơn Audio 80-350ms -> Delay cực nhỏ để video bắt kịp
+                                                            targetDelayMs = 2;
+                                                        }
+                                                    }
+                                                    else if (driftMs < -80)
+                                                    {
+                                                        // Video nhanh hơn Audio -> Chờ Audio
+                                                        targetDelayMs = Math.Min(120, targetDelayMs + (int)(-driftMs / 2));
+                                                    }
+                                                }
+                                            }
+                                            catch { }
+                                        }
+
+                                        await Task.Delay(targetDelayMs, cts.Token);
                                     }
                                     catch (OperationCanceledException) { break; }
                                     catch { await Task.Delay(33); }
@@ -949,6 +1001,14 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
     {
         _looperPointAMs = pointAMs;
         _looperPointBMs = pointBMs;
+
+        if (pointAMs.HasValue && pointBMs.HasValue && pointBMs.Value > pointAMs.Value)
+        {
+            if (_currentPositionMs >= pointBMs.Value || _currentPositionMs < pointAMs.Value)
+            {
+                SeekToMs(pointAMs.Value);
+            }
+        }
     }
 
     /// <summary>

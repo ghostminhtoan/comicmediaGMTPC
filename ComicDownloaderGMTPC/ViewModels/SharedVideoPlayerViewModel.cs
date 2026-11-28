@@ -213,6 +213,39 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         ShowVideoGestureHud("🔄", next, 0, showProgress: false);
     }
 
+    /// <summary>
+    /// Nút xoay màn hình nhanh (Ngang ⇄ Dọc) nổi ở góc màn hình chuẩn Android giống ảnh minh họa.
+    /// Giúp người dùng chạm 1 lần là đảo chiều khung hình tức thì mà không cần qua menu phức tạp.
+    /// </summary>
+    [RelayCommand]
+    public void ToggleQuickRotateOrientation()
+    {
+        int mode;
+        string next;
+        if (CurrentOrientationText == "📲 Ngang")
+        {
+            next = "📱 Dọc";
+            mode = 2;
+        }
+        else
+        {
+            next = "📲 Ngang";
+            mode = 1;
+        }
+
+        CurrentOrientationText = next;
+        try
+        {
+            if (OperatingSystem.IsAndroid())
+            {
+                SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(mode);
+                AndroidScreenControlService.SetOrientationMode?.Invoke(mode);
+            }
+        }
+        catch { }
+        ShowVideoGestureHud("🔄", next, 0, showProgress: false);
+    }
+
     // ==========================================
     // TUA NHANH 2.0X KHI GIỮ MÀN HÌNH (LONG-PRESS 2X)
     // ==========================================
@@ -545,6 +578,18 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             VideoHistoryStore.Instance.AddOrUpdate(PlayingVideoPath, PlayingVideoTitle, VideoCurrentPlaybackMs, VideoDurationMs);
         }
 
+        // Tự động giải phóng hướng màn hình về cảm biến hệ thống khi tắt video
+        CurrentOrientationText = "🔄 Auto";
+        try
+        {
+            if (OperatingSystem.IsAndroid())
+            {
+                SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(0);
+                AndroidScreenControlService.SetOrientationMode?.Invoke(0);
+            }
+        }
+        catch { }
+
         SharedVideoPlaybackEngine.Instance.Stop();
 
         VideoFrameBitmap = null;
@@ -684,6 +729,20 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         if (IsVideoTrueFullScreen)
         {
             ResetVideoAutoHideTimer();
+        }
+        else
+        {
+            // Khi thoát Toàn màn hình (True FullScreen) -> Tự động trả hướng màn hình về cảm biến hệ thống
+            CurrentOrientationText = "🔄 Auto";
+            try
+            {
+                if (OperatingSystem.IsAndroid())
+                {
+                    SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(0);
+                    AndroidScreenControlService.SetOrientationMode?.Invoke(0);
+                }
+            }
+            catch { }
         }
     }
 

@@ -1419,6 +1419,14 @@ public partial class MainViewModel
     }
 
     // --- MODAL QUẢN LÝ THÙNG RÁC (RECYCLE BIN MANAGER) ---
+    public string DualSortRecycleBinPath => RecycleBinService.GetDualSortRecycleBinDirectory();
+
+    [RelayCommand]
+    public void OpenDualSortRecycleBinFolder()
+    {
+        RecycleBinService.OpenDualSortRecycleBinFolder();
+    }
+
     [RelayCommand]
     public void OpenRecycleBinModal()
     {
@@ -1512,12 +1520,12 @@ public partial class MainViewModel
 
             StartDualSortProgress(
                 _langService.CurrentLanguage == "VI" ? $"Đang chuyển '{folderName}' vào Thùng rác..." : $"Moving '{folderName}' to Recycle Bin/Trash...",
-                _langService.CurrentLanguage == "VI" ? "Xóa an toàn vào Thùng rác hệ điều hành" : "Safe delete to OS Recycle Bin/Trash");
+                _langService.CurrentLanguage == "VI" ? "Chuyển an toàn vào Thùng rác (downloads\\recycle bin\\)" : "Safe move to Recycle Bin (downloads\\recycle bin\\)");
 
             await Task.Run(() =>
             {
-                // 1. Chuyển thư mục nguồn vào thùng rác (Recycle Bin / Trash)
-                RecycleBinService.DeleteToRecycleBin(cleanSource);
+                // 1. Chuyển thư mục nguồn vào thùng rác chuyên biệt Dual Sort (downloads\recycle bin\)
+                RecycleBinService.DeleteDualSortToRecycleBin(cleanSource);
 
                 // 2. Nếu có thư mục child đã lọc (sorted) nằm riêng bên ngoài, xóa kèm theo
                 if (!string.IsNullOrWhiteSpace(DualSortSortedPath) && Directory.Exists(DualSortSortedPath))
@@ -1527,7 +1535,7 @@ public partial class MainViewModel
                     {
                         try
                         {
-                            RecycleBinService.DeleteToRecycleBin(cleanSorted);
+                            RecycleBinService.DeleteDualSortToRecycleBin(cleanSorted);
                         }
                         catch { }
                     }
@@ -2423,7 +2431,7 @@ public partial class MainViewModel
                     }
                     else
                     {
-                        File.Delete(sourceFile);
+                        RecycleBinService.DeleteDualSortToRecycleBin(sourceFile);
                         batchHistory.Add(new PictureSortHistoryEntry(destFile, sourceFile, IsMove: false, WasFromSourceToSorted: false, item.Thumbnail, item.Width, item.Height, item.ResolutionText));
                     }
 
@@ -2573,7 +2581,7 @@ public partial class MainViewModel
             }
             else
             {
-                File.Delete(sourceFile);
+                RecycleBinService.DeleteDualSortToRecycleBin(sourceFile);
                 historyEntry = new PictureSortHistoryEntry(destFile, sourceFile, IsMove: false, WasFromSourceToSorted: false, item.Thumbnail, item.Width, item.Height, item.ResolutionText);
             }
 
@@ -3266,12 +3274,12 @@ public partial class MainViewModel
                 int totalSteps = sourceFiles.Count + childFiles.Count + 1;
                 int currentStep = 0;
 
-                // 1. Chuyển toàn bộ file ảnh cũ ở parent vào Thùng rác (Recycle Bin / Trash)
+                // 1. Chuyển toàn bộ file ảnh cũ ở parent vào Thùng rác (downloads\recycle bin\)
                 foreach (var file in sourceFiles)
                 {
                     try
                     {
-                        RecycleBinService.DeleteToRecycleBin(file);
+                        RecycleBinService.DeleteDualSortToRecycleBin(file);
                     }
                     catch { }
                     currentStep++;
@@ -3289,7 +3297,7 @@ public partial class MainViewModel
                             string destPath = Path.Combine(fullSource, fileName);
                             if (File.Exists(destPath))
                             {
-                                RecycleBinService.DeleteToRecycleBin(destPath);
+                                RecycleBinService.DeleteDualSortToRecycleBin(destPath);
                             }
                             File.Move(file, destPath);
                         }
@@ -3298,10 +3306,10 @@ public partial class MainViewModel
                         UpdateDualSortProgress(currentStep * 100.0 / Math.Max(totalSteps, 1), detail: Path.GetFileName(file));
                     }
 
-                    // 3. Chuyển thư mục child vào Thùng rác
+                    // 3. Chuyển thư mục child vào Thùng rác (downloads\recycle bin\)
                     try
                     {
-                        RecycleBinService.DeleteToRecycleBin(fullSorted);
+                        RecycleBinService.DeleteDualSortToRecycleBin(fullSorted);
                     }
                     catch { }
                     currentStep++;
@@ -3378,14 +3386,14 @@ public partial class MainViewModel
                 int totalSteps = allSourceDiskFiles.Count + selectedSortedFiles.Count + 1;
                 int currentStep = 0;
 
-                // 1. Chuyển các file ở Thư mục Gốc KHÔNG ĐƯỢC CHỌN vào Thùng rác
+                // 1. Chuyển các file ở Thư mục Gốc KHÔNG ĐƯỢC CHỌN vào Thùng rác (downloads\recycle bin\)
                 foreach (var file in allSourceDiskFiles)
                 {
                     if (!selectedSourceFiles.Contains(file))
                     {
                         try
                         {
-                            RecycleBinService.DeleteToRecycleBin(file);
+                            RecycleBinService.DeleteDualSortToRecycleBin(file);
                         }
                         catch { }
                     }
@@ -3402,7 +3410,7 @@ public partial class MainViewModel
                         string destPath = Path.Combine(fullSource, fileName);
                         if (File.Exists(destPath))
                         {
-                            RecycleBinService.DeleteToRecycleBin(destPath);
+                            RecycleBinService.DeleteDualSortToRecycleBin(destPath);
                         }
                         File.Move(file, destPath);
                     }
@@ -3411,12 +3419,12 @@ public partial class MainViewModel
                     UpdateDualSortProgress(currentStep * 100.0 / Math.Max(totalSteps, 1), detail: Path.GetFileName(file));
                 }
 
-                // 3. Xóa luôn cả child folder sort (chuyển vào Thùng rác an toàn)
+                // 3. Xóa luôn cả child folder sort (chuyển vào Thùng rác downloads\recycle bin\)
                 if (fullSorted != null && Directory.Exists(fullSorted))
                 {
                     try
                     {
-                        RecycleBinService.DeleteToRecycleBin(fullSorted);
+                        RecycleBinService.DeleteDualSortToRecycleBin(fullSorted);
                     }
                     catch { }
                     currentStep++;

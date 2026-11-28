@@ -1984,6 +1984,10 @@ public class MainActivity : AvaloniaMainActivity
             CurrentInstance = this;
             AndroidStorageHelper.WakeUpStorage(this);
             Services.ThermalAndPowerOptimizationService.Instance.SetAppInBackground(false);
+
+            // Đảm bảo MainActivity luôn phục hồi xoay tự do theo cảm biến hệ thống (Unspecified)
+            // Khắc phục triệt để lỗi khi thoát video player màn hình vẫn bị kẹt ở hướng xoay ngang
+            RequestedOrientation = global::Android.Content.PM.ScreenOrientation.Unspecified;
         }
         catch { }
 

@@ -396,8 +396,16 @@
                         </Button>
                     </StackPanel>
 
-                    <!-- Mép phải: Tỷ lệ khung hình 📐 & Toàn màn hình ⛶ -->
+                    <!-- Mép phải: Xoay màn hình 🔄, Tỷ lệ khung hình 📐 & Toàn màn hình ⛶ -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <!-- Nút Xoay màn hình nhanh -->
+                        <Button Command="{Binding ToggleQuickRotateOrientationCommand}"
+                                Background="#30FFFFFF" BorderThickness="0"
+                                Width="34" Height="34" CornerRadius="17" Padding="0"
+                                ToolTip.Tip="Xoay màn hình nhanh (Ngang ⇄ Dọc)">
+                            <TextBlock Text="🔄" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+
                         <!-- Nút Tỷ lệ khung hình -->
                         <Button Command="{Binding CycleAspectRatioCommand}"
                                 Background="#30FFFFFF" BorderThickness="0"
@@ -417,6 +425,25 @@
                     </StackPanel>
                 </Grid>
             </StackPanel>
+        </Border>
+
+        <!-- ========================================================================= -->
+        <!-- LỚP 2.5: NÚT XOAY MÀN HÌNH NỔI Ở GÓC DƯỚI PHẢI CHUẨN ANDROID (ẢNH MINH HỌA)-->
+        <!-- ========================================================================= -->
+        <Border VerticalAlignment="Bottom" HorizontalAlignment="Right"
+                Margin="0,0,16,74" ZIndex="28"
+                BoxShadow="0 4 16 2 #90000000"
+                CornerRadius="24"
+                IsVisible="{Binding IsControlsAvailable}">
+            <Button Command="{Binding ToggleQuickRotateOrientationCommand}"
+                    Background="#D00F172A" BorderBrush="#38BDF8" BorderThickness="1.5"
+                    Width="46" Height="46" CornerRadius="23" Padding="0"
+                    ToolTip.Tip="Xoay màn hình nhanh (Ngang ⇄ Dọc)">
+                <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="🔄" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding CurrentOrientationText}" FontSize="7.5" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Button>
         </Border>
 
         <!-- ========================================================================= -->

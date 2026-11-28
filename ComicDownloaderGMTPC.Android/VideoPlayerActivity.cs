@@ -267,7 +267,7 @@ public class VideoPlayerActivity : AvaloniaActivity
                 {
                     1 => ScreenOrientation.SensorLandscape,
                     2 => ScreenOrientation.SensorPortrait,
-                    _ => ScreenOrientation.FullUser
+                    _ => ScreenOrientation.Unspecified
                 };
             }
             catch { }
@@ -307,6 +307,7 @@ public class VideoPlayerActivity : AvaloniaActivity
                     {
                         controller.Show(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
                         controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowBarsByTouch;
+                        try { RequestedOrientation = ScreenOrientation.Unspecified; } catch { }
                     }
                 }
             }
@@ -366,6 +367,9 @@ public class VideoPlayerActivity : AvaloniaActivity
         {
             try
             {
+                // Phục hồi hướng màn hình tự do theo cảm biến khi đóng player
+                try { RequestedOrientation = ScreenOrientation.Unspecified; } catch { }
+
                 var vm = _subscribedVm;
                 AttachViewModel(null);
 
