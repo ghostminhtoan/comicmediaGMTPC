@@ -103,6 +103,12 @@
 #region [SEC-READER-AUTOSCROLL-SETTINGS] : Cài đặt kích thước (Size), độ trong suốt (Opacity) và tốc độ cuộn (Speed 0.6x - 4.0x) cho nút cuộn tự động
 ```
 
+### 📄 `SharedVideoPlaybackEngine.cs` & `VideoHistoryStore.cs`
+```csharp
+#region [SEC-SHARED-VIDEO-ENGINE] : Nguồn phát video duy nhất cho Video Preview và Video Player (MPV, WMF GPU, Android fallback, Seek, Volume)
+#region [SEC-VIDEO-HISTORY-STORE] : Quản lý lịch sử xem video (Video History), lưu vị trí xem dở, đồng bộ subtab Video History
+```
+
 ---
 
 ## 📌 4. QUY TẮC BẢO TRÌ VÀ CẬP NHẬT MENU NÀY

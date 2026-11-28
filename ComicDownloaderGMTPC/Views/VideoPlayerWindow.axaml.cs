@@ -34,6 +34,7 @@ public partial class VideoPlayerWindow : Window
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
 
         DataContextChanged += OnWindowDataContextChanged;
+        Closing += OnWindowClosing;
         Closed += OnWindowClosed;
     }
 
@@ -76,21 +77,32 @@ public partial class VideoPlayerWindow : Window
         }
     }
 
+    private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        try
+        {
+            SharedVideoPlaybackEngine.Instance.Stop();
+            if (_subscribedVm != null)
+            {
+                _subscribedVm.CloseInlineVideoPlayerInternal();
+            }
+        }
+        catch { }
+    }
+
     private void OnWindowClosed(object? sender, EventArgs e)
     {
-        if (_subscribedVm != null)
+        try
         {
-            _subscribedVm.PropertyChanged -= OnVmPropertyChanged;
-            try
+            SharedVideoPlaybackEngine.Instance.Stop();
+            if (_subscribedVm != null)
             {
-                if (_subscribedVm.IsInlineVideoPlayerVisible)
-                {
-                    _subscribedVm.CloseInlineVideoPlayerCommand.Execute(null);
-                }
+                _subscribedVm.PropertyChanged -= OnVmPropertyChanged;
+                _subscribedVm.CloseInlineVideoPlayerInternal();
+                _subscribedVm = null;
             }
-            catch { }
-            _subscribedVm = null;
         }
+        catch { }
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -156,6 +168,15 @@ public partial class VideoPlayerWindow : Window
 
     private void OnVideoPointerMoved(object? sender, PointerEventArgs e)
     {
+        if (DataContext is LibraryViewModel vmGeneral)
+        {
+            if (!vmGeneral.IsVideoControlsVisible)
+            {
+                vmGeneral.IsVideoControlsVisible = true;
+            }
+            vmGeneral.ResetVideoAutoHideTimer();
+        }
+
         if (!_isSwiping || sender is not Visual visual || DataContext is not LibraryViewModel vm) return;
         vm.ResetVideoAutoHideTimer();
 
@@ -327,13 +348,16 @@ public partial class VideoPlayerWindow : Window
 
     private void OnVideoSliderPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is Slider slider && DataContext is LibraryViewModel vm && vm.VideoDurationMs > 0)
+        if (sender is Slider slider && DataContext is LibraryViewModel vm)
         {
+            long durMs = vm.VideoDurationMs > 0 ? vm.VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+            if (durMs <= 0) return;
+
             e.Pointer.Capture(slider);
             vm.IsScrubbingDragging = true;
             var pos = e.GetPosition(slider);
             double pct = Math.Clamp(pos.X / Math.Max(1, slider.Bounds.Width), 0.0, 1.0);
-            long targetMs = (long)(pct * vm.VideoDurationMs);
+            long targetMs = (long)(pct * durMs);
             vm.VideoSeekPosition = pct * 100.0;
             vm.ShowVideoGestureHud("⏩", VideoMetadataParser.FormatDuration(targetMs), pct);
             vm.ResetVideoAutoHideTimer();
@@ -343,11 +367,14 @@ public partial class VideoPlayerWindow : Window
 
     private void OnVideoSliderPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (sender is Slider slider && DataContext is LibraryViewModel vm && vm.IsScrubbingDragging && vm.VideoDurationMs > 0)
+        if (sender is Slider slider && DataContext is LibraryViewModel vm && vm.IsScrubbingDragging)
         {
+            long durMs = vm.VideoDurationMs > 0 ? vm.VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+            if (durMs <= 0) return;
+
             var pos = e.GetPosition(slider);
             double pct = Math.Clamp(pos.X / Math.Max(1, slider.Bounds.Width), 0.0, 1.0);
-            long targetMs = (long)(pct * vm.VideoDurationMs);
+            long targetMs = (long)(pct * durMs);
             vm.VideoSeekPosition = pct * 100.0;
             vm.ShowVideoGestureHud("⏩", VideoMetadataParser.FormatDuration(targetMs), pct);
             vm.ResetVideoAutoHideTimer();
@@ -357,15 +384,19 @@ public partial class VideoPlayerWindow : Window
 
     private void OnVideoSliderPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (sender is Slider slider && DataContext is LibraryViewModel vm && vm.VideoDurationMs > 0)
+        if (sender is Slider slider && DataContext is LibraryViewModel vm)
         {
             e.Pointer.Capture(null);
-            var pos = e.GetPosition(slider);
-            double pct = Math.Clamp(pos.X / Math.Max(1, slider.Bounds.Width), 0.0, 1.0);
-            long targetMs = (long)(pct * vm.VideoDurationMs);
-            vm.SeekVideoToMs(targetMs);
+            long durMs = vm.VideoDurationMs > 0 ? vm.VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+            if (durMs > 0)
+            {
+                var pos = e.GetPosition(slider);
+                double pct = Math.Clamp(pos.X / Math.Max(1, slider.Bounds.Width), 0.0, 1.0);
+                long targetMs = (long)(pct * durMs);
+                vm.SeekVideoToMs(targetMs);
+                vm.ShowVideoGestureHud("⏩", VideoMetadataParser.FormatDuration(targetMs), pct);
+            }
             vm.IsScrubbingDragging = false;
-            vm.ShowVideoGestureHud("⏩", VideoMetadataParser.FormatDuration(targetMs), pct);
             vm.ResetVideoAutoHideTimer();
             e.Handled = true;
         }

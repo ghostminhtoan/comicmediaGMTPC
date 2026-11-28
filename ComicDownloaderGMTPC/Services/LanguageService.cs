@@ -368,6 +368,12 @@ public class LanguageService
         AddPair("Restore Default Tag", "Khôi phục Tag mặc định");
         AddPair("Browse History", "Lịch sử duyệt");
         AddPair("Save Bookmark", "Lưu Bookmark");
+        AddPair("Video History", "Lịch sử xem video");
+        AddPair("Clear Video History", "Xóa lịch sử xem video");
+        AddPair("Clear all video history", "Xóa toàn bộ lịch sử xem video");
+        AddPair("No video playback history yet.", "Chưa có lịch sử xem video nào.");
+        AddPair("Resume Video", "Xem tiếp video");
+        AddPair("Open Video Folder", "Mở thư mục chứa video");
         AddPair("ANALYZE", "PHÂN TÍCH");
         AddPair("CRAWL", "CÀO MỚI");
         AddPair("CRAWL MORE", "CÀO THÊM");

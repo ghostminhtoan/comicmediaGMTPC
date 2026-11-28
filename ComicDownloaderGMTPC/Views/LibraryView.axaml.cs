@@ -214,6 +214,15 @@ public partial class LibraryView : UserControl
 
     private void OnLibraryVideoPointerMoved(object? sender, PointerEventArgs e)
     {
+        if (DataContext is LibraryViewModel vmGeneral)
+        {
+            if (!vmGeneral.IsVideoControlsVisible)
+            {
+                vmGeneral.IsVideoControlsVisible = true;
+            }
+            vmGeneral.ResetVideoAutoHideTimer();
+        }
+
         if (!_isLibVideoSwiping || DataContext is not LibraryViewModel vm || !vm.IsInlineVideoPlayerVisible) return;
         if (sender is not Border container) return;
 
@@ -396,13 +405,16 @@ public partial class LibraryView : UserControl
 
     private void OnLibraryVideoSliderPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is Slider slider && DataContext is LibraryViewModel vm && vm.VideoDurationMs > 0)
+        if (sender is Slider slider && DataContext is LibraryViewModel vm)
         {
+            long durMs = vm.VideoDurationMs > 0 ? vm.VideoDurationMs : Services.SharedVideoPlaybackEngine.Instance.DurationMs;
+            if (durMs <= 0) return;
+
             e.Pointer.Capture(slider);
             vm.IsScrubbingDragging = true;
             var pos = e.GetPosition(slider);
             double pct = Math.Clamp(pos.X / Math.Max(1, slider.Bounds.Width), 0.0, 1.0);
-            long targetMs = (long)(pct * vm.VideoDurationMs);
+            long targetMs = (long)(pct * durMs);
             vm.VideoSeekPosition = pct * 100.0;
             vm.ShowVideoGestureHud("⏩", VideoMetadataParser.FormatDuration(targetMs), pct);
             vm.ResetVideoAutoHideTimer();
@@ -412,11 +424,14 @@ public partial class LibraryView : UserControl
 
     private void OnLibraryVideoSliderPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (sender is Slider slider && DataContext is LibraryViewModel vm && vm.IsScrubbingDragging && vm.VideoDurationMs > 0)
+        if (sender is Slider slider && DataContext is LibraryViewModel vm && vm.IsScrubbingDragging)
         {
+            long durMs = vm.VideoDurationMs > 0 ? vm.VideoDurationMs : Services.SharedVideoPlaybackEngine.Instance.DurationMs;
+            if (durMs <= 0) return;
+
             var pos = e.GetPosition(slider);
             double pct = Math.Clamp(pos.X / Math.Max(1, slider.Bounds.Width), 0.0, 1.0);
-            long targetMs = (long)(pct * vm.VideoDurationMs);
+            long targetMs = (long)(pct * durMs);
             vm.VideoSeekPosition = pct * 100.0;
             vm.ShowVideoGestureHud("⏩", VideoMetadataParser.FormatDuration(targetMs), pct);
             vm.ResetVideoAutoHideTimer();
@@ -426,15 +441,19 @@ public partial class LibraryView : UserControl
 
     private void OnLibraryVideoSliderPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (sender is Slider slider && DataContext is LibraryViewModel vm && vm.VideoDurationMs > 0)
+        if (sender is Slider slider && DataContext is LibraryViewModel vm)
         {
             e.Pointer.Capture(null);
-            var pos = e.GetPosition(slider);
-            double pct = Math.Clamp(pos.X / Math.Max(1, slider.Bounds.Width), 0.0, 1.0);
-            long targetMs = (long)(pct * vm.VideoDurationMs);
-            vm.SeekVideoToMs(targetMs);
+            long durMs = vm.VideoDurationMs > 0 ? vm.VideoDurationMs : Services.SharedVideoPlaybackEngine.Instance.DurationMs;
+            if (durMs > 0)
+            {
+                var pos = e.GetPosition(slider);
+                double pct = Math.Clamp(pos.X / Math.Max(1, slider.Bounds.Width), 0.0, 1.0);
+                long targetMs = (long)(pct * durMs);
+                vm.SeekVideoToMs(targetMs);
+                vm.ShowVideoGestureHud("⏩", VideoMetadataParser.FormatDuration(targetMs), pct);
+            }
             vm.IsScrubbingDragging = false;
-            vm.ShowVideoGestureHud("⏩", VideoMetadataParser.FormatDuration(targetMs), pct);
             vm.ResetVideoAutoHideTimer();
             e.Handled = true;
         }

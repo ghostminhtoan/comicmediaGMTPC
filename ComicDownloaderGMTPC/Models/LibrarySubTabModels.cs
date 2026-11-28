@@ -158,3 +158,36 @@ public partial class BookmarkItemDisplayModel : ObservableObject
     public bool HasMemo => !string.IsNullOrWhiteSpace(Memo);
 }
 
+public partial class VideoHistoryItemModel : ObservableObject
+{
+    public string FilePath { get; set; } = string.Empty;
+
+    public string Title { get; set; } = string.Empty;
+
+    public long LastPositionMs { get; set; }
+
+    public long DurationMs { get; set; }
+
+    public DateTime LastWatchedUtc { get; set; } = DateTime.UtcNow;
+
+    public string LastWatchedDateText => LastWatchedUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+
+    public double ProgressPercent => DurationMs > 0 ? Math.Clamp((double)LastPositionMs / DurationMs * 100.0, 0.0, 100.0) : 0.0;
+
+    public string ProgressText
+    {
+        get
+        {
+            string pos = Services.VideoMetadataParser.FormatDuration(LastPositionMs);
+            string dur = Services.VideoMetadataParser.FormatDuration(DurationMs);
+            return $"{pos} / {dur} ({(int)ProgressPercent}%)";
+        }
+    }
+
+    [ObservableProperty]
+    private Bitmap? _poster;
+
+    public bool HasLocalPath => !string.IsNullOrWhiteSpace(FilePath) && System.IO.File.Exists(FilePath);
+}
+
+

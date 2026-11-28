@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -45,6 +46,20 @@ public partial class LibraryViewModel
 
     [ObservableProperty]
     private double _videoSeekPosition = 0; // 0% - 100%
+
+    partial void OnVideoSeekPositionChanged(double value)
+    {
+        if (_isInternalVideoSeekUpdating) return;
+        long effectiveDuration = VideoDurationMs > 0 ? VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+        if (effectiveDuration <= 0) return;
+
+        long targetMs = (long)Math.Round(Math.Clamp(value, 0.0, 100.0) / 100.0 * effectiveDuration);
+        VideoCurrentPlaybackMs = targetMs;
+        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(targetMs);
+        VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
+
+        SharedVideoPlaybackEngine.Instance.SeekToMs(targetMs);
+    }
 
     [ObservableProperty]
     private long _videoDurationMs = 0;
@@ -210,10 +225,22 @@ public partial class LibraryViewModel
         string durText = VideoMetadataParser.FormatDuration(durMs);
         VideoDurationMs = durMs;
         VideoDurationText = durText;
-        VideoCurrentPlaybackMs = 0;
-        VideoCurrentTimeText = "00:00";
-        VideoSeekPosition = 0;
-        VideoSeekTimeText = durMs > 0 ? $"00:00 / {durText}" : "00:00";
+
+        // Tự động khôi phục vị trí xem dở nếu có trong Lịch sử xem video (Resume Video)
+        long resumePositionMs = VideoHistoryStore.Instance.GetLastPosition(videoPath);
+        if (resumePositionMs > 0 && durMs > 0 && resumePositionMs >= durMs - 2000)
+        {
+            // Nếu đã xem hết video (còn dưới 2s) thì xem lại từ đầu
+            resumePositionMs = 0;
+        }
+
+        VideoCurrentPlaybackMs = resumePositionMs;
+        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(resumePositionMs);
+        VideoSeekPosition = durMs > 0 ? (double)resumePositionMs / durMs * 100.0 : 0;
+        VideoSeekTimeText = durMs > 0 ? $"{VideoCurrentTimeText} / {durText}" : "00:00";
+
+        // Ghi nhận ngay vào Video History Store
+        VideoHistoryStore.Instance.AddOrUpdate(videoPath, PlayingVideoTitle, resumePositionMs, durMs);
 
         // Thử nạp poster ban đầu từ VideoThumbnailService ngay lập tức
         try
@@ -225,6 +252,8 @@ public partial class LibraryViewModel
             }
         }
         catch { }
+
+        long lastSavedHistoryMs = resumePositionMs;
 
         // 3. Khởi động phát qua Single Source Engine (SharedVideoPlaybackEngine)
         _ = SharedVideoPlaybackEngine.Instance.StartPlaybackAsync(
@@ -253,6 +282,13 @@ public partial class LibraryViewModel
                         _isInternalVideoSeekUpdating = false;
                     }
                 }
+
+                // Định kỳ lưu tiến độ xem video mỗi 4 giây
+                if (Math.Abs(curMs - lastSavedHistoryMs) >= 4000)
+                {
+                    lastSavedHistoryMs = curMs;
+                    VideoHistoryStore.Instance.AddOrUpdate(videoPath, PlayingVideoTitle, curMs, durationMs > 0 ? durationMs : durMs);
+                }
             },
             onPlayPauseChanged: isPlaying =>
             {
@@ -261,7 +297,8 @@ public partial class LibraryViewModel
             },
             initialVolume: VideoVolume,
             isMuted: IsVideoMuted,
-            playbackSpeed: VideoPlaybackSpeed);
+            playbackSpeed: VideoPlaybackSpeed,
+            startPositionMs: resumePositionMs);
 
         await Task.CompletedTask;
     }
@@ -272,11 +309,17 @@ public partial class LibraryViewModel
         CloseInlineVideoPlayerInternal();
     }
 
-    private void CloseInlineVideoPlayerInternal()
+    public void CloseInlineVideoPlayerInternal()
     {
         _libraryVideoAutoHideCts?.Cancel();
         _libraryVideoAutoHideCts?.Dispose();
         _libraryVideoAutoHideCts = null;
+
+        // Lưu tiến độ lần cuối trước khi tắt
+        if (!string.IsNullOrWhiteSpace(PlayingVideoPath))
+        {
+            VideoHistoryStore.Instance.AddOrUpdate(PlayingVideoPath, PlayingVideoTitle, VideoCurrentPlaybackMs, VideoDurationMs);
+        }
 
         SharedVideoPlaybackEngine.Instance.Stop();
 
@@ -286,6 +329,84 @@ public partial class LibraryViewModel
         IsVideoTrueFullScreen = false;
         PlayingVideoPath = string.Empty;
         PlayingVideoTitle = string.Empty;
+    }
+
+    [RelayCommand]
+    public void PlayPreviousVideo()
+    {
+        var videoList = GetCurrentDirectoryVideos();
+        if (videoList.Count == 0 || string.IsNullOrWhiteSpace(PlayingVideoPath)) return;
+
+        int idx = videoList.FindIndex(p => string.Equals(p, PlayingVideoPath, StringComparison.OrdinalIgnoreCase));
+        int prevIdx = idx > 0 ? idx - 1 : videoList.Count - 1;
+        _ = PlayInlineVideoAsync(videoList[prevIdx]);
+    }
+
+    [RelayCommand]
+    public void PlayNextVideo()
+    {
+        var videoList = GetCurrentDirectoryVideos();
+        if (videoList.Count == 0 || string.IsNullOrWhiteSpace(PlayingVideoPath)) return;
+
+        int idx = videoList.FindIndex(p => string.Equals(p, PlayingVideoPath, StringComparison.OrdinalIgnoreCase));
+        int nextIdx = (idx >= 0 && idx < videoList.Count - 1) ? idx + 1 : 0;
+        _ = PlayInlineVideoAsync(videoList[nextIdx]);
+    }
+
+    [RelayCommand]
+    public void SetVideoOrientationLandscape()
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroid())
+            {
+                AndroidScreenControlService.SetOrientationMode?.Invoke(1);
+            }
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    public void SetVideoOrientationPortrait()
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroid())
+            {
+                AndroidScreenControlService.SetOrientationMode?.Invoke(2);
+            }
+        }
+        catch { }
+    }
+
+    private List<string> GetCurrentDirectoryVideos()
+    {
+        var result = new List<string>();
+        try
+        {
+            if (DirectoryItems.Count > 0)
+            {
+                result.AddRange(DirectoryItems.Where(x => x.IsVideoFile && !string.IsNullOrWhiteSpace(x.FullPath)).Select(x => x.FullPath));
+            }
+
+            if (result.Count == 0 && !string.IsNullOrWhiteSpace(CurrentDirectoryPath) && Directory.Exists(CurrentDirectoryPath))
+            {
+                var files = Directory.GetFiles(CurrentDirectoryPath);
+                result.AddRange(files.Where(f => LibraryScannerService.IsVideoFile(f)));
+            }
+
+            if (result.Count == 0 && !string.IsNullOrWhiteSpace(PlayingVideoPath) && File.Exists(PlayingVideoPath))
+            {
+                string? dir = Path.GetDirectoryName(PlayingVideoPath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    var files = Directory.GetFiles(dir);
+                    result.AddRange(files.Where(f => LibraryScannerService.IsVideoFile(f)));
+                }
+            }
+        }
+        catch { }
+        return result;
     }
 
     [RelayCommand]

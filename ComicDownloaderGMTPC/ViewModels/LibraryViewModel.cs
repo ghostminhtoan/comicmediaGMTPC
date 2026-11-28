@@ -28,6 +28,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ComicDownloaderGMTPC.Models;
@@ -45,44 +46,53 @@ public partial class LibraryViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsStorageTabActive))]
     [NotifyPropertyChangedFor(nameof(IsDirectoryTabActive))]
     [NotifyPropertyChangedFor(nameof(IsHistoryTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsVideoHistoryTabActive))]
     [NotifyPropertyChangedFor(nameof(IsBookmarkTabActive))]
     [NotifyPropertyChangedFor(nameof(StorageTabForeground))]
     [NotifyPropertyChangedFor(nameof(DirectoryTabForeground))]
     [NotifyPropertyChangedFor(nameof(HistoryTabForeground))]
+    [NotifyPropertyChangedFor(nameof(VideoHistoryTabForeground))]
     [NotifyPropertyChangedFor(nameof(BookmarkTabForeground))]
     [NotifyPropertyChangedFor(nameof(StorageTabLineBackground))]
     [NotifyPropertyChangedFor(nameof(DirectoryTabLineBackground))]
     [NotifyPropertyChangedFor(nameof(HistoryTabLineBackground))]
+    [NotifyPropertyChangedFor(nameof(VideoHistoryTabLineBackground))]
     [NotifyPropertyChangedFor(nameof(BookmarkTabLineBackground))]
     [NotifyPropertyChangedFor(nameof(StorageTabFontWeight))]
     [NotifyPropertyChangedFor(nameof(DirectoryTabFontWeight))]
     [NotifyPropertyChangedFor(nameof(HistoryTabFontWeight))]
+    [NotifyPropertyChangedFor(nameof(VideoHistoryTabFontWeight))]
     [NotifyPropertyChangedFor(nameof(BookmarkTabFontWeight))]
-    private string _activeSubTab = "Storage"; // Storage, Directory, History, Bookmark
+    private string _activeSubTab = "Storage"; // Storage, Directory, History, VideoHistory, Bookmark
 
     public bool IsStorageTabActive => ActiveSubTab == "Storage";
     public bool IsDirectoryTabActive => ActiveSubTab == "Directory";
     public bool IsHistoryTabActive => ActiveSubTab == "History";
+    public bool IsVideoHistoryTabActive => ActiveSubTab == "VideoHistory";
     public bool IsBookmarkTabActive => ActiveSubTab == "Bookmark";
 
     public string StorageTabForeground => IsStorageTabActive ? "#38BDF8" : "#94A3B8";
     public string DirectoryTabForeground => IsDirectoryTabActive ? "#38BDF8" : "#94A3B8";
     public string HistoryTabForeground => IsHistoryTabActive ? "#38BDF8" : "#94A3B8";
+    public string VideoHistoryTabForeground => IsVideoHistoryTabActive ? "#38BDF8" : "#94A3B8";
     public string BookmarkTabForeground => IsBookmarkTabActive ? "#38BDF8" : "#94A3B8";
 
     public string StorageTabLineBackground => IsStorageTabActive ? "#38BDF8" : "Transparent";
     public string DirectoryTabLineBackground => IsDirectoryTabActive ? "#38BDF8" : "Transparent";
     public string HistoryTabLineBackground => IsHistoryTabActive ? "#38BDF8" : "Transparent";
+    public string VideoHistoryTabLineBackground => IsVideoHistoryTabActive ? "#38BDF8" : "Transparent";
     public string BookmarkTabLineBackground => IsBookmarkTabActive ? "#38BDF8" : "Transparent";
 
     public FontWeight StorageTabFontWeight => IsStorageTabActive ? FontWeight.Bold : FontWeight.Normal;
     public FontWeight DirectoryTabFontWeight => IsDirectoryTabActive ? FontWeight.Bold : FontWeight.Normal;
     public FontWeight HistoryTabFontWeight => IsHistoryTabActive ? FontWeight.Bold : FontWeight.Normal;
+    public FontWeight VideoHistoryTabFontWeight => IsVideoHistoryTabActive ? FontWeight.Bold : FontWeight.Normal;
     public FontWeight BookmarkTabFontWeight => IsBookmarkTabActive ? FontWeight.Bold : FontWeight.Normal;
 
     public ObservableCollection<StorageItemModel> StorageItems { get; } = new();
     public ObservableCollection<DirectoryItemModel> DirectoryItems { get; } = new();
     public ObservableCollection<HistoryItemModel> HistoryItems { get; } = new();
+    public ObservableCollection<VideoHistoryItemModel> VideoHistoryItems { get; } = new();
     public ObservableCollection<BookmarkGroupModel> BookmarkGroups { get; } = new();
 
     [ObservableProperty]
@@ -298,11 +308,39 @@ public partial class LibraryViewModel : ViewModelBase
 
             // Lắng nghe sự kiện cập nhật Lịch sử Đọc theo thời gian thực (Real-time Trace)
             ReadProgressStore.HistoryUpdated += OnHistoryUpdatedFromStore;
+
+            // Lắng nghe sự kiện cập nhật Lịch sử Xem Video theo thời gian thực
+            VideoHistoryStore.VideoHistoryUpdated += OnVideoHistoryUpdatedFromStore;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[LibraryViewModel Constructor] {ex}");
         }
+    }
+
+    private System.Threading.CancellationTokenSource? _videoHistoryUpdateDebounceCts;
+
+    private void OnVideoHistoryUpdatedFromStore()
+    {
+        _videoHistoryUpdateDebounceCts?.Cancel();
+        _videoHistoryUpdateDebounceCts = new System.Threading.CancellationTokenSource();
+        var ct = _videoHistoryUpdateDebounceCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(400, ct);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested && IsVideoHistoryTabActive)
+                    {
+                        _ = LoadVideoHistoryItemsAsync();
+                    }
+                });
+            }
+            catch { }
+        });
     }
 
     private System.Threading.CancellationTokenSource? _historyUpdateDebounceCts;
@@ -1023,9 +1061,103 @@ public partial class LibraryViewModel : ViewModelBase
         {
             _ = LoadHistoryItemsAsync();
         }
+        else if (tab == "VideoHistory")
+        {
+            _ = LoadVideoHistoryItemsAsync();
+        }
         else if (tab == "Bookmark")
         {
             LoadBookmarkGroups();
+        }
+    }
+
+    public async Task LoadVideoHistoryItemsAsync()
+    {
+        await Task.Run(() =>
+        {
+            var rawList = VideoHistoryStore.Instance.GetAll();
+            var models = rawList.Select(x => new VideoHistoryItemModel
+            {
+                FilePath = x.FilePath,
+                Title = x.Title,
+                LastPositionMs = x.LastPositionMs,
+                DurationMs = x.DurationMs,
+                LastWatchedUtc = x.LastWatchedUtc
+            }).ToList();
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                VideoHistoryItems.Clear();
+                foreach (var m in models)
+                {
+                    VideoHistoryItems.Add(m);
+                }
+            });
+
+            // Nạp poster bất đồng bộ cho từng mục
+            foreach (var item in models)
+            {
+                if (File.Exists(item.FilePath))
+                {
+                    try
+                    {
+                        var poster = VideoThumbnailService.GetVideoThumbnail(item.FilePath, 160, 160, out _, out _);
+                        if (poster != null)
+                        {
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                item.Poster = poster;
+                            });
+                        }
+                    }
+                    catch { }
+                }
+            }
+        });
+    }
+
+    [RelayCommand]
+    public async Task PlayVideoHistoryItem(VideoHistoryItemModel? item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.FilePath)) return;
+        if (!File.Exists(item.FilePath))
+        {
+            StatusMessage = $"⚠️ Tệp video không còn tồn tại: {item.FilePath}";
+            return;
+        }
+
+        await PlayInlineVideoAsync(item.FilePath, item.Title);
+    }
+
+    [RelayCommand]
+    public void RemoveVideoHistoryItem(VideoHistoryItemModel? item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.FilePath)) return;
+        VideoHistoryStore.Instance.Remove(item.FilePath);
+        VideoHistoryItems.Remove(item);
+    }
+
+    [RelayCommand]
+    public void ClearVideoHistory()
+    {
+        VideoHistoryStore.Instance.ClearAll();
+        VideoHistoryItems.Clear();
+        StatusMessage = "✓ Đã xóa toàn bộ lịch sử xem video.";
+    }
+
+    [RelayCommand]
+    public void OpenVideoHistoryFolder(VideoHistoryItemModel? item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.FilePath)) return;
+        string? dir = Path.GetDirectoryName(item.FilePath);
+        if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+        {
+            LoadDirectory(dir);
+            SelectSubTab("Directory");
+        }
+        else
+        {
+            StatusMessage = $"⚠️ Thư mục không tồn tại: {dir}";
         }
     }
 

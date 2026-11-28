@@ -935,3 +935,10 @@
 | Manual download mode | Chế độ tải thủ công |
 | Direct (Trực tiếp) | Trực tiếp (Direct) |
 | Embedded (Nhúng) | Nhúng (Embedded) |
+| Video History | Lịch sử xem video |
+| Clear Video History | Xóa lịch sử xem video |
+| Clear all video history | Xóa toàn bộ lịch sử xem video |
+| No video playback history yet. | Chưa có lịch sử xem video nào. |
+| Resume Video | Xem tiếp video |
+| Open Video Folder | Mở thư mục chứa video |
+
