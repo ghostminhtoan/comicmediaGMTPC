@@ -9538,13 +9538,48 @@
 
 
 
-                                            <!-- KHỐI 3: THAO TÁC NHANH (QUICK BATCH ACTIONS) -->
+                                            <!-- KHỐI 3: MỞ MẶC ĐỊNH CHO TỆP VIDEO -->
+                                            <Border Background="#131B2E" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="14,12">
+                                                <Grid RowDefinitions="Auto, Auto, Auto">
+                                                    <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="3. Mở Mặc Định Tệp Video (.mkv, .mp4, .ts, .webm)" FontWeight="Bold" Foreground="#F8FAFC" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,4" />
+                                                    </WrapPanel>
+
+                                                    <TextBlock Grid.Row="1" Margin="0,4,0,12" Text="Khi click đúp vào bất kỳ file video nào trong Windows Explorer hoặc Linux File Manager, app sẽ lập tức khởi chạy Cửa Sổ Trình Phát Video Độc Lập siêu nhẹ (Standalone Video Player) mà không cần nạp giao diện chính."
+                                                               Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" />
+
+                                                    <!-- Thẻ điều khiển & Nút Bật/Tắt -->
+                                                    <Border Grid.Row="2" Background="#0B0F19" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                                                        <Grid ColumnDefinitions="*, Auto">
+                                                            <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                                                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <TextBlock Text="Định dạng áp dụng: " Foreground="#E2E8F0" FontSize="11" FontWeight="SemiBold" />
+                                                                    <TextBlock Text=".mkv, .mp4, .ts, .webm" Foreground="#A78BFA" FontSize="11" FontWeight="Bold" />
+                                                                </WrapPanel>
+                                                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <TextBlock Text="Trạng thái: " Foreground="#64748B" FontSize="11" VerticalAlignment="Center" />
+                                                                    <TextBlock Text="{Binding DefaultVideoStatusText}" Foreground="#A78BFA" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                </WrapPanel>
+                                                            </StackPanel>
+
+                                                            <!-- Nút Bật / Tắt -->
+                                                            <Button Grid.Column="1" Command="{Binding ToggleDefaultVideoAssociationCommand}"
+                                                                    Content="{Binding DefaultVideoButtonText}"
+                                                                    Background="{Binding DefaultVideoButtonBackground}"
+                                                                    Foreground="#FFFFFF" FontWeight="Bold" FontSize="11" Padding="14,8" CornerRadius="6"
+                                                                    VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- KHỐI 4: THAO TÁC NHANH (QUICK BATCH ACTIONS) -->
 
                                             <Border Background="#131B2E" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="14,12">
 
                                                 <StackPanel Spacing="10">
 
-                                                    <TextBlock Text="3. Thao Tác Nhanh (Batch Controls)" FontWeight="Bold" Foreground="#F8FAFC" FontSize="13" />
+                                                    <TextBlock Text="4. Thao Tác Nhanh (Batch Controls)" FontWeight="Bold" Foreground="#F8FAFC" FontSize="13" />
 
                                                     <WrapPanel Orientation="Horizontal">
 

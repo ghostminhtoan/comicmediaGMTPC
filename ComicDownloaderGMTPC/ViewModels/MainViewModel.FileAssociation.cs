@@ -1,4 +1,4 @@
-﻿// ====================================================================================================
+// ====================================================================================================
 // FILE SUMMARY: MainViewModel.FileAssociation.cs
 // ----------------------------------------------------------------------------------------------------
 // VAI TRÒ & MỤC ĐÍCH:
@@ -35,6 +35,12 @@ public partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(ArchiveContextMenuButtonBackground))]
     private bool _isArchiveContextMenuAssociated;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultVideoStatusText))]
+    [NotifyPropertyChangedFor(nameof(DefaultVideoButtonText))]
+    [NotifyPropertyChangedFor(nameof(DefaultVideoButtonBackground))]
+    private bool _isDefaultVideoAssociated;
+
     public string DefaultImageBookStatusText =>
         IsDefaultImageBookAssociated ? "✅ Đang BẬT (Double-click mở thẳng bằng app)" : "⚪ Đang TẮT (Dùng ứng dụng mặc định khác)";
 
@@ -52,6 +58,15 @@ public partial class MainViewModel
 
     public string ArchiveContextMenuButtonBackground =>
         IsArchiveContextMenuAssociated ? "#059669" : "#334155";
+
+    public string DefaultVideoStatusText =>
+        IsDefaultVideoAssociated ? "✅ Đang BẬT (Double-click mở thẳng Video Player)" : "⚪ Đang TẮT (Dùng ứng dụng mặc định khác)";
+
+    public string DefaultVideoButtonText =>
+        IsDefaultVideoAssociated ? "TẮT MẶC ĐỊNH" : "BẬT MẶC ĐỊNH";
+
+    public string DefaultVideoButtonBackground =>
+        IsDefaultVideoAssociated ? "#8B5CF6" : "#334155";
 
 
     [ObservableProperty]
@@ -92,7 +107,8 @@ public partial class MainViewModel
             {
                 IsDefaultImageBookAssociated = service.CheckDefaultImageBookRegistered();
                 IsArchiveContextMenuAssociated = service.CheckArchiveContextMenuRegistered();
-                AssociationStatusMessage = (IsDefaultImageBookAssociated || IsArchiveContextMenuAssociated)
+                IsDefaultVideoAssociated = service.CheckDefaultVideoRegistered();
+                AssociationStatusMessage = (IsDefaultImageBookAssociated || IsArchiveContextMenuAssociated || IsDefaultVideoAssociated)
                     ? "ℹ️ Đã nhận diện cấu hình liên kết tệp hiện hữu trên hệ thống."
                     : "ℹ️ Hiện tại app chưa được đặt làm mặc định hoặc thêm menu chuột phải.";
             }
@@ -164,6 +180,31 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
+    public async Task ToggleDefaultVideoAssociationAsync()
+    {
+        if (!FileAssociationService.Instance.IsSupportedPlatform)
+        {
+            AssociationStatusMessage = "⚠️ Tính năng chỉ hỗ trợ trên Windows và Linux.";
+            return;
+        }
+
+        bool targetState = !IsDefaultVideoAssociated;
+        AssociationStatusMessage = targetState
+            ? "⏳ Đang thiết lập mở mặc định cho các tệp video (.mkv, .mp4, .ts, .webm)..."
+            : "⏳ Đang gỡ bỏ mở mặc định cho các tệp video...";
+
+        var (success, msg) = await Task.Run(() =>
+        {
+            return targetState
+                ? FileAssociationService.Instance.RegisterDefaultVideoAssociations()
+                : FileAssociationService.Instance.UnregisterDefaultVideoAssociations();
+        });
+
+        IsDefaultVideoAssociated = FileAssociationService.Instance.CheckDefaultVideoRegistered();
+        AssociationStatusMessage = msg;
+    }
+
+    [RelayCommand]
     public async Task RegisterAllAssociationsAsync()
     {
         if (!FileAssociationService.Instance.IsSupportedPlatform)
@@ -178,6 +219,7 @@ public partial class MainViewModel
 
         IsDefaultImageBookAssociated = FileAssociationService.Instance.CheckDefaultImageBookRegistered();
         IsArchiveContextMenuAssociated = FileAssociationService.Instance.CheckArchiveContextMenuRegistered();
+        IsDefaultVideoAssociated = FileAssociationService.Instance.CheckDefaultVideoRegistered();
         AssociationStatusMessage = msg;
     }
 
@@ -196,6 +238,7 @@ public partial class MainViewModel
 
         IsDefaultImageBookAssociated = FileAssociationService.Instance.CheckDefaultImageBookRegistered();
         IsArchiveContextMenuAssociated = FileAssociationService.Instance.CheckArchiveContextMenuRegistered();
+        IsDefaultVideoAssociated = FileAssociationService.Instance.CheckDefaultVideoRegistered();
         AssociationStatusMessage = msg;
     }
 }

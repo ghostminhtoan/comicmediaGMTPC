@@ -154,7 +154,7 @@ public partial class App : Application
             }
 
             // 2. Kiểm tra nếu mở tệp trực tiếp từ hệ điều hành (Double-click file hoặc Context Menu)
-            // Khởi động trực tiếp TRÌNH ĐỌC TRUYỆN ĐỘC LẬP SIÊU NHẸ (STANDALONE READER MODE),
+            // Khởi động trực tiếp TRÌNH ĐỌC TRUYỆN ĐỘC LẬP SIÊU NHẸ (STANDALONE READER MODE) hoặc TRÌNH XEM VIDEO ĐỘC LẬP (STANDALONE VIDEO PLAYER),
             // TUYỆT ĐỐI KHÔNG khởi tạo MainWindow / MainViewModel (không nạp Scraper, WebView, Database)!
             if (desktop.Args != null && desktop.Args.Length > 0)
             {
@@ -165,6 +165,23 @@ public partial class App : Application
                 if (!string.IsNullOrEmpty(candidate))
                 {
                     string cleanPath = candidate.Trim('\"', '\'');
+
+                    // 2.1. Nếu là tệp Video (.mkv, .mp4, .ts, .webm, .avi, .mov...): mở ngay VideoPlayerWindow
+                    if (LibraryScannerService.IsVideoFile(cleanPath) && File.Exists(cleanPath))
+                    {
+                        var libVm = new LibraryViewModel();
+                        var videoWin = new VideoPlayerWindow
+                        {
+                            DataContext = libVm
+                        };
+                        desktop.MainWindow = videoWin;
+                        videoWin.Show();
+                        _ = libVm.VideoPlayer.PlayVideoAsync(cleanPath, Path.GetFileName(cleanPath));
+                        base.OnFrameworkInitializationCompleted();
+                        return;
+                    }
+
+                    // 2.2. Nếu là tệp truyện/ảnh/nén: mở ComicReaderWindow
                     if (IsReadableComicOrMediaFileOrDirectory(cleanPath))
                     {
                         var scanner = new LibraryScannerService();

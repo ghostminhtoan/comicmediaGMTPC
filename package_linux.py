@@ -162,11 +162,12 @@ DESKTOP_ENTRY="[Desktop Entry]
 Name=Comic Downloader GMTPC
 GenericName=Manga & Comic Downloader
 Comment=Modern Cross-Platform Manga and Comic Downloader
-Exec=\\"$EXEC_PATH\\"
+Exec=\\"$EXEC_PATH\\" %f
 Icon=$ICON_PATH
 Terminal=false
 Type=Application
-Categories=Network;Utility;Graphics;
+Categories=Network;Utility;Graphics;AudioVideo;Player;
+MimeType=image/png;image/jpeg;image/bmp;image/webp;image/gif;application/pdf;application/x-mobipocket-ebook;application/zip;application/vnd.rar;application/x-cbr;application/x-cbz;video/mp4;video/x-matroska;video/mp2t;video/webm;
 StartupNotify=true
 StartupWMClass=ComicDownloaderGMTPC
 "
@@ -207,11 +208,12 @@ echo "========================================================"
 Name=Comic Downloader GMTPC
 GenericName=Manga & Comic Downloader
 Comment=Modern Cross-Platform Manga and Comic Downloader
-Exec=./ComicDownloaderGMTPC
+Exec=./ComicDownloaderGMTPC %f
 Icon=comicdownloader
 Terminal=false
 Type=Application
-Categories=Network;Utility;Graphics;
+Categories=Network;Utility;Graphics;AudioVideo;Player;
+MimeType=image/png;image/jpeg;image/bmp;image/webp;image/gif;application/pdf;application/x-mobipocket-ebook;application/zip;application/vnd.rar;application/x-cbr;application/x-cbz;video/mp4;video/x-matroska;video/mp2t;video/webm;
 StartupNotify=true
 StartupWMClass=ComicDownloaderGMTPC
 """.replace('\r\n', '\n').encode('utf-8')
