@@ -1,0 +1,557 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ComicDownloaderGMTPC.Services;
+
+namespace ComicDownloaderGMTPC.ViewModels;
+
+/// <summary>
+/// VIEWMODEL ĐIỀU KHIỂN VIDEO DÙNG CHUNG (Single Source of Truth cho Video UI Context)
+/// Được dùng chung 100% bởi:
+/// 1. Video Preview (Lọc ảnh song song trong MainViewModel)
+/// 2. Video Player (Cửa sổ độc lập Desktop VideoPlayerWindow)
+/// 3. Video Player (Lớp phủ nội tuyến trên Android trong LibraryViewModel)
+/// </summary>
+public partial class SharedVideoPlayerViewModel : ObservableObject
+{
+    // ==========================================
+    // TRẠNG THÁI HIỂN THỊ CƠ BẢN
+    // ==========================================
+
+    [ObservableProperty]
+    private bool _isPlayerVisible = false;
+
+    [ObservableProperty]
+    private string _playingVideoPath = string.Empty;
+
+    [ObservableProperty]
+    private string _playingVideoTitle = string.Empty;
+
+    [ObservableProperty]
+    private Bitmap? _videoFrameBitmap;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VideoPlayPauseIcon))]
+    private bool _isVideoPlaying = false;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsVideoTopControlsVisible))]
+    private bool _isVideoControlsVisible = true;
+
+    public bool IsVideoTopControlsVisible => !IsVideoTrueFullScreen || IsVideoControlsVisible;
+
+    // ==========================================
+    // TIẾN ĐỘ & TUA VIDEO (SEEKBAR)
+    // ==========================================
+
+    [ObservableProperty]
+    private double _videoSeekPosition = 0; // 0% - 100%
+
+    partial void OnVideoSeekPositionChanged(double value)
+    {
+        if (_isInternalSeekUpdating) return;
+        long effectiveDuration = VideoDurationMs > 0 ? VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+        if (effectiveDuration <= 0) return;
+
+        long targetMs = (long)Math.Round(Math.Clamp(value, 0.0, 100.0) / 100.0 * effectiveDuration);
+        VideoCurrentPlaybackMs = targetMs;
+        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(targetMs);
+        VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
+
+        SharedVideoPlaybackEngine.Instance.SeekToMs(targetMs);
+    }
+
+    [ObservableProperty]
+    private long _videoDurationMs = 0;
+
+    [ObservableProperty]
+    private long _videoCurrentPlaybackMs = 0;
+
+    [ObservableProperty]
+    private string _videoCurrentTimeText = "00:00";
+
+    [ObservableProperty]
+    private string _videoDurationText = "00:00";
+
+    [ObservableProperty]
+    private string _videoSeekTimeText = "00:00 / 00:00";
+
+    [ObservableProperty]
+    private bool _isScrubbingDragging = false;
+
+    // ==========================================
+    // ÂM LƯỢNG & ĐỘ SÁNG
+    // ==========================================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VideoVolumeIcon))]
+    private double _videoVolume = 80.0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VideoVolumeIcon))]
+    private bool _isVideoMuted = false;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VideoBrightnessOverlayOpacity))]
+    private double _videoBrightness = 100.0;
+
+    public double VideoBrightnessOverlayOpacity => Math.Max(0.0, Math.Min(0.9, (100.0 - VideoBrightness) / 100.0));
+
+    // ==========================================
+    // TOÀN MÀN HÌNH & TỐC ĐỘ PHÁT
+    // ==========================================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VideoTrueFullScreenIcon))]
+    [NotifyPropertyChangedFor(nameof(VideoTrueFullScreenTooltip))]
+    [NotifyPropertyChangedFor(nameof(IsVideoTopControlsVisible))]
+    private bool _isVideoTrueFullScreen = false;
+
+    public string VideoTrueFullScreenIcon => IsVideoTrueFullScreen ? "🗗" : "⛶";
+    public string VideoTrueFullScreenTooltip => IsVideoTrueFullScreen ? "Thoát toàn màn hình" : "Toàn màn hình thực sự (Ẩn toàn bộ công cụ)";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VideoPlaybackSpeedText))]
+    private double _videoPlaybackSpeed = 1.0;
+
+    public string VideoPlaybackSpeedText => $"{VideoPlaybackSpeed:0.0}x";
+
+    public string VideoPlayPauseIcon => IsVideoPlaying ? "⏸" : "▶";
+
+    public string VideoVolumeIcon => IsVideoMuted || VideoVolume <= 0 ? "🔇" : (VideoVolume > 50 ? "🔊" : "🔉");
+
+    // ==========================================
+    // A-B LOOPER (LẶP ĐOẠN)
+    // ==========================================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LooperIcon))]
+    [NotifyPropertyChangedFor(nameof(LooperStatusText))]
+    private long? _looperPointAMs;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LooperIcon))]
+    [NotifyPropertyChangedFor(nameof(LooperStatusText))]
+    private long? _looperPointBMs;
+
+    public string LooperIcon => LooperPointAMs.HasValue && LooperPointBMs.HasValue ? "🔁 [A-B]" : (LooperPointAMs.HasValue ? "🔁 [A-?]" : "🔁");
+    public string LooperStatusText => LooperPointAMs.HasValue && LooperPointBMs.HasValue
+        ? $"A-B: {VideoMetadataParser.FormatDuration(LooperPointAMs.Value)} - {VideoMetadataParser.FormatDuration(LooperPointBMs.Value)}"
+        : (LooperPointAMs.HasValue ? $"A: {VideoMetadataParser.FormatDuration(LooperPointAMs.Value)}" : "Lặp A-B");
+
+    // ==========================================
+    // GESTURE HUD FEEDBACK (GLASSMORPHISM)
+    // ==========================================
+
+    [ObservableProperty]
+    private string _videoGestureHudIcon = "☀️";
+
+    [ObservableProperty]
+    private string _videoGestureHudText = "100%";
+
+    [ObservableProperty]
+    private double _videoGestureHudProgress = 1.0;
+
+    [ObservableProperty]
+    private bool _isVideoGestureHudVisible = false;
+
+    [ObservableProperty]
+    private bool _isVideoGestureHudProgressVisible = true;
+
+    private CancellationTokenSource? _gestureHudCts;
+    private CancellationTokenSource? _autoHideCts;
+    private bool _isInternalSeekUpdating = false;
+    private long _lastSavedHistoryMs = 0;
+
+    public long LastVideoOpenedTick { get; private set; } = 0;
+
+    // ==========================================
+    // ACTION CALLBACKS ĐIỀU HƯỚNG TỪ HOST VIEW
+    // ==========================================
+
+    public Action? RequestPreviousVideo { get; set; }
+    public Action? RequestNextVideo { get; set; }
+    public Action? RequestClose { get; set; }
+    public Action<bool>? RequestFullScreenChanged { get; set; }
+
+    // ==========================================
+    // CÁC HÀM PHÁT VIDEO & ĐIỀU KHIỂN
+    // ==========================================
+
+    public async Task PlayVideoAsync(string videoPath, string? title = null, long startPositionMs = -1)
+    {
+        if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
+
+        StopVideo();
+
+        PlayingVideoPath = videoPath;
+        PlayingVideoTitle = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(videoPath) : title;
+        IsPlayerVisible = true;
+        IsVideoControlsVisible = true;
+        IsVideoTrueFullScreen = false;
+        VideoBrightness = 100.0;
+        IsVideoGestureHudVisible = false;
+        LastVideoOpenedTick = Environment.TickCount64;
+
+        long durMs = VideoThumbnailService.GetVideoDurationMs(videoPath);
+        string durText = VideoMetadataParser.FormatDuration(durMs);
+        VideoDurationMs = durMs;
+        VideoDurationText = durText;
+
+        // Tự động khôi phục vị trí xem dở từ Video History nếu không truyền vị trí cụ thể
+        long resumePosMs = startPositionMs >= 0 ? startPositionMs : VideoHistoryStore.Instance.GetLastPosition(videoPath);
+        if (resumePosMs > 0 && durMs > 0 && resumePosMs >= durMs - 2000)
+        {
+            resumePosMs = 0;
+        }
+
+        VideoCurrentPlaybackMs = resumePosMs;
+        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(resumePosMs);
+        VideoSeekPosition = durMs > 0 ? (double)resumePosMs / durMs * 100.0 : 0;
+        VideoSeekTimeText = durMs > 0 ? $"{VideoCurrentTimeText} / {durText}" : "00:00";
+        _lastSavedHistoryMs = resumePosMs;
+
+        // Lưu lịch sử xem
+        VideoHistoryStore.Instance.AddOrUpdate(videoPath, PlayingVideoTitle, resumePosMs, durMs);
+
+        // Nạp poster ban đầu
+        try
+        {
+            var poster = VideoThumbnailService.GetVideoThumbnail(videoPath, 640, 640, out _, out _);
+            if (poster != null)
+            {
+                VideoFrameBitmap = poster;
+            }
+        }
+        catch { }
+
+        // Khởi động phát qua Single Source Engine (SharedVideoPlaybackEngine)
+        _ = SharedVideoPlaybackEngine.Instance.StartPlaybackAsync(
+            videoPath,
+            onFrameRendered: bmp =>
+            {
+                if (IsPlayerVisible)
+                {
+                    VideoFrameBitmap = bmp;
+                }
+            },
+            onPositionChanged: (curMs, durationMs, pct) =>
+            {
+                if (!_isInternalSeekUpdating && !IsScrubbingDragging)
+                {
+                    _isInternalSeekUpdating = true;
+                    try
+                    {
+                        VideoCurrentPlaybackMs = curMs;
+                        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(curMs);
+                        VideoSeekPosition = pct;
+                        VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
+                    }
+                    finally
+                    {
+                        _isInternalSeekUpdating = false;
+                    }
+                }
+
+                // Định kỳ lưu tiến độ xem video mỗi 4 giây
+                if (Math.Abs(curMs - _lastSavedHistoryMs) >= 4000)
+                {
+                    _lastSavedHistoryMs = curMs;
+                    VideoHistoryStore.Instance.AddOrUpdate(videoPath, PlayingVideoTitle, curMs, durationMs > 0 ? durationMs : durMs);
+                }
+            },
+            onPlayPauseChanged: isPlaying =>
+            {
+                IsVideoPlaying = isPlaying;
+                OnPropertyChanged(nameof(VideoPlayPauseIcon));
+            },
+            initialVolume: VideoVolume,
+            isMuted: IsVideoMuted,
+            playbackSpeed: VideoPlaybackSpeed,
+            startPositionMs: resumePosMs,
+            looperPointAMs: LooperPointAMs,
+            looperPointBMs: LooperPointBMs);
+
+        await Task.CompletedTask;
+    }
+
+    public void StopVideo()
+    {
+        _autoHideCts?.Cancel();
+        _autoHideCts?.Dispose();
+        _autoHideCts = null;
+
+        if (!string.IsNullOrWhiteSpace(PlayingVideoPath))
+        {
+            VideoHistoryStore.Instance.AddOrUpdate(PlayingVideoPath, PlayingVideoTitle, VideoCurrentPlaybackMs, VideoDurationMs);
+        }
+
+        SharedVideoPlaybackEngine.Instance.Stop();
+
+        VideoFrameBitmap = null;
+        IsPlayerVisible = false;
+        IsVideoPlaying = false;
+        IsVideoTrueFullScreen = false;
+        PlayingVideoPath = string.Empty;
+        PlayingVideoTitle = string.Empty;
+    }
+
+    [RelayCommand]
+    public void ToggleVideoPlayPause()
+    {
+        SharedVideoPlaybackEngine.Instance.TogglePlayPause();
+        IsVideoPlaying = SharedVideoPlaybackEngine.Instance.IsPlaying && !SharedVideoPlaybackEngine.Instance.IsPaused;
+        OnPropertyChanged(nameof(VideoPlayPauseIcon));
+    }
+
+    [RelayCommand]
+    public void SeekVideoForward5s()
+    {
+        SeekVideoToMs(VideoCurrentPlaybackMs + 5000);
+    }
+
+    [RelayCommand]
+    public void SeekVideoBackward5s()
+    {
+        SeekVideoToMs(VideoCurrentPlaybackMs - 5000);
+    }
+
+    public void SeekVideoToMs(long targetMs)
+    {
+        long effectiveDuration = VideoDurationMs > 0 ? VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+        if (effectiveDuration <= 0) return;
+
+        targetMs = Math.Clamp(targetMs, 0, effectiveDuration);
+        VideoCurrentPlaybackMs = targetMs;
+
+        SharedVideoPlaybackEngine.Instance.SeekToMs(targetMs);
+
+        _isInternalSeekUpdating = true;
+        try
+        {
+            VideoSeekPosition = (double)targetMs / effectiveDuration * 100.0;
+            VideoCurrentTimeText = VideoMetadataParser.FormatDuration(targetMs);
+            VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
+        }
+        finally
+        {
+            _isInternalSeekUpdating = false;
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleVideoMute()
+    {
+        IsVideoMuted = !IsVideoMuted;
+        SharedVideoPlaybackEngine.Instance.SetMute(IsVideoMuted);
+        OnPropertyChanged(nameof(VideoVolumeIcon));
+    }
+
+    [RelayCommand]
+    public void CycleVideoPlaybackSpeed()
+    {
+        double current = VideoPlaybackSpeed;
+        double next = current switch
+        {
+            0.5 => 1.0,
+            1.0 => 1.25,
+            1.25 => 1.5,
+            1.5 => 2.0,
+            _ => 1.0
+        };
+        VideoPlaybackSpeed = next;
+        SharedVideoPlaybackEngine.Instance.SetPlaybackSpeed(next);
+        ShowVideoGestureHud("⏩", $"{next:0.0}x", next / 2.0, showProgress: false);
+    }
+
+    [RelayCommand]
+    public void ToggleLooperPoint()
+    {
+        if (!LooperPointAMs.HasValue)
+        {
+            LooperPointAMs = VideoCurrentPlaybackMs;
+            LooperPointBMs = null;
+            ShowVideoGestureHud("🔁", $"Điểm A: {VideoMetadataParser.FormatDuration(LooperPointAMs.Value)}", 0.5, showProgress: false);
+        }
+        else if (!LooperPointBMs.HasValue)
+        {
+            if (VideoCurrentPlaybackMs > LooperPointAMs.Value)
+            {
+                LooperPointBMs = VideoCurrentPlaybackMs;
+                SharedVideoPlaybackEngine.Instance.SetLooper(LooperPointAMs, LooperPointBMs);
+                ShowVideoGestureHud("🔁", $"Lặp A-B: {VideoMetadataParser.FormatDuration(LooperPointAMs.Value)} - {VideoMetadataParser.FormatDuration(LooperPointBMs.Value)}", 1.0, showProgress: false);
+            }
+            else
+            {
+                LooperPointAMs = VideoCurrentPlaybackMs;
+                ShowVideoGestureHud("🔁", $"Đặt lại A: {VideoMetadataParser.FormatDuration(LooperPointAMs.Value)}", 0.5, showProgress: false);
+            }
+        }
+        else
+        {
+            LooperPointAMs = null;
+            LooperPointBMs = null;
+            SharedVideoPlaybackEngine.Instance.SetLooper(null, null);
+            ShowVideoGestureHud("🔁", "Tắt lặp A-B", 0.0, showProgress: false);
+        }
+
+        OnPropertyChanged(nameof(LooperIcon));
+        OnPropertyChanged(nameof(LooperStatusText));
+    }
+
+    [RelayCommand]
+    public void ClearLooper()
+    {
+        LooperPointAMs = null;
+        LooperPointBMs = null;
+        SharedVideoPlaybackEngine.Instance.SetLooper(null, null);
+        OnPropertyChanged(nameof(LooperIcon));
+        OnPropertyChanged(nameof(LooperStatusText));
+        ShowVideoGestureHud("🔁", "Đã xóa lặp A-B", 0.0, showProgress: false);
+    }
+
+    [RelayCommand]
+    public void ToggleVideoTrueFullScreen()
+    {
+        IsVideoTrueFullScreen = !IsVideoTrueFullScreen;
+        OnPropertyChanged(nameof(IsVideoTrueFullScreen));
+        OnPropertyChanged(nameof(VideoTrueFullScreenIcon));
+        OnPropertyChanged(nameof(VideoTrueFullScreenTooltip));
+        OnPropertyChanged(nameof(IsVideoTopControlsVisible));
+
+        RequestFullScreenChanged?.Invoke(IsVideoTrueFullScreen);
+
+        if (IsVideoTrueFullScreen)
+        {
+            ResetVideoAutoHideTimer();
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleVideoControlsOverlay()
+    {
+        IsVideoControlsVisible = !IsVideoControlsVisible;
+        OnPropertyChanged(nameof(IsVideoControlsVisible));
+        OnPropertyChanged(nameof(IsVideoTopControlsVisible));
+
+        if (IsVideoControlsVisible && IsVideoTrueFullScreen)
+        {
+            ResetVideoAutoHideTimer();
+        }
+    }
+
+    [RelayCommand]
+    public void PlayPreviousVideo()
+    {
+        RequestPreviousVideo?.Invoke();
+    }
+
+    [RelayCommand]
+    public void PlayNextVideo()
+    {
+        RequestNextVideo?.Invoke();
+    }
+
+    [RelayCommand]
+    public void ClosePlayer()
+    {
+        StopVideo();
+        RequestClose?.Invoke();
+    }
+
+    [RelayCommand]
+    public void SetVideoOrientationLandscape()
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroid())
+            {
+                AndroidScreenControlService.SetOrientationMode?.Invoke(1);
+            }
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    public void SetVideoOrientationPortrait()
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroid())
+            {
+                AndroidScreenControlService.SetOrientationMode?.Invoke(2);
+            }
+        }
+        catch { }
+    }
+
+    public void SetVideoVolume(double volume)
+    {
+        volume = Math.Clamp(volume, 0.0, 100.0);
+        VideoVolume = volume;
+        if (volume > 0 && IsVideoMuted)
+        {
+            IsVideoMuted = false;
+        }
+        SharedVideoPlaybackEngine.Instance.SetVolume(volume);
+        SharedVideoPlaybackEngine.Instance.SetMute(IsVideoMuted);
+        OnPropertyChanged(nameof(VideoVolumeIcon));
+    }
+
+    public void ResetVideoAutoHideTimer()
+    {
+        _autoHideCts?.Cancel();
+        _autoHideCts = new CancellationTokenSource();
+        var ct = _autoHideCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(3500, ct);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested && IsVideoTrueFullScreen && IsVideoControlsVisible)
+                    {
+                        IsVideoControlsVisible = false;
+                    }
+                });
+            }
+            catch { }
+        });
+    }
+
+    public void ShowVideoGestureHud(string icon, string text, double progress, bool showProgress = true)
+    {
+        VideoGestureHudIcon = icon;
+        VideoGestureHudText = text;
+        VideoGestureHudProgress = Math.Clamp(progress, 0.0, 1.0);
+        IsVideoGestureHudProgressVisible = showProgress;
+        IsVideoGestureHudVisible = true;
+
+        _gestureHudCts?.Cancel();
+        _gestureHudCts = new CancellationTokenSource();
+        var ct = _gestureHudCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1300, ct);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested)
+                    {
+                        IsVideoGestureHudVisible = false;
+                    }
+                });
+            }
+            catch { }
+        });
+    }
+}

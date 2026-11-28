@@ -450,6 +450,14 @@ public partial class MainViewModel
 
     public string DualSortVideoVolumeIcon => IsDualSortVideoMuted || DualSortVideoVolume <= 0 ? "🔇" : (DualSortVideoVolume > 50 ? "🔊" : "🔉");
 
+    /// <summary>
+    /// ViewModel Trình phát Video dùng chung trong Dual Picture Sort (Single Source of Truth cho Video UI Context)
+    /// </summary>
+    public SharedVideoPlayerViewModel DualSortVideoPlayer { get; } = new();
+
+    [ObservableProperty]
+    private bool _isDualSortPreviewVideo = false;
+
     [ObservableProperty]
     private bool _isDualSortPreviewMaximized = false;
 
@@ -2677,55 +2685,31 @@ public partial class MainViewModel
             {
                 if (!VideoThumbnailService.IsValidVideoPath(item.FilePath)) return;
 
-                // 0. Xử lý xem trước Video (.webm, .mp4, .mkv, .ts) - DÙNG CHUNG SINGLE SOURCE SERVICE
+                // 0. Xử lý xem trước Video (.webm, .mp4, .mkv, .ts) - DÙNG CHUNG BỘ KHUNG GIAO DIỆN & SERVICE
                 if (isVideo)
                 {
-                    _ = SharedVideoPlaybackEngine.Instance.StartPlaybackAsync(
-                        item.FilePath,
-                        onFrameRendered: bmp =>
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        IsDualSortPreviewVideo = true;
+                        DualSortVideoPlayer.RequestPreviousVideo = () => SelectPreviousDualSortItem();
+                        DualSortVideoPlayer.RequestNextVideo = () => SelectNextDualSortItem();
+                        DualSortVideoPlayer.RequestClose = () => CloseDualSortPreview();
+                        DualSortVideoPlayer.RequestFullScreenChanged = isFs =>
                         {
-                            if (DualSortPreviewItem == item && IsDualSortPreviewVisible && !cts.IsCancellationRequested)
-                            {
-                                DualSortPreviewBitmap = bmp;
-                            }
-                        },
-                        onPositionChanged: (curMs, durMs, pct) =>
-                        {
-                            if (DualSortPreviewItem == item && IsDualSortPreviewVisible && !cts.IsCancellationRequested)
-                            {
-                                _isInternalDualSortSeekUpdating = true;
-                                try
-                                {
-                                    _dualSortVideoCurrentPlaybackMs = curMs;
-                                    DualSortVideoSeekPosition = pct;
-                                    UpdateDualSortVideoTimeText(curMs);
-                                }
-                                finally
-                                {
-                                    _isInternalDualSortSeekUpdating = false;
-                                }
-                            }
-                        },
-                        onPlayPauseChanged: isPlaying =>
-                        {
-                            IsDualSortVideoPaused = !isPlaying;
-                            OnPropertyChanged(nameof(DualSortVideoPlayPauseIcon));
-                        },
-                        onDimensionsResolved: (w, h) =>
-                        {
-                            Dispatcher.UIThread.Post(() =>
-                            {
-                                item.UpdateDimensions(w, h);
-                            });
-                        },
-                        initialVolume: DualSortVideoVolume,
-                        isMuted: IsDualSortVideoMuted,
-                        playbackSpeed: DualSortPlaybackSpeed,
-                        startPositionMs: 0,
-                        looperPointAMs: DualSortLooperPointAMs,
-                        looperPointBMs: DualSortLooperPointBMs);
+                            IsDualSortTrueFullScreen = isFs;
+                        };
+                    });
 
+                    _ = DualSortVideoPlayer.PlayVideoAsync(item.FilePath, item.FileName);
                     return;
+                }
+                else
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        IsDualSortPreviewVideo = false;
+                        DualSortVideoPlayer.StopVideo();
+                    });
                 }
 
                 // 1. Nạp nhanh ảnh gốc tĩnh ban đầu để người dùng xem ngay lập tức (0ms latency)
@@ -2865,6 +2849,8 @@ public partial class MainViewModel
         _dualSortAnimationCts?.Dispose();
         _dualSortAnimationCts = null;
 
+        DualSortVideoPlayer.StopVideo();
+        IsDualSortPreviewVideo = false;
         SharedVideoPlaybackEngine.Instance.Stop();
 
         DualSortPreviewBitmap = null;

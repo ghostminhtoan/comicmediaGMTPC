@@ -12589,7 +12589,14 @@
                 </Style>
             </Border.Styles>
 
-            <Grid RowDefinitions="Auto, *, Auto, Auto">
+            <Panel>
+                <!-- BỘ KHUNG GIAO DIỆN TRÌNH PHÁT VIDEO DÙNG CHUNG (SINGLE SOURCE OF TRUTH CHO VIDEO UI) -->
+                <Border IsVisible="{Binding IsDualSortPreviewVideo}">
+                    <views:SharedVideoPlayerControl DataContext="{Binding DualSortVideoPlayer}" />
+                </Border>
+
+                <Grid RowDefinitions="Auto, *, Auto, Auto"
+                      IsVisible="{Binding !IsDualSortPreviewVideo}">
                 <!-- Thanh tiêu đề Popup Preview kèm Nút Phóng to & Nút Tắt (Khi không True Full Screen) -->
                 <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="2,0,0,4"
                       IsVisible="{Binding !IsDualSortTrueFullScreen}">
@@ -12877,6 +12884,7 @@
                     <TextBlock Text="{Binding DualSortPreviewItem.LastModifiedText}" FontSize="10.5" Foreground="#CBD5E1" />
                 </WrapPanel>
             </Grid>
+            </Panel>
 
         </Border>
 

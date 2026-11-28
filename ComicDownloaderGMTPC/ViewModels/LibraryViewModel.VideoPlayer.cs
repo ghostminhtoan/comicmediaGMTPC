@@ -22,6 +22,11 @@ public partial class LibraryViewModel
     // SỬ DỤNG CHUNG 100% NGUỒN PHÁT DÙNG CHUNG (SharedVideoPlaybackEngine)
     // ==========================================
 
+    /// <summary>
+    /// ViewModel Trình phát Video dùng chung (Single Source of Truth cho Video UI Context)
+    /// </summary>
+    public SharedVideoPlayerViewModel VideoPlayer { get; } = new();
+
     [ObservableProperty]
     private bool _isInlineVideoPlayerVisible = false;
 
@@ -199,6 +204,15 @@ public partial class LibraryViewModel
         bool isDesktop = Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
         IsInlineVideoPlayerVisible = !isDesktop;
 
+        // Cài đặt các action callback cho Shared Video Player
+        VideoPlayer.RequestPreviousVideo = () => PlayPreviousVideo();
+        VideoPlayer.RequestNextVideo = () => PlayNextVideo();
+        VideoPlayer.RequestClose = () => CloseInlineVideoPlayer();
+        VideoPlayer.RequestFullScreenChanged = isFs =>
+        {
+            IsVideoTrueFullScreen = isFs;
+        };
+
         // Trên Desktop: Xem video có cửa sổ riêng biệt VideoPlayerWindow theo yêu cầu của người dùng
         if (isDesktop && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -221,86 +235,8 @@ public partial class LibraryViewModel
             });
         }
 
-        long durMs = VideoThumbnailService.GetVideoDurationMs(videoPath);
-        string durText = VideoMetadataParser.FormatDuration(durMs);
-        VideoDurationMs = durMs;
-        VideoDurationText = durText;
-
-        // Tự động khôi phục vị trí xem dở nếu có trong Lịch sử xem video (Resume Video)
-        long resumePositionMs = VideoHistoryStore.Instance.GetLastPosition(videoPath);
-        if (resumePositionMs > 0 && durMs > 0 && resumePositionMs >= durMs - 2000)
-        {
-            // Nếu đã xem hết video (còn dưới 2s) thì xem lại từ đầu
-            resumePositionMs = 0;
-        }
-
-        VideoCurrentPlaybackMs = resumePositionMs;
-        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(resumePositionMs);
-        VideoSeekPosition = durMs > 0 ? (double)resumePositionMs / durMs * 100.0 : 0;
-        VideoSeekTimeText = durMs > 0 ? $"{VideoCurrentTimeText} / {durText}" : "00:00";
-
-        // Ghi nhận ngay vào Video History Store
-        VideoHistoryStore.Instance.AddOrUpdate(videoPath, PlayingVideoTitle, resumePositionMs, durMs);
-
-        // Thử nạp poster ban đầu từ VideoThumbnailService ngay lập tức
-        try
-        {
-            var poster = VideoThumbnailService.GetVideoThumbnail(videoPath, 640, 640, out _, out _);
-            if (poster != null)
-            {
-                VideoFrameBitmap = poster;
-            }
-        }
-        catch { }
-
-        long lastSavedHistoryMs = resumePositionMs;
-
-        // 3. Khởi động phát qua Single Source Engine (SharedVideoPlaybackEngine)
-        _ = SharedVideoPlaybackEngine.Instance.StartPlaybackAsync(
-            videoPath,
-            onFrameRendered: bmp =>
-            {
-                if (IsInlineVideoPlayerVisible || isDesktop)
-                {
-                    VideoFrameBitmap = bmp;
-                }
-            },
-            onPositionChanged: (curMs, durationMs, pct) =>
-            {
-                if (!_isInternalVideoSeekUpdating && !IsScrubbingDragging)
-                {
-                    _isInternalVideoSeekUpdating = true;
-                    try
-                    {
-                        VideoCurrentPlaybackMs = curMs;
-                        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(curMs);
-                        VideoSeekPosition = pct;
-                        VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
-                    }
-                    finally
-                    {
-                        _isInternalVideoSeekUpdating = false;
-                    }
-                }
-
-                // Định kỳ lưu tiến độ xem video mỗi 4 giây
-                if (Math.Abs(curMs - lastSavedHistoryMs) >= 4000)
-                {
-                    lastSavedHistoryMs = curMs;
-                    VideoHistoryStore.Instance.AddOrUpdate(videoPath, PlayingVideoTitle, curMs, durationMs > 0 ? durationMs : durMs);
-                }
-            },
-            onPlayPauseChanged: isPlaying =>
-            {
-                IsVideoPlaying = isPlaying;
-                OnPropertyChanged(nameof(VideoPlayPauseIcon));
-            },
-            initialVolume: VideoVolume,
-            isMuted: IsVideoMuted,
-            playbackSpeed: VideoPlaybackSpeed,
-            startPositionMs: resumePositionMs);
-
-        await Task.CompletedTask;
+        // 3. Khởi động phát qua Single Source SharedVideoPlayerViewModel
+        await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle);
     }
 
     [RelayCommand]
@@ -315,12 +251,7 @@ public partial class LibraryViewModel
         _libraryVideoAutoHideCts?.Dispose();
         _libraryVideoAutoHideCts = null;
 
-        // Lưu tiến độ lần cuối trước khi tắt
-        if (!string.IsNullOrWhiteSpace(PlayingVideoPath))
-        {
-            VideoHistoryStore.Instance.AddOrUpdate(PlayingVideoPath, PlayingVideoTitle, VideoCurrentPlaybackMs, VideoDurationMs);
-        }
-
+        VideoPlayer.StopVideo();
         SharedVideoPlaybackEngine.Instance.Stop();
 
         VideoFrameBitmap = null;
