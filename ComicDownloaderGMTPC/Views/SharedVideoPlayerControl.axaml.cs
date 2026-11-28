@@ -134,11 +134,10 @@ public partial class SharedVideoPlayerControl : UserControl
     {
         if (DataContext is SharedVideoPlayerViewModel vmGeneral)
         {
-            if (!vmGeneral.IsScreenLocked && !vmGeneral.IsVideoControlsVisible)
+            if (vmGeneral.IsVideoControlsVisible)
             {
-                vmGeneral.IsVideoControlsVisible = true;
+                vmGeneral.ResetVideoAutoHideTimer();
             }
-            vmGeneral.ResetVideoAutoHideTimer();
         }
 
         if (!_isSwiping || sender is not Visual visual || DataContext is not SharedVideoPlayerViewModel vm) return;

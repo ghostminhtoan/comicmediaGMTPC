@@ -41,6 +41,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsVideoTopControlsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsControlsAvailable))]
     private bool _isVideoControlsVisible = true;
 
     public bool IsVideoTopControlsVisible => !IsVideoTrueFullScreen || IsVideoControlsVisible;
@@ -281,6 +282,120 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         : (LooperPointAMs.HasValue ? $"A: {VideoMetadataParser.FormatDuration(LooperPointAMs.Value)}" : "Lặp A-B");
 
     // ==========================================
+    // THANH CÔNG CỤ NHANH MX PLAYER (QUICK ACTIONS BAR)
+    // ==========================================
+
+    [ObservableProperty]
+    private bool _isQuickActionsExpanded = false;
+
+    [RelayCommand]
+    public void ToggleQuickActionsExpand()
+    {
+        IsQuickActionsExpanded = !IsQuickActionsExpanded;
+    }
+
+    [ObservableProperty]
+    private bool _isNightModeActive = false;
+
+    [RelayCommand]
+    public void ToggleNightMode()
+    {
+        IsNightModeActive = !IsNightModeActive;
+        if (IsNightModeActive)
+        {
+            VideoBrightness = 40.0;
+            ShowVideoGestureHud("🌙", "Chế độ ban đêm: 40%", 0.4, showProgress: false);
+        }
+        else
+        {
+            VideoBrightness = 100.0;
+            ShowVideoGestureHud("☀️", "Chế độ bình thường: 100%", 1.0, showProgress: false);
+        }
+    }
+
+    [ObservableProperty]
+    private int _sleepTimerMinutes = 0;
+
+    [ObservableProperty]
+    private string _sleepTimerText = "Hẹn giờ tắt";
+
+    [RelayCommand]
+    public void CycleSleepTimer()
+    {
+        SleepTimerMinutes = SleepTimerMinutes switch
+        {
+            0 => 15,
+            15 => 30,
+            30 => 60,
+            _ => 0
+        };
+        SleepTimerText = SleepTimerMinutes > 0 ? $"{SleepTimerMinutes}p" : "Hẹn giờ tắt";
+        string msg = SleepTimerMinutes > 0 ? $"Hẹn giờ tắt sau {SleepTimerMinutes} phút" : "Đã hủy hẹn giờ tắt";
+        ShowVideoGestureHud("⏱️", msg, SleepTimerMinutes / 60.0, showProgress: false);
+    }
+
+    [ObservableProperty]
+    private bool _isShuffleActive = false;
+
+    [RelayCommand]
+    public void ToggleShuffle()
+    {
+        IsShuffleActive = !IsShuffleActive;
+        string msg = IsShuffleActive ? "Bật phát ngẫu nhiên" : "Tắt phát ngẫu nhiên";
+        ShowVideoGestureHud("🔀", msg, 0, showProgress: false);
+    }
+
+    [ObservableProperty]
+    private bool _isBackgroundPlayActive = false;
+
+    [RelayCommand]
+    public void ToggleBackgroundPlay()
+    {
+        IsBackgroundPlayActive = !IsBackgroundPlayActive;
+        string msg = IsBackgroundPlayActive ? "Phát nền: BẬT" : "Phát nền: TẮT";
+        ShowVideoGestureHud("🎧", msg, 0, showProgress: false);
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LoopModeIcon))]
+    private int _loopMode = 1;
+
+    public string LoopModeIcon => LoopMode switch
+    {
+        1 => "🔁 1",
+        2 => "🔁 All",
+        _ => "🔁"
+    };
+
+    [RelayCommand]
+    public void CycleLoopMode()
+    {
+        LoopMode = (LoopMode + 1) % 3;
+        OnPropertyChanged(nameof(LoopModeIcon));
+        string msg = LoopMode switch
+        {
+            1 => "Lặp lại: 1 Video",
+            2 => "Lặp lại: Toàn bộ",
+            _ => "Tắt lặp lại"
+        };
+        ShowVideoGestureHud("🔁", msg, 0, showProgress: false);
+    }
+
+    [RelayCommand]
+    public void BoostVolumeStep()
+    {
+        double next = VideoVolume switch
+        {
+            < 100 => 100,
+            < 150 => 150,
+            < 200 => 200,
+            _ => 80
+        };
+        SetVideoVolume(next);
+        ShowVideoGestureHud("🎚️", $"Âm lượng: {(int)next}%", next / 200.0);
+    }
+
+    // ==========================================
     // GESTURE HUD FEEDBACK (GLASSMORPHISM)
     // ==========================================
 
@@ -331,6 +446,8 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         IsVideoControlsVisible = true;
         IsVideoTrueFullScreen = false;
         VideoBrightness = 100.0;
+        IsNightModeActive = false;
+        IsQuickActionsExpanded = false;
         IsVideoGestureHudVisible = false;
         IsScreenLocked = false;
         LastVideoOpenedTick = Environment.TickCount64;
@@ -434,6 +551,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         IsPlayerVisible = false;
         IsVideoPlaying = false;
         IsVideoTrueFullScreen = false;
+        IsQuickActionsExpanded = false;
         PlayingVideoPath = string.Empty;
         PlayingVideoTitle = string.Empty;
     }
@@ -575,8 +693,9 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         IsVideoControlsVisible = !IsVideoControlsVisible;
         OnPropertyChanged(nameof(IsVideoControlsVisible));
         OnPropertyChanged(nameof(IsVideoTopControlsVisible));
+        OnPropertyChanged(nameof(IsControlsAvailable));
 
-        if (IsVideoControlsVisible && IsVideoTrueFullScreen)
+        if (IsVideoControlsVisible)
         {
             ResetVideoAutoHideTimer();
         }
@@ -670,12 +789,15 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         {
             try
             {
-                await Task.Delay(3500, ct);
+                await Task.Delay(4200, ct);
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (!ct.IsCancellationRequested && IsVideoTrueFullScreen && IsVideoControlsVisible)
+                    if (!ct.IsCancellationRequested && IsVideoControlsVisible && IsVideoPlaying)
                     {
                         IsVideoControlsVisible = false;
+                        OnPropertyChanged(nameof(IsVideoControlsVisible));
+                        OnPropertyChanged(nameof(IsVideoTopControlsVisible));
+                        OnPropertyChanged(nameof(IsControlsAvailable));
                     }
                 });
             }

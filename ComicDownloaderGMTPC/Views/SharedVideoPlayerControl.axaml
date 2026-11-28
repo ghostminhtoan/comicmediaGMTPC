@@ -9,7 +9,9 @@
              Background="#000000">
 
     <Grid>
-        <!-- LỚP 0: KHUNG VIDEO TOÀN MÀN HÌNH (ZINDEX 0) - BẮT TRỌN CỬ CHỈ GESTURE -->
+        <!-- ========================================================================= -->
+        <!-- LỚP 0: KHUNG VIDEO TOÀN MÀN HÌNH - BẮT TRỌN CỬ CHỈ GESTURE                -->
+        <!-- ========================================================================= -->
         <Border Background="#000000" ClipToBounds="True"
                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                 PointerPressed="OnVideoPointerPressed"
@@ -51,190 +53,388 @@
             </Panel>
         </Border>
 
-        <!-- LỚP 1: THANH ĐIỀU KHIỂN NỔI PHÍA TRÊN (TOP CONTROLS BAR) - NẰM TRÊN CÙNG -->
-        <Border VerticalAlignment="Top"
-                IsVisible="{Binding IsControlsAvailable}"
-                Background="#D80B132B" BorderBrush="#1E293B" BorderThickness="0,0,0,1"
-                Padding="12,10,12,8" Margin="0" ZIndex="10"
-                BoxShadow="0 4 16 0 #80000000">
-            <Grid ColumnDefinitions="*, Auto">
-                <!-- Tiêu đề Video kèm Icon -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="🎬" FontSize="16" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding PlayingVideoTitle}"
-                               FontSize="13" FontWeight="Bold" Foreground="#38BDF8"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               MaxWidth="520" ToolTip.Tip="{Binding PlayingVideoTitle}" />
-                </StackPanel>
-
-                <!-- Cụm nút công cụ phía trên -->
-                <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <!-- Nút Khóa màn hình 🔒 -->
-                    <Button Command="{Binding ToggleScreenLockCommand}"
-                            Background="#1E293B" BorderBrush="#F59E0B" BorderThickness="1"
-                            Foreground="#F59E0B" FontWeight="Bold"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,4,2"
-                            ToolTip.Tip="Khóa màn hình cảm ứng chống chạm nhầm (Screen Lock)">
-                        <TextBlock Text="{Binding ScreenLockIcon}" FontSize="11" VerticalAlignment="Center" />
+        <!-- ========================================================================= -->
+        <!-- LỚP 1: CỤM ĐIỀU KHIỂN TRÊN CÙNG (TOP HEADER + QUICK ACTION BAR MX PLAYER)   -->
+        <!-- ========================================================================= -->
+        <StackPanel VerticalAlignment="Top"
+                    IsVisible="{Binding IsControlsAvailable}"
+                    ZIndex="20">
+            <!-- 1.1 THANH TIÊU ĐỀ TOP BAR (Chuẩn MX Player: Nút Back ←, Title, HW+, Nút Xoay 🔄, Nút Đóng ✕) -->
+            <Border Background="#E6000000"
+                    Padding="14,10,14,8"
+                    BoxShadow="0 4 16 0 #90000000">
+                <Grid ColumnDefinitions="Auto, *, Auto">
+                    <!-- Nút Quay lại / Đóng ← -->
+                    <Button Grid.Column="0" Command="{Binding ClosePlayerCommand}"
+                            Background="#30FFFFFF" BorderThickness="0"
+                            Width="36" Height="36" CornerRadius="18" Padding="0"
+                            ToolTip.Tip="Quay lại / Đóng trình phát (Phím Esc)">
+                        <TextBlock Text="←" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Button>
 
-                    <!-- Nút Tỷ lệ khung hình 📐 -->
-                    <Button Command="{Binding CycleAspectRatioCommand}"
-                            Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
-                            Foreground="#38BDF8" FontWeight="Bold"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,4,2"
-                            ToolTip.Tip="Đổi tỷ lệ hiển thị (Vừa khung / Cắt viền / Giãn đầy)">
-                        <TextBlock Text="{Binding AspectRatioButtonText}" FontSize="10.5" VerticalAlignment="Center" />
-                    </Button>
+                    <!-- Tiêu đề Video -->
+                    <TextBlock Grid.Column="1" Text="{Binding PlayingVideoTitle}"
+                               FontSize="14" FontWeight="SemiBold" Foreground="#FFFFFF"
+                               VerticalAlignment="Center" Margin="12,0,12,0"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding PlayingVideoTitle}" />
 
-                    <!-- Nút Xoay màn hình 🔄 -->
-                    <Button Command="{Binding CycleOrientationCommand}"
-                            Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
-                            Foreground="#38BDF8" FontWeight="Bold"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,4,2"
-                            ToolTip.Tip="Đổi hướng màn hình (Tự động xoay cảm biến / Khóa Ngang / Khóa Dọc)">
-                        <TextBlock Text="{Binding CurrentOrientationText}" FontSize="10.5" VerticalAlignment="Center" />
-                    </Button>
+                    <!-- Cụm nút mép phải: Decoder Badge HW+ & Nút Đóng ✕ -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <!-- HW+ Badge -->
+                        <Border Background="#25FFFFFF" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                            <TextBlock Text="HW+" FontSize="11" FontWeight="Bold" Foreground="#E2E8F0" />
+                        </Border>
 
-                    <!-- Nút ◀ Trước -->
-                    <Button Command="{Binding PlayPreviousVideoCommand}"
-                            Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
-                            Foreground="#38BDF8" FontWeight="ExtraBold"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,4,2"
-                            ToolTip.Tip="Xem video phía trước trong thư mục">
-                        <TextBlock Text="◀ Trước" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
-                    </Button>
+                        <!-- Nút Xoay màn hình nhanh -->
+                        <Button Command="{Binding CycleOrientationCommand}"
+                                Background="#30FFFFFF" BorderThickness="0"
+                                Width="34" Height="34" CornerRadius="17" Padding="0"
+                                ToolTip.Tip="Đổi hướng màn hình (Tự động cảm biến / Ngang / Dọc)">
+                            <TextBlock Text="🔄" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
 
-                    <!-- Nút Sau ▶ -->
-                    <Button Command="{Binding PlayNextVideoCommand}"
-                            Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
-                            Foreground="#38BDF8" FontWeight="ExtraBold"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,4,2"
-                            ToolTip.Tip="Xem video phía sau trong thư mục">
-                        <TextBlock Text="Sau ▶" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
-                    </Button>
+                        <!-- Nút ✕ Đóng nhanh -->
+                        <Button Command="{Binding ClosePlayerCommand}"
+                                Background="#D0DC2626" BorderThickness="0"
+                                Width="34" Height="34" CornerRadius="17" Padding="0"
+                                ToolTip.Tip="Đóng trình phát video (Phím Esc)">
+                            <TextBlock Text="✕" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
 
-                    <!-- Nút Toàn màn hình thực sự -->
-                    <Button Command="{Binding ToggleVideoTrueFullScreenCommand}"
-                            Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
-                            Foreground="#38BDF8" FontWeight="ExtraBold"
-                            Padding="9,3" Height="28" CornerRadius="5" Margin="0,0,4,2"
-                            ToolTip.Tip="{Binding VideoTrueFullScreenTooltip}">
-                        <TextBlock Text="{Binding VideoTrueFullScreenIcon}" FontSize="11" FontWeight="ExtraBold" VerticalAlignment="Center" />
-                    </Button>
+            <!-- 1.2 HÀNG NÚT CHỨC NĂNG TRÒN NỔI (QUICK ACTION BAR CHUẨN ẢNH 4, 5, 6 MX PLAYER) -->
+            <!-- Chế độ THU GỌN (Ảnh 4 & Ảnh 5): Gồm 1X, 📐, 📱, 🎧, 🔁, và nút Expand ❯ -->
+            <Border IsVisible="{Binding !IsQuickActionsExpanded}"
+                    Background="#90000000" CornerRadius="0,0,16,16"
+                    Padding="14,6,14,8" HorizontalAlignment="Stretch">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <!-- Nút Tốc độ 1X -->
+                        <Button Command="{Binding CycleVideoPlaybackSpeedCommand}"
+                                Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                Width="38" Height="38" CornerRadius="19" Padding="0"
+                                ToolTip.Tip="Tốc độ phát: 0.5x, 1.0x, 1.25x, 1.5x, 2.0x">
+                            <TextBlock Text="{Binding VideoPlaybackSpeedText}" FontSize="11.5" FontWeight="ExtraBold" Foreground="#38BDF8"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
 
-                    <!-- Nút ✕ Đóng -->
-                    <Button Command="{Binding ClosePlayerCommand}"
-                            Background="#DC2626" BorderBrush="#F87171" BorderThickness="1"
-                            Foreground="#FFFFFF" FontWeight="ExtraBold"
-                            Padding="10,3" Height="28" CornerRadius="5" Margin="0,0,0,2"
-                            ToolTip.Tip="Đóng trình phát video (Phím Esc)">
-                        <TextBlock Text="✕ ĐÓNG" FontSize="10.5" FontWeight="ExtraBold" VerticalAlignment="Center" />
-                    </Button>
-                </WrapPanel>
-            </Grid>
-        </Border>
+                        <!-- Nút Tỷ lệ khung hình 📐 -->
+                        <Button Command="{Binding CycleAspectRatioCommand}"
+                                Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                Width="38" Height="38" CornerRadius="19" Padding="0"
+                                ToolTip.Tip="{Binding AspectRatioButtonText}">
+                            <TextBlock Text="📐" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
 
-        <!-- LỚP 2: THANH ĐIỀU KHIỂN NỔI PHÍA DƯỚI (BOTTOM CONTROLS BAR) - NẰM DƯỚI CÙNG -->
+                        <!-- Nút Xoay màn hình 🔄 -->
+                        <Button Command="{Binding CycleOrientationCommand}"
+                                Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                Width="38" Height="38" CornerRadius="19" Padding="0"
+                                ToolTip.Tip="Đổi hướng màn hình (Tự động / Ngang / Dọc)">
+                            <TextBlock Text="📱" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+
+                        <!-- Nút Phát nền 🎧 -->
+                        <Button Command="{Binding ToggleBackgroundPlayCommand}"
+                                Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                Width="38" Height="38" CornerRadius="19" Padding="0"
+                                ToolTip.Tip="Phát ở chế độ nền">
+                            <TextBlock Text="🎧" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+
+                        <!-- Nút Lặp lại 🔁 -->
+                        <Button Command="{Binding CycleLoopModeCommand}"
+                                Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                Width="38" Height="38" CornerRadius="19" Padding="0"
+                                ToolTip.Tip="Lặp lại video">
+                            <TextBlock Text="{Binding LoopModeIcon}" FontSize="12" FontWeight="Bold" Foreground="#F59E0B"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+
+                        <!-- NÚT MŨI TÊN EXPAND ❯ (MỞ RỘNG TOÀN BỘ CHỨC NĂNG NHƯ ẢNH 6) -->
+                        <Button Command="{Binding ToggleQuickActionsExpandCommand}"
+                                Background="#0284C7" BorderThickness="0"
+                                Width="38" Height="38" CornerRadius="19" Padding="0"
+                                ToolTip.Tip="Mở rộng danh sách tính năng (Xem đầy đủ như Ảnh 6)">
+                            <TextBlock Text="❯" FontSize="14" FontWeight="ExtraBold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Chế độ MỞ RỘNG ĐẦY ĐỦ (Ảnh 6 MX Player sau khi bấm Expand): Các nút chức năng tròn có text mô tả bên dưới -->
+            <Border IsVisible="{Binding IsQuickActionsExpanded}"
+                    Background="#B0000000" CornerRadius="0,0,16,16"
+                    Padding="12,10,12,10" HorizontalAlignment="Stretch">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                        <!-- 1. Chế độ ban đêm 🌙 -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding ToggleNightModeCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Chế độ ban đêm / Chỉnh độ sáng">
+                                <TextBlock Text="🌙" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Ban đêm" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 2. Ngẫu nhiên 🔀 -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding ToggleShuffleCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Phát ngẫu nhiên">
+                                <TextBlock Text="🔀" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Ngẫu nhiên" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 3. Tắt tiếng 🔇 -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding ToggleVideoMuteCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Bật / Tắt tiếng">
+                                <TextBlock Text="{Binding VideoVolumeIcon}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Tắt tiếng" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 4. Hẹn giờ tắt ⏱️ -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding CycleSleepTimerCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Hẹn giờ tắt video">
+                                <TextBlock Text="⏱️" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="{Binding SleepTimerText}" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 5. Lặp lại A - B 🔁 -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding ToggleLooperPointCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Lặp lại đoạn A - B">
+                                <TextBlock Text="🔁" FontSize="16" Foreground="#A855F7" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Lặp A - B" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 6. Bộ chỉnh âm / Boost 🎚️ -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding BoostVolumeStepCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Chỉnh âm lượng / Volume Boost lên 200%">
+                                <TextBlock Text="🎚️" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="{Binding VideoVolumePercentText}" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 7. Tốc độ 1X -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding CycleVideoPlaybackSpeedCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Tốc độ phát">
+                                <TextBlock Text="{Binding VideoPlaybackSpeedText}" FontSize="12" FontWeight="ExtraBold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Tốc độ" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 8. Tỷ lệ khung hình 📐 -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding CycleAspectRatioCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Đổi tỷ lệ hiển thị">
+                                <TextBlock Text="📐" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Tỷ lệ" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 9. Xoay màn hình 🔄 -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding CycleOrientationCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Xoay màn hình">
+                                <TextBlock Text="🔄" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Xoay" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 10. Phát nền 🎧 -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding ToggleBackgroundPlayCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Phát ở chế độ nền">
+                                <TextBlock Text="🎧" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Phát nền" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 11. Lặp lại 🔁 -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding CycleLoopModeCommand}"
+                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Lặp lại video">
+                                <TextBlock Text="{Binding LoopModeIcon}" FontSize="12" FontWeight="Bold" Foreground="#F59E0B" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Lặp lại" FontSize="10" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- NÚT THU GỌN ❮ (Quay về chế độ ít option) -->
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" Width="72">
+                            <Button Command="{Binding ToggleQuickActionsExpandCommand}"
+                                    Background="#0284C7" BorderThickness="0"
+                                    Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Thu gọn thanh công cụ">
+                                <TextBlock Text="❮" FontSize="15" FontWeight="ExtraBold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Text="Thu gọn" FontSize="10" Foreground="#38BDF8" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </StackPanel>
+
+        <!-- ========================================================================= -->
+        <!-- LỚP 2: CỤM ĐIỀU KHIỂN DƯỚI CÙNG (SEEKBAR + BOTTOM BAR CHUẨN MX PLAYER)     -->
+        <!-- ========================================================================= -->
         <Border VerticalAlignment="Bottom"
                 IsVisible="{Binding IsControlsAvailable}"
-                Background="#E00B132B" BorderBrush="#38BDF8" BorderThickness="1"
-                CornerRadius="8" Padding="10,8" Margin="12,0,12,14" ZIndex="10"
-                BoxShadow="0 6 20 2 #90000000">
-            <StackPanel Spacing="5">
-                <!-- Hàng 1: Thanh tua Seekbar kéo thả mượt mà -->
-                <Grid ColumnDefinitions="*, Auto">
-                    <Slider x:Name="VideoSlider" Grid.Column="0" Minimum="0" Maximum="100"
+                Background="#E6000000"
+                Padding="16,10,16,16" Margin="0" ZIndex="20"
+                BoxShadow="0 -4 20 0 #A0000000">
+            <StackPanel Spacing="8">
+                <!-- 2.1 THANH TUA SEEKBAR MỎNG TINH TẾ KÈM THỜI GIAN 2 ĐẦU CHUẨN MX PLAYER -->
+                <Grid ColumnDefinitions="Auto, *, Auto">
+                    <!-- Thời gian hiện tại bên trái (00:21) -->
+                    <TextBlock Grid.Column="0" Text="{Binding VideoCurrentTimeText}"
+                               FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"
+                               VerticalAlignment="Center" Margin="0,0,12,0" />
+
+                    <!-- Thanh tua Slider mảnh -->
+                    <Slider x:Name="VideoSlider" Grid.Column="1" Minimum="0" Maximum="100"
                             Value="{Binding VideoSeekPosition, Mode=TwoWay}"
-                            VerticalAlignment="Center" Height="26"
+                            VerticalAlignment="Center" Height="22"
                             PointerPressed="OnVideoSliderPointerPressed"
                             PointerMoved="OnVideoSliderPointerMoved"
                             PointerReleased="OnVideoSliderPointerReleased"
                             PointerCaptureLost="OnVideoSliderPointerCaptureLost"
                             ToolTip.Tip="Kéo hoặc click bất kỳ đâu để tua video mượt mà" />
-                    <TextBlock Grid.Column="1" Text="{Binding VideoSeekTimeText}"
-                               FontSize="11.5" FontWeight="Bold" Foreground="#FDE047"
-                               VerticalAlignment="Center" Margin="10,0,2,0" />
+
+                    <!-- Tổng thời lượng bên phải (01:30) -->
+                    <TextBlock Grid.Column="2" Text="{Binding VideoDurationText}"
+                               FontSize="12" FontWeight="SemiBold" Foreground="#94A3B8"
+                               VerticalAlignment="Center" Margin="12,0,0,0" />
                 </Grid>
 
-                <!-- Hàng 2: Bộ nút điều khiển Player chuẩn MX Player -->
-                <Grid ColumnDefinitions="Auto, Auto, Auto, Auto, Auto, Auto, *, Auto">
-                    <!-- Tua lùi 5s -->
-                    <Button Grid.Column="0" Command="{Binding SeekVideoBackward5sCommand}"
-                            Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,5,0"
-                            ToolTip.Tip="Tua lùi 5 giây (Phím ← hoặc Click đúp nửa trái)">
-                        <TextBlock Text="⏪ 5s" FontSize="10.5" Foreground="#38BDF8" FontWeight="Bold" VerticalAlignment="Center" />
+                <!-- 2.2 HÀNG NÚT ĐIỀU KHIỂN ĐÁY (LOCK BÊN TRÁI - PLAY/NAV Ở GIỮA - RATIO/FULL BÊN PHẢI) -->
+                <Grid ColumnDefinitions="Auto, *, Auto">
+                    <!-- Mép trái: Nút Khóa màn hình 🔒 -->
+                    <Button Grid.Column="0" Command="{Binding ToggleScreenLockCommand}"
+                            Background="#30FFFFFF" BorderThickness="0"
+                            Width="38" Height="38" CornerRadius="19" Padding="0"
+                            ToolTip.Tip="Khóa màn hình cảm ứng chống chạm nhầm (Screen Lock)">
+                        <TextBlock Text="{Binding ScreenLockIcon}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Button>
 
-                    <!-- Play / Pause -->
-                    <Button Grid.Column="1" Command="{Binding ToggleVideoPlayPauseCommand}"
-                            Background="#0284C7" Foreground="#FFFFFF"
-                            Padding="10,3" Height="28" CornerRadius="5" Margin="0,0,5,0"
-                            ToolTip.Tip="Tạm dừng / Tiếp tục phát video (Phím Space hoặc Click đúp giữa video)">
-                        <TextBlock Text="{Binding VideoPlayPauseIcon}" FontSize="13" FontWeight="ExtraBold" VerticalAlignment="Center" />
-                    </Button>
+                    <!-- Ở giữa: Cụm điều hướng trung tâm (Prev, 10s Backward, Play/Pause tròn lớn, 10s Forward, Next) -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <!-- Video Trước ⏮ -->
+                        <Button Command="{Binding PlayPreviousVideoCommand}"
+                                Background="Transparent" BorderThickness="0"
+                                Width="36" Height="36" CornerRadius="18" Padding="0"
+                                ToolTip.Tip="Xem video trước">
+                            <TextBlock Text="⏮" FontSize="20" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
 
-                    <!-- Tua tới 5s -->
-                    <Button Grid.Column="2" Command="{Binding SeekVideoForward5sCommand}"
-                            Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,5,0"
-                            ToolTip.Tip="Tua tới 5 giây (Phím → hoặc Click đúp nửa phải)">
-                        <TextBlock Text="5s ⏩" FontSize="10.5" Foreground="#38BDF8" FontWeight="Bold" VerticalAlignment="Center" />
-                    </Button>
+                        <!-- Tua lùi 10s ⏪ -->
+                        <Button Command="{Binding SeekVideoBackward5sCommand}"
+                                Background="Transparent" BorderThickness="0"
+                                Width="36" Height="36" CornerRadius="18" Padding="0"
+                                ToolTip.Tip="Tua lùi 10 giây (Nhấp đúp nửa trái)">
+                            <TextBlock Text="⏪" FontSize="18" Foreground="#E2E8F0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
 
-                    <!-- Âm lượng (Hỗ trợ Volume Boost 200%) -->
-                    <Button Grid.Column="3" Command="{Binding ToggleVideoMuteCommand}"
-                            Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                            Padding="8,3" Height="28" CornerRadius="5" Margin="0,0,5,0"
-                            ToolTip.Tip="Bật / Tắt tiếng (Vuốt mép phải màn hình để Boost lên 200%)">
-                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding VideoVolumeIcon}" FontSize="11" Foreground="#F59E0B" FontWeight="Bold" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding VideoVolumePercentText}" FontSize="10" Foreground="#F8FAFC" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
+                        <!-- Nút Play / Pause NỔI BẬT NHẤT CHUẨN MX PLAYER (TRÒN LỚN 48x48) -->
+                        <Button Command="{Binding ToggleVideoPlayPauseCommand}"
+                                Background="#0284C7" BorderThickness="0"
+                                Width="48" Height="48" CornerRadius="24" Padding="0"
+                                ToolTip.Tip="Tạm dừng / Tiếp tục (Chạm đúp ở giữa hoặc phím Space)">
+                            <TextBlock Text="{Binding VideoPlayPauseIcon}" FontSize="22" FontWeight="ExtraBold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
 
-                    <!-- Tốc độ phát -->
-                    <Button Grid.Column="4" Command="{Binding CycleVideoPlaybackSpeedCommand}"
-                            Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,5,0"
-                            ToolTip.Tip="Tốc độ phát: 0.5x, 1.0x, 1.25x, 1.5x, 2.0x (Ấn giữ màn hình để tua nhanh 2.0x)">
-                        <TextBlock Text="{Binding VideoPlaybackSpeedText}" FontSize="10.5" Foreground="#10B981" FontWeight="Bold" VerticalAlignment="Center" />
-                    </Button>
+                        <!-- Tua tới 10s ⏩ -->
+                        <Button Command="{Binding SeekVideoForward5sCommand}"
+                                Background="Transparent" BorderThickness="0"
+                                Width="36" Height="36" CornerRadius="18" Padding="0"
+                                ToolTip.Tip="Tua tới 10 giây (Nhấp đúp nửa phải)">
+                            <TextBlock Text="⏩" FontSize="18" Foreground="#E2E8F0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
 
-                    <!-- Lặp đoạn A-B (Looper) -->
-                    <Button Grid.Column="5" Command="{Binding ToggleLooperPointCommand}"
-                            Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                            Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,5,0"
-                            ToolTip.Tip="Lặp đoạn A-B (Click 1: Đặt A, Click 2: Đặt B, Click 3: Tắt)">
-                        <TextBlock Text="{Binding LooperIcon}" FontSize="10" Foreground="#A855F7" FontWeight="Bold" VerticalAlignment="Center" />
-                    </Button>
+                        <!-- Video Sau ⏭ -->
+                        <Button Command="{Binding PlayNextVideoCommand}"
+                                Background="Transparent" BorderThickness="0"
+                                Width="36" Height="36" CornerRadius="18" Padding="0"
+                                ToolTip.Tip="Xem video sau">
+                            <TextBlock Text="⏭" FontSize="20" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
 
-                    <!-- Nút Toàn màn hình góc phải -->
-                    <Button Grid.Column="7" Command="{Binding ToggleVideoTrueFullScreenCommand}"
-                            Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
-                            Padding="8,3" Height="28" CornerRadius="5"
-                            ToolTip.Tip="{Binding VideoTrueFullScreenTooltip}">
-                        <TextBlock Text="{Binding VideoTrueFullScreenIcon}" FontSize="12" Foreground="#38BDF8" FontWeight="Bold" VerticalAlignment="Center" />
-                    </Button>
+                    <!-- Mép phải: Tỷ lệ khung hình 📐 & Toàn màn hình ⛶ -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <!-- Nút Tỷ lệ khung hình -->
+                        <Button Command="{Binding CycleAspectRatioCommand}"
+                                Background="#30FFFFFF" BorderThickness="0"
+                                Width="38" Height="38" CornerRadius="19" Padding="0"
+                                ToolTip.Tip="{Binding AspectRatioButtonText}">
+                            <TextBlock Text="📐" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+
+                        <!-- Nút Toàn màn hình ⛶ -->
+                        <Button Command="{Binding ToggleVideoTrueFullScreenCommand}"
+                                Background="#30FFFFFF" BorderThickness="0"
+                                Width="38" Height="38" CornerRadius="19" Padding="0"
+                                ToolTip.Tip="{Binding VideoTrueFullScreenTooltip}">
+                            <TextBlock Text="{Binding VideoTrueFullScreenIcon}" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <!-- LỚP 3: NÚT MỞ KHÓA MÀN HÌNH NỔI (CHỈ HIỂN THỊ KHI ĐANG KHÓA CẢM ỨNG 🔒) -->
+        <!-- ========================================================================= -->
+        <!-- LỚP 3: NÚT MỞ KHÓA MÀN HÌNH NỔI (CHỈ HIỂN THỊ KHI ĐANG KHÓA CẢM ỨNG 🔒)   -->
+        <!-- ========================================================================= -->
         <Border VerticalAlignment="Top" HorizontalAlignment="Left"
-                Margin="16,16,0,0" ZIndex="30"
+                Margin="20,20,0,0" ZIndex="30"
                 BoxShadow="0 4 16 2 #A0000000"
-                CornerRadius="20"
+                CornerRadius="22"
                 IsVisible="{Binding IsScreenLocked}">
             <Button Command="{Binding ToggleScreenLockCommand}"
-                    Background="#D0DC2626" BorderBrush="#F87171" BorderThickness="2"
+                    Background="#E0DC2626" BorderBrush="#F87171" BorderThickness="1.5"
                     Foreground="#FFFFFF" FontWeight="ExtraBold"
-                    Padding="12,8" CornerRadius="20"
+                    Padding="14,10" CornerRadius="22"
                     ToolTip.Tip="Chạm để mở khóa màn hình cảm ứng">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="🔒" FontSize="14" VerticalAlignment="Center" />
-                    <TextBlock Text="CHẠM ĐỂ MỞ KHÓA" FontSize="11" FontWeight="ExtraBold" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="🔒" FontSize="16" VerticalAlignment="Center" />
+                    <TextBlock Text="CHẠM ĐỂ MỞ KHÓA" FontSize="11.5" FontWeight="ExtraBold" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
         </Border>
