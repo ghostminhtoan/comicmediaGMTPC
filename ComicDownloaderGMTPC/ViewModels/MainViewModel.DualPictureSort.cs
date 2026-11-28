@@ -665,8 +665,8 @@ public partial class MainViewModel
             IsDualSortVideoMuted = false;
             OnPropertyChanged(nameof(IsDualSortVideoMuted));
         }
-        try { _dualSortAudioPlayer?.SetVolume((int)DualSortVideoVolume); } catch { }
-        try { _dualSortMpvPlayer?.SetVolume((int)DualSortVideoVolume); } catch { }
+        SharedVideoPlaybackEngine.Instance.SetVolume(DualSortVideoVolume);
+        SharedVideoPlaybackEngine.Instance.SetMute(IsDualSortVideoMuted);
         OnPropertyChanged(nameof(DualSortVideoVolumeIcon));
     }
 
@@ -678,12 +678,7 @@ public partial class MainViewModel
         _dualSortLastSeekMs = targetMs;
         _dualSortLastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
 
-        try { _dualSortMpvPlayer?.Seek(targetMs); } catch { }
-        try { _dualSortAudioPlayer?.Seek(targetMs / 1000.0); } catch { }
-        if (OperatingSystem.IsWindows())
-        {
-            try { _dualSortActivePlayer?.Seek(targetMs); } catch { }
-        }
+        SharedVideoPlaybackEngine.Instance.SeekToMs(targetMs);
 
         double pct = (double)targetMs / DualSortVideoDurationMs * 100.0;
         _isInternalDualSortSeekUpdating = true;
@@ -744,12 +739,6 @@ public partial class MainViewModel
     private long _dualSortVideoCurrentPlaybackMs = 0;
     private long _dualSortLastSeekMs = -1;
     private long _dualSortLastSeekTicks = 0;
-    private WindowsMediaFoundationExtractor.MediaFoundationVideoPlayer? _dualSortActivePlayer;
-    private IAndroidVideoPlayerInstance? _dualSortAndroidPlayer;
-    private MpvVideoPlayerService? _dualSortMpvPlayer;
-    private NativeAudioPlaybackService? _dualSortAudioPlayer;
-    private WriteableBitmap? _dualSortWbA;
-    private WriteableBitmap? _dualSortWbB;
 
     public void ShowVideoVolumeHud(string text)
     {
@@ -779,8 +768,7 @@ public partial class MainViewModel
     public void ToggleDualSortVideoMute()
     {
         IsDualSortVideoMuted = !IsDualSortVideoMuted;
-        _dualSortAudioPlayer?.SetMute(IsDualSortVideoMuted);
-        _dualSortMpvPlayer?.SetMute(IsDualSortVideoMuted);
+        SharedVideoPlaybackEngine.Instance.SetMute(IsDualSortVideoMuted);
         OnPropertyChanged(nameof(DualSortVideoVolumeIcon));
         ShowVideoVolumeHud(IsDualSortVideoMuted ? "ĐÃ TẮT TIẾNG 🔇" : $"ÂM LƯỢNG: {Math.Round(DualSortVideoVolume)}% 🔊");
     }
@@ -791,12 +779,10 @@ public partial class MainViewModel
         if (newVol > 0 && IsDualSortVideoMuted)
         {
             IsDualSortVideoMuted = false;
-            _dualSortAudioPlayer?.SetMute(false);
-            _dualSortMpvPlayer?.SetMute(false);
         }
         DualSortVideoVolume = newVol;
-        _dualSortAudioPlayer?.SetVolume((int)newVol);
-        _dualSortMpvPlayer?.SetVolume((int)newVol);
+        SharedVideoPlaybackEngine.Instance.SetVolume(newVol);
+        SharedVideoPlaybackEngine.Instance.SetMute(IsDualSortVideoMuted);
         OnPropertyChanged(nameof(DualSortVideoVolumeIcon));
         ShowVideoVolumeHud($"ÂM LƯỢNG: {Math.Round(newVol)}% {(newVol <= 0 ? "🔇" : "🔊")}");
     }
@@ -806,11 +792,9 @@ public partial class MainViewModel
         if (value > 0 && IsDualSortVideoMuted)
         {
             IsDualSortVideoMuted = false;
-            _dualSortAudioPlayer?.SetMute(false);
-            _dualSortMpvPlayer?.SetMute(false);
         }
-        _dualSortAudioPlayer?.SetVolume((int)value);
-        _dualSortMpvPlayer?.SetVolume((int)value);
+        SharedVideoPlaybackEngine.Instance.SetVolume(value);
+        SharedVideoPlaybackEngine.Instance.SetMute(IsDualSortVideoMuted);
         OnPropertyChanged(nameof(DualSortVideoVolumeIcon));
     }
 
@@ -887,8 +871,7 @@ public partial class MainViewModel
             _ => 0.5
         };
         DualSortPlaybackSpeed = next;
-        _dualSortAudioPlayer?.SetPlaybackRate(next);
-        _dualSortMpvPlayer?.SetSpeed(next);
+        SharedVideoPlaybackEngine.Instance.SetPlaybackSpeed(next);
         OnPropertyChanged(nameof(DualSortPlaybackSpeedText));
         ShowVideoVolumeHud($"TỐC ĐỘ PHÁT: {DualSortPlaybackSpeedText} ⚡");
     }
@@ -921,6 +904,7 @@ public partial class MainViewModel
             DualSortLooperPointBMs = null;
             ShowVideoVolumeHud("ĐÃ TẮT LẶP ĐOẠN [A-B]");
         }
+        SharedVideoPlaybackEngine.Instance.SetLooper(DualSortLooperPointAMs, DualSortLooperPointBMs);
         OnPropertyChanged(nameof(DualSortLooperText));
         OnPropertyChanged(nameof(IsDualSortLooperActive));
     }
@@ -980,10 +964,10 @@ public partial class MainViewModel
     {
         IsScrubbingDragging = false;
         long targetMs = _dualSortVideoCurrentPlaybackMs;
-        try { _dualSortAudioPlayer?.Seek(targetMs / 1000.0); } catch { }
+        SharedVideoPlaybackEngine.Instance.SeekToMs(targetMs);
         if (!IsDualSortVideoPaused)
         {
-            try { _dualSortAudioPlayer?.Resume(); } catch { }
+            SharedVideoPlaybackEngine.Instance.Resume();
         }
 
         // Tự động ẩn thông báo thời gian scrubbing preview sau 1.2s
@@ -1022,13 +1006,11 @@ public partial class MainViewModel
         IsDualSortVideoPaused = !IsDualSortVideoPaused;
         if (IsDualSortVideoPaused)
         {
-            try { _dualSortAudioPlayer?.Pause(); } catch { }
-            try { _dualSortMpvPlayer?.Pause(); } catch { }
+            SharedVideoPlaybackEngine.Instance.Pause();
         }
         else
         {
-            try { _dualSortAudioPlayer?.Resume(); } catch { }
-            try { _dualSortMpvPlayer?.Play(); } catch { }
+            SharedVideoPlaybackEngine.Instance.Resume();
         }
         OnPropertyChanged(nameof(DualSortVideoPlayPauseIcon));
     }
@@ -1042,87 +1024,7 @@ public partial class MainViewModel
         _dualSortLastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
 
         UpdateDualSortVideoTimeText(targetMs);
-
-        // 0. Tua âm thanh native đồng bộ ngay lập tức (không tua âm thanh dồn dập khi đang kéo chuột)
-        if (!IsScrubbingDragging)
-        {
-            try { _dualSortAudioPlayer?.Seek(targetMs / 1000.0); } catch { }
-        }
-
-        // 0.1. Tua tức thì trên Mpv Video Player Engine (libmpv)
-        if (_dualSortMpvPlayer != null)
-        {
-            try { _dualSortMpvPlayer.Seek(targetMs); } catch { }
-            var targetWb = (DualSortPreviewBitmap == _dualSortWbA) ? (_dualSortWbB ?? _dualSortWbA) : (_dualSortWbA ?? _dualSortWbB);
-            if (targetWb != null && _dualSortMpvPlayer.RenderFrameDirect(targetWb))
-            {
-                DualSortPreviewBitmap = targetWb;
-                return;
-            }
-        }
-
-        // 1. Tua tức thì trên Media Foundation Player phần cứng (Windows)
-        if (OperatingSystem.IsWindows() && _dualSortActivePlayer != null)
-        {
-            // Luân phiên hoán đổi giữa buffer A và B để Avalonia DataBinding luôn phát hiện thay đổi đối tượng và render lại ngay lập tức
-            var targetWb = (DualSortPreviewBitmap == _dualSortWbA) ? (_dualSortWbB ?? _dualSortWbA) : (_dualSortWbA ?? _dualSortWbB);
-            if (targetWb != null)
-            {
-                bool ok = _dualSortActivePlayer.SeekDirect(targetMs, targetWb, out _);
-                if (ok)
-                {
-                    DualSortPreviewBitmap = targetWb;
-                    return;
-                }
-            }
-
-            var seekBmp = _dualSortActivePlayer.Seek(targetMs, 640, 640);
-            if (seekBmp != null)
-            {
-                var old = DualSortPreviewBitmap;
-                DualSortPreviewBitmap = seekBmp;
-                if (old != null && old != _dualSortWbA && old != _dualSortWbB) old.Dispose();
-                return;
-            }
-        }
-
-        if (_dualSortVideoCachedFrames != null && _dualSortVideoCachedFrames.Count > 0)
-        {
-            int count = _dualSortVideoCachedFrames.Count;
-            int idx = (int)Math.Clamp(Math.Round(value * (count - 1) / 100.0), 0, count - 1);
-            DualSortPreviewBitmap = _dualSortVideoCachedFrames[idx];
-            DualSortVideoSeekTimeText = DualSortVideoDurationMs > 0 ? $"{DualSortVideoCurrentTimeText} / {DualSortVideoDurationText}" : $"{idx + 1}/{count}";
-        }
-
-        // On-demand trích xuất khung hình chính xác tại mốc thời gian tua (Windows WMF / Android / Linux FFmpeg)
-        if (DualSortPreviewItem != null && targetMs >= 0)
-        {
-            string vPath = DualSortPreviewItem.FilePath;
-            Task.Run(() =>
-            {
-                try
-                {
-                    var exactBmp = VideoThumbnailService.GetFrameAtTime(vPath, targetMs, 1280, 1280);
-                    if (exactBmp != null)
-                    {
-                        Dispatcher.UIThread.Post(() =>
-                        {
-                            if (DualSortPreviewItem?.FilePath == vPath && IsDualSortPreviewVisible)
-                            {
-                                var old = DualSortPreviewBitmap;
-                                DualSortPreviewBitmap = exactBmp;
-                                if (old != null && old != _dualSortWbA && old != _dualSortWbB) old.Dispose();
-                            }
-                            else
-                            {
-                                exactBmp.Dispose();
-                            }
-                        });
-                    }
-                }
-                catch { }
-            });
-        }
+        SharedVideoPlaybackEngine.Instance.SeekToMs(targetMs);
     }
 
     /// <summary>
@@ -1131,13 +1033,7 @@ public partial class MainViewModel
     public void SeekDualSortVideoRelative(double deltaSeconds)
     {
         if (!IsDualSortPreviewVisible || DualSortVideoDurationMs <= 0) return;
-
-        double curSec = _dualSortAudioPlayer?.CurrentPositionSeconds ?? (_dualSortVideoCurrentPlaybackMs / 1000.0);
-        double maxSec = DualSortVideoDurationMs / 1000.0;
-        double newSec = Math.Clamp(curSec + deltaSeconds, 0, maxSec);
-
-        double newPct = maxSec > 0 ? (newSec / maxSec * 100.0) : 0;
-        DualSortVideoSeekPosition = newPct;
+        SharedVideoPlaybackEngine.Instance.SeekRelative(deltaSeconds);
     }
 
     public string DualSortPreviewButtonText => IsDualSortPreviewEnabled ? (_langService.CurrentLanguage == "VI" ? "👁️ PREVIEW: BẬT" : "👁️ PREVIEW: ON") : (_langService.CurrentLanguage == "VI" ? "👁️ PREVIEW: TẮT" : "👁️ PREVIEW: OFF");
@@ -2781,718 +2677,54 @@ public partial class MainViewModel
             {
                 if (!VideoThumbnailService.IsValidVideoPath(item.FilePath)) return;
 
-                // 0. Xử lý xem trước Video (.webm, .mp4, .mkv, .ts) - Tự động phát (Autoplay Loop) không cần bấm Play
+                // 0. Xử lý xem trước Video (.webm, .mp4, .mkv, .ts) - DÙNG CHUNG SINGLE SOURCE SERVICE
                 if (isVideo)
                 {
-                    string vExt = Path.GetExtension(item.FilePath).TrimStart('.').ToUpperInvariant();
-                    long durMs = DualSortVideoDurationMs;
-                    string durText = DualSortVideoDurationText;
-
-                    // 0a. Nếu chưa có ảnh Thumbnail từ trước, nạp ngay ảnh Poster chất lượng cao
-                    if (DualSortPreviewBitmap == null)
-                    {
-                        Bitmap? initialPoster = null;
-                        try { initialPoster = VideoThumbnailService.GetVideoThumbnail(item.FilePath, 480, 480, out _, out _); } catch { }
-                        if (initialPoster != null)
+                    _ = SharedVideoPlaybackEngine.Instance.StartPlaybackAsync(
+                        item.FilePath,
+                        onFrameRendered: bmp =>
                         {
-                            Dispatcher.UIThread.Post(() =>
+                            if (DualSortPreviewItem == item && IsDualSortPreviewVisible && !cts.IsCancellationRequested)
                             {
-                                if (DualSortPreviewItem == item && IsDualSortPreviewVisible && !cts.IsCancellationRequested)
-                                {
-                                    DualSortPreviewBitmap = initialPoster;
-                                }
-                            });
-                        }
-                    }
-
-                    // 1. ƯU TIÊN HÀNG ĐẦU: Sử dụng MPV Video Engine (libmpv đa nền tảng, âm thanh + hình ảnh tự động đồng bộ 100%, hỗ trợ mọi codec .webm, .mp4, .mkv, .ts...)
-                    bool mpvHandled = false;
-                    if (MpvVideoPlayerService.IsSupported)
-                    {
-                        try
+                                DualSortPreviewBitmap = bmp;
+                            }
+                        },
+                        onPositionChanged: (curMs, durMs, pct) =>
                         {
-                            var mpvPlayer = MpvVideoPlayerService.Create(item.FilePath);
-                            if (mpvPlayer != null)
+                            if (DualSortPreviewItem == item && IsDualSortPreviewVisible && !cts.IsCancellationRequested)
                             {
-                                _dualSortMpvPlayer = mpvPlayer;
-                                int vW = mpvPlayer.VideoWidth > 0 ? mpvPlayer.VideoWidth : (item.Width > 0 ? item.Width : 720);
-                                int vH = mpvPlayer.VideoHeight > 0 ? mpvPlayer.VideoHeight : (item.Height > 0 ? item.Height : 1280);
-
-                                Dispatcher.UIThread.Post(() =>
-                                {
-                                    item.UpdateDimensions(vW, vH);
-                                });
-
-                                // Tối ưu kích thước Buffer Preview: Khi video Full HD (1080p) hoặc 4K, scale buffer WriteableBitmap
-                                // về tối đa 1280px (Desktop) hoặc 640px (Android) theo đúng tỉ lệ khung hình (Aspect Ratio).
-                                // MPV tự động scale siêu tốc bằng libswscale, giảm 90% RAM/VRAM, loại bỏ 100% crash OOM và GPU timeout.
-                                int maxDim = OperatingSystem.IsAndroid() ? 640 : 1280;
-                                int bufW = vW;
-                                int bufH = vH;
-                                if (bufW > maxDim || bufH > maxDim)
-                                {
-                                    double scale = (double)maxDim / Math.Max(bufW, bufH);
-                                    bufW = Math.Max(2, (int)Math.Round(bufW * scale));
-                                    bufH = Math.Max(2, (int)Math.Round(bufH * scale));
-                                    bufW = (bufW + 1) & ~1;
-                                    bufH = (bufH + 1) & ~1;
-                                }
-
-                                var pixelFormat = OperatingSystem.IsAndroid() ? Avalonia.Platform.PixelFormat.Rgba8888 : Avalonia.Platform.PixelFormat.Bgra8888;
-                                _dualSortWbA = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), pixelFormat, Avalonia.Platform.AlphaFormat.Premul);
-                                _dualSortWbB = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), pixelFormat, Avalonia.Platform.AlphaFormat.Premul);
-
-                                mpvPlayer.SetVolume((int)DualSortVideoVolume);
-                                mpvPlayer.SetMute(IsDualSortVideoMuted);
-                                mpvPlayer.SetSpeed(DualSortPlaybackSpeed);
-
-                                // Trên Android: MPV tắt ao ("ao=null") để chống crash JNI SIGSEGV,
-                                // phát âm thanh native mượt mà qua Android MediaPlayer độc lập
-                                if (OperatingSystem.IsAndroid())
-                                {
-                                    try
-                                    {
-                                        _dualSortAudioPlayer?.Stop();
-                                        _dualSortAudioPlayer?.Dispose();
-                                        _dualSortAudioPlayer = NativeAudioPlaybackService.CreateAndPlay(item.FilePath, 0);
-                                        _dualSortAudioPlayer?.SetVolume((int)DualSortVideoVolume);
-                                        _dualSortAudioPlayer?.SetMute(IsDualSortVideoMuted);
-                                        _dualSortAudioPlayer?.SetPlaybackRate(DualSortPlaybackSpeed);
-                                    }
-                                    catch { }
-                                }
-
+                                _isInternalDualSortSeekUpdating = true;
                                 try
                                 {
-                                    bool useA = false;
-                                    bool isMpvFrameRendering = false;
-                                    string lastReportedTimeStr = string.Empty;
-                                    while (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                    {
-                                        if (!IsDualSortVideoPaused)
-                                        {
-                                            var targetWb = useA ? _dualSortWbA : _dualSortWbB;
-                                            if (targetWb != null)
-                                            {
-                                                long curMs = mpvPlayer.CurrentPositionMs;
-                                                if (curMs > 0) _dualSortVideoCurrentPlaybackMs = curMs;
-
-                                                if (DualSortLooperPointAMs.HasValue && DualSortLooperPointBMs.HasValue)
-                                                {
-                                                    long loopStart = DualSortLooperPointAMs.Value;
-                                                    long loopEnd = DualSortLooperPointBMs.Value;
-                                                    if (curMs >= loopEnd || curMs < loopStart - 500)
-                                                    {
-                                                        mpvPlayer.Seek(loopStart);
-                                                        try { _dualSortAudioPlayer?.Seek(loopStart / 1000.0); } catch { }
-                                                    }
-                                                }
-
-                                                if (!isMpvFrameRendering)
-                                                {
-                                                    if (mpvPlayer.RenderFrameDirect(targetWb))
-                                                    {
-                                                        mpvHandled = true;
-                                                        isMpvFrameRendering = true;
-                                                        var curRenderedWb = targetWb;
-                                                        Dispatcher.UIThread.Post(() =>
-                                                        {
-                                                            try
-                                                            {
-                                                                if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                                                {
-                                                                    DualSortPreviewBitmap = curRenderedWb;
-                                                                }
-                                                            }
-                                                            catch { }
-                                                            finally
-                                                            {
-                                                                isMpvFrameRendering = false;
-                                                            }
-                                                        }, DispatcherPriority.Render);
-
-                                                        string curTimeStr = VideoMetadataParser.FormatDuration(curMs);
-                                                        if (curTimeStr != lastReportedTimeStr)
-                                                        {
-                                                            lastReportedTimeStr = curTimeStr;
-                                                            double pct = durMs > 0 ? (double)curMs / durMs * 100.0 : 0;
-                                                            Dispatcher.UIThread.Post(() =>
-                                                            {
-                                                                if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                                                {
-                                                                    _isInternalDualSortSeekUpdating = true;
-                                                                    try
-                                                                    {
-                                                                        DualSortVideoSeekPosition = pct;
-                                                                        UpdateDualSortVideoTimeText(curMs);
-                                                                    }
-                                                                    finally
-                                                                    {
-                                                                        _isInternalDualSortSeekUpdating = false;
-                                                                    }
-                                                                }
-                                                            }, DispatcherPriority.Background);
-                                                        }
-
-                                                        useA = !useA;
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        double spd = DualSortPlaybackSpeed > 0 ? DualSortPlaybackSpeed : 1.0;
-                                        await Task.Delay((int)Math.Max(12, 33 / spd), cts.Token);
-                                    }
-                                }
-                                catch (OperationCanceledException)
-                                {
-                                    mpvHandled = true;
-                                }
-                                catch (Exception ex)
-                                {
-                                    System.Diagnostics.Debug.WriteLine($"[DualSort MPV Loop Error]: {ex.Message}");
+                                    _dualSortVideoCurrentPlaybackMs = curMs;
+                                    DualSortVideoSeekPosition = pct;
+                                    UpdateDualSortVideoTimeText(curMs);
                                 }
                                 finally
                                 {
-                                    try { mpvPlayer.Dispose(); } catch { }
-                                    if (_dualSortMpvPlayer == mpvPlayer) _dualSortMpvPlayer = null;
-                                    if (OperatingSystem.IsAndroid())
-                                    {
-                                        try { _dualSortAudioPlayer?.Stop(); _dualSortAudioPlayer?.Dispose(); } catch { }
-                                        _dualSortAudioPlayer = null;
-                                    }
-                                }
-
-                                if (mpvHandled)
-                                {
-                                    return;
+                                    _isInternalDualSortSeekUpdating = false;
                                 }
                             }
-                        }
-                        catch (Exception ex)
+                        },
+                        onPlayPauseChanged: isPlaying =>
                         {
-                            System.Diagnostics.Debug.WriteLine($"[DualSort MPV Init Error]: {ex.Message}");
-                        }
-                    }
-
-                    // Khởi động audio native đa nền tảng ngay lập tức (Windows WMP windowless / Android MediaPlayer / Linux ffplay)
-                    try
-                    {
-                        _dualSortAudioPlayer?.Stop();
-                        _dualSortAudioPlayer?.Dispose();
-                        _dualSortAudioPlayer = NativeAudioPlaybackService.CreateAndPlay(item.FilePath, 0);
-                        _dualSortAudioPlayer?.SetVolume((int)DualSortVideoVolume);
-                        _dualSortAudioPlayer?.SetMute(IsDualSortVideoMuted);
-                        _dualSortAudioPlayer?.SetPlaybackRate(DualSortPlaybackSpeed);
-                    }
-                    catch { }
-
-                    // 2. Dự phòng trên Windows: Sử dụng Media Foundation Player phần cứng GPU (30 FPS, 0 giây chờ đợi, Double Buffering Zero-Lag)
-                    if (OperatingSystem.IsWindows())
-                    {
-                        var player = WindowsMediaFoundationExtractor.MediaFoundationVideoPlayer.Create(item.FilePath);
-                        if (player != null)
+                            IsDualSortVideoPaused = !isPlaying;
+                            OnPropertyChanged(nameof(DualSortVideoPlayPauseIcon));
+                        },
+                        onDimensionsResolved: (w, h) =>
                         {
-                            _dualSortActivePlayer = player;
-                            int vW = player.VideoWidth > 0 ? player.VideoWidth : (item.Width > 0 ? item.Width : 640);
-                            int vH = player.VideoHeight > 0 ? player.VideoHeight : (item.Height > 0 ? item.Height : 360);
-
-                            // Cập nhật ngay kích thước gốc chuẩn vào PictureSortItem để footer hiển thị đúng kích thước thật
-                            int nativeW = player.OriginalWidth > 0 ? player.OriginalWidth : (item.Width > 0 ? item.Width : vW);
-                            int nativeH = player.OriginalHeight > 0 ? player.OriginalHeight : (item.Height > 0 ? item.Height : vH);
                             Dispatcher.UIThread.Post(() =>
                             {
-                                item.UpdateDimensions(nativeW, nativeH);
+                                item.UpdateDimensions(w, h);
                             });
+                        },
+                        initialVolume: DualSortVideoVolume,
+                        isMuted: IsDualSortVideoMuted,
+                        playbackSpeed: DualSortPlaybackSpeed,
+                        startPositionMs: 0,
+                        looperPointAMs: DualSortLooperPointAMs,
+                        looperPointBMs: DualSortLooperPointBMs);
 
-                            int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
-                            int bufW = vW;
-                            int bufH = vH;
-                            if (bufW > maxDim || bufH > maxDim)
-                            {
-                                double scale = (double)maxDim / Math.Max(bufW, bufH);
-                                bufW = Math.Max(2, (int)Math.Round(bufW * scale));
-                                bufH = Math.Max(2, (int)Math.Round(bufH * scale));
-                                bufW = (bufW + 1) & ~1;
-                                bufH = (bufH + 1) & ~1;
-                            }
-
-                            _dualSortWbA = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
-                            _dualSortWbB = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
-
-                            // Render frame đầu tiên ngay lập tức
-                            bool firstFrameOk = player.ReadNextFrameDirect(_dualSortWbA, out _);
-                            Dispatcher.UIThread.Post(() =>
-                            {
-                                if (DualSortPreviewItem == item && IsDualSortPreviewVisible && !cts.IsCancellationRequested)
-                                {
-                                    DualSortPreviewBitmap = _dualSortWbA;
-                                }
-                            });
-
-                            try
-                            {
-                                bool useA = false;
-                                string lastReportedTimeStr = string.Empty;
-                                while (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                {
-                                    if (!IsDualSortVideoPaused)
-                                    {
-                                        var targetWb = useA ? _dualSortWbA : _dualSortWbB;
-                                        if (targetWb != null)
-                                        {
-                                            long targetAudioMs;
-                                            double curSec = _dualSortAudioPlayer?.CurrentPositionSeconds ?? -1;
-                                            long curAudioMs = (long)(curSec * 1000.0);
-
-                                            double speed = DualSortPlaybackSpeed > 0 ? DualSortPlaybackSpeed : 1.0;
-                                            if (_dualSortLastSeekMs >= 0)
-                                            {
-                                                double elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _dualSortLastSeekTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-                                                if (elapsedMs < 300 && (curAudioMs < 0 || Math.Abs(curAudioMs - _dualSortLastSeekMs) > 400))
-                                                {
-                                                    targetAudioMs = _dualSortLastSeekMs + (long)(elapsedMs * speed);
-                                                }
-                                                else
-                                                {
-                                                    _dualSortLastSeekMs = -1;
-                                                    targetAudioMs = curAudioMs >= 0 ? curAudioMs : _dualSortVideoCurrentPlaybackMs;
-                                                }
-                                            }
-                                            else
-                                            {
-                                                targetAudioMs = curAudioMs >= 0 ? curAudioMs : _dualSortVideoCurrentPlaybackMs;
-                                            }
-
-                                            // Kiểm tra chế độ lặp đoạn A-B (A-B Looper Preview)
-                                            if (DualSortLooperPointAMs.HasValue && DualSortLooperPointBMs.HasValue)
-                                            {
-                                                long loopStart = DualSortLooperPointAMs.Value;
-                                                long loopEnd = DualSortLooperPointBMs.Value;
-                                                if (targetAudioMs >= loopEnd || targetAudioMs < loopStart - 500)
-                                                {
-                                                    targetAudioMs = loopStart;
-                                                    _dualSortLastSeekMs = loopStart;
-                                                    _dualSortLastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-                                                    try { _dualSortAudioPlayer?.Seek(loopStart / 1000.0); } catch { }
-                                                }
-                                            }
-
-                                            bool frameRead = player.ReadNextFrameSynced(targetAudioMs, targetWb, out long frameMs);
-                                            if (frameRead)
-                                            {
-                                                _dualSortVideoCurrentPlaybackMs = frameMs;
-                                                string curTimeStr = VideoMetadataParser.FormatDuration(frameMs);
-                                                double pct = durMs > 0 ? (double)frameMs / durMs * 100.0 : 0;
-                                                var curRenderedWb = targetWb;
-
-                                                // 1. Chỉ cập nhật Bitmap mỗi frame để Avalonia render GPU mượt mà 30-60 FPS
-                                                Dispatcher.UIThread.Post(() =>
-                                                {
-                                                    if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                                    {
-                                                        DualSortPreviewBitmap = curRenderedWb;
-                                                    }
-                                                }, DispatcherPriority.Render);
-
-                                                // 2. Chỉ cập nhật Seekbar và Text khi số giây thay đổi (1 lần/giây) để giải phóng 100% UI Thread
-                                                if (curTimeStr != lastReportedTimeStr)
-                                                {
-                                                    lastReportedTimeStr = curTimeStr;
-                                                    Dispatcher.UIThread.Post(() =>
-                                                    {
-                                                        if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                                        {
-                                                            _isInternalDualSortSeekUpdating = true;
-                                                            try
-                                                            {
-                                                                DualSortVideoSeekPosition = pct;
-                                                                UpdateDualSortVideoTimeText(frameMs);
-                                                            }
-                                                            finally
-                                                            {
-                                                                _isInternalDualSortSeekUpdating = false;
-                                                            }
-                                                        }
-                                                    }, DispatcherPriority.Background);
-                                                }
-
-                                                useA = !useA;
-
-                                                // Đồng bộ thời gian thực: Chỉ delay khi frame chạy trước audio (tính theo tốc độ phát)
-                                                long diff = frameMs - targetAudioMs;
-                                                if (diff > 2)
-                                                {
-                                                    int delayMs = (int)Math.Max(1, Math.Min(diff / speed, 40 / speed));
-                                                    await Task.Delay(delayMs, cts.Token);
-                                                }
-                                                else
-                                                {
-                                                    // Giữ nhịp CPU/GPU ổn định khi video theo sát audio (tương đương 60 FPS)
-                                                    await Task.Delay((int)Math.Max(1, 8 / speed), cts.Token);
-                                                }
-                                                continue;
-                                            }
-                                            else
-                                            {
-                                                // Hết video -> lặp lại audio hoặc tua về mốc A nếu đang bật A-B
-                                                long restartMs = DualSortLooperPointAMs.HasValue ? DualSortLooperPointAMs.Value : 0;
-                                                try { _dualSortAudioPlayer?.Seek(restartMs / 1000.0); } catch { }
-                                                _dualSortLastSeekMs = restartMs;
-                                                _dualSortLastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-                                            }
-                                        }
-                                    }
-
-                                    await Task.Delay((int)Math.Max(10, 33 / (DualSortPlaybackSpeed > 0 ? DualSortPlaybackSpeed : 1.0)), cts.Token);
-                                }
-                            }
-                            finally
-                            {
-                                player.Dispose();
-                                if (_dualSortActivePlayer == player) _dualSortActivePlayer = null;
-                            }
-                            return;
-                        }
-                    }
-
-                    // 2. Ưu tiên trên Android: Sử dụng Android Hardware Video Player chuyên dụng (Real FPS 25-30 FPS, Double Buffering Zero-Lag)
-                    if (OperatingSystem.IsAndroid() && VideoThumbnailService.ExternalAndroidVideoPlayerProvider != null)
-                    {
-                        var androidPlayer = VideoThumbnailService.ExternalAndroidVideoPlayerProvider(item.FilePath);
-                        if (androidPlayer != null)
-                        {
-                            _dualSortAndroidPlayer = androidPlayer;
-                            int vW = androidPlayer.VideoWidth > 0 ? androidPlayer.VideoWidth : (item.Width > 0 ? item.Width : 480);
-                            int vH = androidPlayer.VideoHeight > 0 ? androidPlayer.VideoHeight : (item.Height > 0 ? item.Height : 270);
-
-                            Dispatcher.UIThread.Post(() =>
-                            {
-                                item.UpdateDimensions(androidPlayer.OriginalWidth > 0 ? androidPlayer.OriginalWidth : vW,
-                                                     androidPlayer.OriginalHeight > 0 ? androidPlayer.OriginalHeight : vH);
-                            });
-
-                            int bufW = vW;
-                            int bufH = vH;
-                            if (bufW > 640 || bufH > 640)
-                            {
-                                double scale = 640.0 / Math.Max(bufW, bufH);
-                                bufW = Math.Max(2, (int)Math.Round(bufW * scale));
-                                bufH = Math.Max(2, (int)Math.Round(bufH * scale));
-                                bufW = (bufW + 1) & ~1;
-                                bufH = (bufH + 1) & ~1;
-                            }
-
-                            _dualSortWbA = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
-                            _dualSortWbB = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
-
-                            // Render frame đầu tiên
-                            if (androidPlayer.ReadNextFrameSynced(0, _dualSortWbA, out _))
-                            {
-                                Dispatcher.UIThread.Post(() =>
-                                {
-                                    if (DualSortPreviewItem == item && IsDualSortPreviewVisible && !cts.IsCancellationRequested)
-                                    {
-                                        DualSortPreviewBitmap = _dualSortWbA;
-                                    }
-                                });
-                            }
-
-                            try
-                            {
-                                bool useA = false;
-                                bool isAndroidFrameRendering = false;
-                                string lastReportedTimeStr = string.Empty;
-                                var playbackSw = System.Diagnostics.Stopwatch.StartNew();
-
-                                while (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                {
-                                    if (!IsDualSortVideoPaused)
-                                    {
-                                        var targetWb = useA ? _dualSortWbA : _dualSortWbB;
-                                        if (targetWb != null && !isAndroidFrameRendering)
-                                        {
-                                            double curSec = _dualSortAudioPlayer?.CurrentPositionSeconds ?? -1;
-                                            long curAudioMs = curSec >= 0 ? (long)(curSec * 1000.0) : (long)playbackSw.Elapsed.TotalMilliseconds;
-
-                                            // Xử lý A-B Looper
-                                            if (DualSortLooperPointAMs.HasValue && DualSortLooperPointBMs.HasValue)
-                                            {
-                                                long loopStart = DualSortLooperPointAMs.Value;
-                                                long loopEnd = DualSortLooperPointBMs.Value;
-                                                if (curAudioMs >= loopEnd || curAudioMs < loopStart - 500)
-                                                {
-                                                    curAudioMs = loopStart;
-                                                    playbackSw.Restart();
-                                                    try { _dualSortAudioPlayer?.Seek(loopStart / 1000.0); } catch { }
-                                                }
-                                            }
-
-                                            if (durMs > 0 && curAudioMs >= durMs)
-                                            {
-                                                long restartMs = DualSortLooperPointAMs.HasValue ? DualSortLooperPointAMs.Value : 0;
-                                                playbackSw.Restart();
-                                                curAudioMs = restartMs;
-                                                try { _dualSortAudioPlayer?.Seek(restartMs / 1000.0); } catch { }
-                                            }
-
-                                            bool frameRead = androidPlayer.ReadNextFrameSynced(curAudioMs, targetWb, out long frameMs);
-                                            if (frameRead)
-                                            {
-                                                isAndroidFrameRendering = true;
-                                                _dualSortVideoCurrentPlaybackMs = frameMs;
-                                                var curRenderedWb = targetWb;
-                                                Dispatcher.UIThread.Post(() =>
-                                                {
-                                                    try
-                                                    {
-                                                        if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                                        {
-                                                            DualSortPreviewBitmap = curRenderedWb;
-                                                        }
-                                                    }
-                                                    catch { }
-                                                    finally
-                                                    {
-                                                        isAndroidFrameRendering = false;
-                                                    }
-                                                }, DispatcherPriority.Render);
-
-                                                string curTimeStr = VideoMetadataParser.FormatDuration(frameMs);
-                                                if (curTimeStr != lastReportedTimeStr)
-                                                {
-                                                    lastReportedTimeStr = curTimeStr;
-                                                    double pct = durMs > 0 ? (double)frameMs / durMs * 100.0 : 0;
-                                                    Dispatcher.UIThread.Post(() =>
-                                                    {
-                                                        if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                                        {
-                                                            _isInternalDualSortSeekUpdating = true;
-                                                            try
-                                                            {
-                                                                DualSortVideoSeekPosition = pct;
-                                                                UpdateDualSortVideoTimeText(frameMs);
-                                                            }
-                                                            finally
-                                                            {
-                                                                _isInternalDualSortSeekUpdating = false;
-                                                            }
-                                                        }
-                                                    }, DispatcherPriority.Background);
-                                                }
-
-                                                useA = !useA;
-                                            }
-                                        }
-                                    }
-
-                                    double spd = DualSortPlaybackSpeed > 0 ? DualSortPlaybackSpeed : 1.0;
-                                    await Task.Delay((int)Math.Max(15, 33 / spd), cts.Token);
-                                }
-                            }
-                            finally
-                            {
-                                androidPlayer.Dispose();
-                                if (_dualSortAndroidPlayer == androidPlayer) _dualSortAndroidPlayer = null;
-                            }
-                            return;
-                        }
-                    }
-
-                    // 3. Dự phòng chung: Nạp chuỗi frames chuyển động liên tiếp và phát cùng nhịp Audio 1:1 theo thời gian thực (Real FPS)
-                    int requestedFrames = OperatingSystem.IsAndroid() ? 45 : 30;
-                    var frames = await VideoThumbnailService.GetOrExtractVideoFramesAsync(item.FilePath, maxFrames: requestedFrames, maxWidth: 480, maxHeight: 480, ct: cts.Token).ConfigureAwait(false);
-                    if (frames != null && frames.Count >= 1)
-                    {
-                        _dualSortVideoCachedFrames = frames;
-                        _dualSortVideoCurrentPlaybackMs = 0;
-
-                        // Render ngay frame đầu tiên lên màn hình
-                        Dispatcher.UIThread.Post(() =>
-                        {
-                            try
-                            {
-                                if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                {
-                                    DualSortPreviewBitmap = frames[0];
-                                }
-                            }
-                            catch { }
-                        });
-
-                        int totalF = frames.Count;
-                        int lastRenderedFrameIdx = 0;
-                        bool isFrameUpdating = false;
-                        string lastReportedTimeStr = string.Empty;
-                        var playbackSw = System.Diagnostics.Stopwatch.StartNew();
-
-                        try
-                        {
-                            while (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                            {
-                                if (!IsDualSortVideoPaused)
-                                {
-                                    long curMs;
-                                    double curSec = -1;
-                                    try { curSec = _dualSortAudioPlayer?.CurrentPositionSeconds ?? -1; } catch { }
-                                    long curAudioMs = (long)(curSec * 1000.0);
-
-                                    if (_dualSortLastSeekMs >= 0)
-                                    {
-                                        double elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _dualSortLastSeekTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-                                        if (elapsedMs < 300 && (curAudioMs < 0 || Math.Abs(curAudioMs - _dualSortLastSeekMs) > 400))
-                                        {
-                                            curMs = _dualSortLastSeekMs + (long)elapsedMs;
-                                        }
-                                        else
-                                        {
-                                            _dualSortLastSeekMs = -1;
-                                            curMs = curAudioMs >= 0 ? curAudioMs : (long)playbackSw.Elapsed.TotalMilliseconds;
-                                        }
-                                    }
-                                    else
-                                    {
-                                        curMs = curAudioMs >= 0 ? curAudioMs : (long)playbackSw.Elapsed.TotalMilliseconds;
-                                    }
-
-                                    if (DualSortLooperPointAMs.HasValue && DualSortLooperPointBMs.HasValue)
-                                    {
-                                        long loopStart = DualSortLooperPointAMs.Value;
-                                        long loopEnd = DualSortLooperPointBMs.Value;
-                                        if (curMs >= loopEnd || curMs < loopStart - 500)
-                                        {
-                                            curMs = loopStart;
-                                            playbackSw.Restart();
-                                            _dualSortLastSeekMs = loopStart;
-                                            _dualSortLastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-                                            try { _dualSortAudioPlayer?.Seek(loopStart / 1000.0); } catch { }
-                                        }
-                                    }
-
-                                    if (durMs > 0 && curMs >= durMs)
-                                    {
-                                        // Hết video -> lặp lại audio và timeline từ 0 (hoặc từ điểm A)
-                                        long restartMs = DualSortLooperPointAMs.HasValue ? DualSortLooperPointAMs.Value : 0;
-                                        playbackSw.Restart();
-                                        curMs = restartMs;
-                                        try { _dualSortAudioPlayer?.Seek(restartMs / 1000.0); } catch { }
-                                    }
-
-                                    // Ánh xạ frame chính xác theo tốc độ thời gian thực Real FPS chuẩn 30.0 FPS (33.33ms / frame)
-                                    // Bổ sung cờ isFrameUpdating: Bỏ qua frame trùng hoặc khi frame trước chưa render xong trên UI Thread,
-                                    // loại bỏ 100% hiện tượng tràn Dispatcher Queue gây crash AccessViolation/SIGSEGV sau 1 giây.
-                                    double frameIntervalMs = 33.333;
-                                    int targetFrameIdx = (int)(curMs / frameIntervalMs) % totalF;
-
-                                    if (targetFrameIdx != lastRenderedFrameIdx && !isFrameUpdating)
-                                    {
-                                        lastRenderedFrameIdx = targetFrameIdx;
-                                        var curBmp = frames[targetFrameIdx];
-                                        isFrameUpdating = true;
-
-                                        Dispatcher.UIThread.Post(() =>
-                                        {
-                                            try
-                                            {
-                                                if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                                {
-                                                    DualSortPreviewBitmap = curBmp;
-                                                }
-                                            }
-                                            catch { }
-                                            finally
-                                            {
-                                                isFrameUpdating = false;
-                                            }
-                                        }, DispatcherPriority.Render);
-                                    }
-
-                                    string curTimeStr = VideoMetadataParser.FormatDuration(curMs);
-                                    double pct = durMs > 0 ? (double)curMs / durMs * 100.0 : 0;
-
-                                    // Cập nhật timeline và text 1 lần mỗi giây theo thời gian thực chuẩn 1:1
-                                    if (curTimeStr != lastReportedTimeStr)
-                                    {
-                                        lastReportedTimeStr = curTimeStr;
-                                        _dualSortVideoCurrentPlaybackMs = curMs;
-                                        Dispatcher.UIThread.Post(() =>
-                                        {
-                                            try
-                                            {
-                                                if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                                {
-                                                    _isInternalDualSortSeekUpdating = true;
-                                                    try
-                                                    {
-                                                        DualSortVideoSeekPosition = pct;
-                                                        UpdateDualSortVideoTimeText(curMs);
-                                                    }
-                                                    finally
-                                                    {
-                                                        _isInternalDualSortSeekUpdating = false;
-                                                    }
-                                                }
-                                            }
-                                            catch { }
-                                        }, DispatcherPriority.Background);
-                                    }
-                                }
-
-                                await Task.Delay(25, cts.Token);
-                            }
-                        }
-                        catch (OperationCanceledException) { }
-                        catch (Exception ex)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"[DualSort Video Frames Loop Error]: {ex.Message}");
-                        }
-                        finally
-                        {
-                            _dualSortVideoCachedFrames = null;
-                        }
-                    }
-                    else
-                    {
-                        // Giữ nguyên Poster/Thumbnail chất lượng cao và phát âm thanh đồng bộ (Zero-Blank trên Android / Linux)
-                        Dispatcher.UIThread.Post(() =>
-                        {
-                            if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item && DualSortPreviewBitmap == null)
-                            {
-                                DualSortPreviewBitmap = item.Thumbnail;
-                            }
-                        });
-
-                        while (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                        {
-                            if (!IsDualSortVideoPaused && _dualSortAudioPlayer != null)
-                            {
-                                double curSec = _dualSortAudioPlayer.CurrentPositionSeconds;
-                                if (curSec >= 0)
-                                {
-                                    long curAudioMs = (long)(curSec * 1000.0);
-                                    _dualSortVideoCurrentPlaybackMs = curAudioMs;
-                                    double pct = durMs > 0 ? (double)curAudioMs / durMs * 100.0 : 0;
-                                    Dispatcher.UIThread.Post(() =>
-                                    {
-                                        if (!cts.IsCancellationRequested && IsDualSortPreviewVisible && DualSortPreviewItem == item)
-                                        {
-                                            _isInternalDualSortSeekUpdating = true;
-                                            try
-                                            {
-                                                DualSortVideoSeekPosition = pct;
-                                                UpdateDualSortVideoTimeText(curAudioMs);
-                                            }
-                                            finally
-                                            {
-                                                _isInternalDualSortSeekUpdating = false;
-                                            }
-                                        }
-                                    }, DispatcherPriority.Background);
-                                }
-                            }
-                            await Task.Delay(100, cts.Token);
-                        }
-                    }
                     return;
                 }
 
@@ -3633,37 +2865,9 @@ public partial class MainViewModel
         _dualSortAnimationCts?.Dispose();
         _dualSortAnimationCts = null;
 
-        try
-        {
-            _dualSortAudioPlayer?.Stop();
-            _dualSortAudioPlayer?.Dispose();
-        }
-        catch { }
-        _dualSortAudioPlayer = null;
+        SharedVideoPlaybackEngine.Instance.Stop();
 
-        try { _dualSortMpvPlayer?.Dispose(); } catch { }
-        _dualSortMpvPlayer = null;
-
-        if (OperatingSystem.IsWindows())
-        {
-            try { _dualSortActivePlayer?.Dispose(); } catch { }
-        }
-        _dualSortActivePlayer = null;
-
-        try { _dualSortAndroidPlayer?.Dispose(); } catch { }
-        _dualSortAndroidPlayer = null;
-
-        var curBmp = DualSortPreviewBitmap;
         DualSortPreviewBitmap = null;
-        if (curBmp != null && curBmp != _dualSortWbA && curBmp != _dualSortWbB)
-        {
-            try { curBmp.Dispose(); } catch { }
-        }
-        try { _dualSortWbA?.Dispose(); } catch { }
-        try { _dualSortWbB?.Dispose(); } catch { }
-        _dualSortWbA = null;
-        _dualSortWbB = null;
-
         IsDualSortPreviewVisible = false;
         IsDualSortPreviewMaximized = false;
         IsDualSortTrueFullScreen = false;
@@ -3675,6 +2879,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsDualSortControlsVisible));
         OnPropertyChanged(nameof(DualSortBrightnessOverlayOpacity));
         DualSortLooperPointAMs = null;
+        DualSortLooperPointBMs = null;
+        SharedVideoPlaybackEngine.Instance.SetLooper(null, null);
         DualSortLooperPointBMs = null;
         IsDualSortScrubbingVisible = false;
         IsDualSortVolumeHudVisible = false;

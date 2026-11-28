@@ -18,6 +18,7 @@ public partial class LibraryViewModel
 {
     // ==========================================
     // TRÌNH PHÁT VIDEO NỘI TUYẾN TRONG THƯ VIỆN (INLINE VIDEO PLAYER)
+    // SỬ DỤNG CHUNG 100% NGUỒN PHÁT DÙNG CHUNG (SharedVideoPlaybackEngine)
     // ==========================================
 
     [ObservableProperty]
@@ -110,14 +111,6 @@ public partial class LibraryViewModel
     private bool _isVideoGestureHudProgressVisible = true;
 
     private System.Threading.CancellationTokenSource? _videoGestureHudCts;
-
-    // Services
-    private MpvVideoPlayerService? _libraryMpvPlayer;
-    private WindowsMediaFoundationExtractor.MediaFoundationVideoPlayer? _libraryActivePlayer;
-    private NativeAudioPlaybackService? _libraryAudioPlayer;
-    private WriteableBitmap? _libraryWbA;
-    private WriteableBitmap? _libraryWbB;
-    private CancellationTokenSource? _libraryVideoCts;
     private CancellationTokenSource? _libraryVideoAutoHideCts;
     private bool _isInternalVideoSeekUpdating = false;
 
@@ -162,10 +155,9 @@ public partial class LibraryViewModel
         LoadDirectory(CurrentDirectoryPath);
     }
 
-    // ==========================================
-    // KHỞI ĐỘNG PHÁT VIDEO NỘI TUYẾN
-    // ==========================================
-
+    /// <summary>
+    /// Phát video nội tuyến trong thư viện hoặc trong VideoPlayerWindow độc lập (Desktop).
+    /// </summary>
     public async Task PlayInlineVideoAsync(string videoPath, string? title = null)
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
@@ -234,283 +226,44 @@ public partial class LibraryViewModel
         }
         catch { }
 
-        var cts = new CancellationTokenSource();
-        _libraryVideoCts = cts;
-
-        await Task.Run(() =>
-        {
-            if (cts.IsCancellationRequested) return;
-
-            try
+        // 3. Khởi động phát qua Single Source Engine (SharedVideoPlaybackEngine)
+        _ = SharedVideoPlaybackEngine.Instance.StartPlaybackAsync(
+            videoPath,
+            onFrameRendered: bmp =>
             {
-                if (MpvVideoPlayerService.IsSupported)
+                if (IsInlineVideoPlayerVisible || isDesktop)
                 {
-                    var mpv = MpvVideoPlayerService.Create(videoPath);
-                    if (mpv != null)
+                    VideoFrameBitmap = bmp;
+                }
+            },
+            onPositionChanged: (curMs, durationMs, pct) =>
+            {
+                if (!_isInternalVideoSeekUpdating && !IsScrubbingDragging)
+                {
+                    _isInternalVideoSeekUpdating = true;
+                    try
                     {
-                        _libraryMpvPlayer = mpv;
-
-                        int vW = mpv.VideoWidth > 0 ? mpv.VideoWidth : 1280;
-                        int vH = mpv.VideoHeight > 0 ? mpv.VideoHeight : 720;
-
-                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
-                        int bufW = vW;
-                        int bufH = vH;
-                        if (bufW > maxDim || bufH > maxDim)
-                        {
-                            double scale = (double)maxDim / Math.Max(bufW, bufH);
-                            bufW = Math.Max(2, (int)Math.Round(bufW * scale));
-                            bufH = Math.Max(2, (int)Math.Round(bufH * scale));
-                            bufW = (bufW + 1) & ~1;
-                            bufH = (bufH + 1) & ~1;
-                        }
-
-                        var pixelFormat = OperatingSystem.IsAndroid()
-                            ? Avalonia.Platform.PixelFormat.Rgba8888
-                            : Avalonia.Platform.PixelFormat.Bgra8888;
-
-                        _libraryWbA = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), pixelFormat, Avalonia.Platform.AlphaFormat.Premul);
-                        _libraryWbB = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), pixelFormat, Avalonia.Platform.AlphaFormat.Premul);
-
-                        mpv.SetVolume((int)VideoVolume);
-                        mpv.SetMute(IsVideoMuted);
-                        mpv.SetSpeed(VideoPlaybackSpeed);
-
-                        // Trên Android: Sử dụng NativeAudioPlaybackService để giải mã âm thanh
-                        if (OperatingSystem.IsAndroid())
-                        {
-                            try
-                            {
-                                var audioService = new NativeAudioPlaybackService();
-                                audioService.Play(videoPath, (int)VideoVolume);
-                                _libraryAudioPlayer = audioService;
-                            }
-                            catch { }
-                        }
-
-                        mpv.Play();
-
-                        Dispatcher.UIThread.Post(() =>
-                        {
-                            IsVideoPlaying = true;
-                            OnPropertyChanged(nameof(VideoPlayPauseIcon));
-                        });
-
-                        // Vòng lặp render khung hình và đồng bộ tiến độ mượt mà 30 FPS với Frame Guard chống nghẽn UI Thread
-                        _ = Task.Run(async () =>
-                        {
-                            bool useWbA = true;
-                            bool isFrameRendering = false;
-                            while (!cts.IsCancellationRequested && _libraryMpvPlayer != null)
-                            {
-                                try
-                                {
-                                    if (IsVideoPlaying)
-                                    {
-                                        var currentWb = useWbA ? _libraryWbA : _libraryWbB;
-                                        if (currentWb != null && !isFrameRendering)
-                                        {
-                                            if (_libraryMpvPlayer.RenderFrameDirect(currentWb))
-                                            {
-                                                isFrameRendering = true;
-                                                var curRenderedWb = currentWb;
-                                                Dispatcher.UIThread.Post(() =>
-                                                {
-                                                    try
-                                                    {
-                                                        if (!cts.IsCancellationRequested && (IsInlineVideoPlayerVisible || isDesktop))
-                                                        {
-                                                            VideoFrameBitmap = curRenderedWb;
-                                                        }
-                                                    }
-                                                    catch { }
-                                                    finally
-                                                    {
-                                                        isFrameRendering = false;
-                                                    }
-                                                }, DispatcherPriority.Render);
-
-                                                useWbA = !useWbA;
-                                            }
-                                        }
-                                    }
-
-                                    // Đồng bộ lại tổng thời lượng từ MPV nếu ban đầu parser chưa đọc kịp (đặc biệt hữu ích cho TS/MKV)
-                                    if (VideoDurationMs <= 0 && _libraryMpvPlayer.DurationMs > 0)
-                                    {
-                                        long resolvedDuration = _libraryMpvPlayer.DurationMs;
-                                        Dispatcher.UIThread.Post(() =>
-                                        {
-                                            if (!cts.IsCancellationRequested && VideoDurationMs <= 0)
-                                            {
-                                                VideoDurationMs = resolvedDuration;
-                                                VideoDurationText = VideoMetadataParser.FormatDuration(resolvedDuration);
-                                                VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
-                                            }
-                                        });
-                                    }
-
-                                    // Cập nhật vị trí phát (chỉ khi người dùng không đang kéo thả Slider)
-                                    long curMs = _libraryMpvPlayer.CurrentPositionMs;
-                                    if (curMs >= 0 && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
-                                    {
-                                        Dispatcher.UIThread.Post(() =>
-                                        {
-                                            if (!cts.IsCancellationRequested && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
-                                            {
-                                                VideoCurrentPlaybackMs = curMs;
-                                                VideoCurrentTimeText = VideoMetadataParser.FormatDuration(curMs);
-                                                if (VideoDurationMs > 0)
-                                                {
-                                                    VideoSeekPosition = (double)curMs / VideoDurationMs * 100.0;
-                                                    VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
-                                                }
-                                            }
-                                        });
-                                    }
-
-                                    double spd = VideoPlaybackSpeed > 0 ? VideoPlaybackSpeed : 1.0;
-                                    await Task.Delay((int)Math.Max(12, 33 / spd), cts.Token);
-                                }
-                                catch (OperationCanceledException) { break; }
-                                catch { await Task.Delay(33); }
-                            }
-                        }, cts.Token);
-
-                        return;
+                        VideoCurrentPlaybackMs = curMs;
+                        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(curMs);
+                        VideoSeekPosition = pct;
+                        VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
+                    }
+                    finally
+                    {
+                        _isInternalVideoSeekUpdating = false;
                     }
                 }
-
-                // 2. Dự phòng trên Windows: Nếu MPV không khả dụng hoặc lỗi, tự động kích hoạt Media Foundation phần cứng GPU (DXVA native) giống hệt Lọc ảnh song song
-                if (OperatingSystem.IsWindows() && _libraryMpvPlayer == null)
-                {
-                    var player = WindowsMediaFoundationExtractor.MediaFoundationVideoPlayer.Create(videoPath);
-                    if (player != null)
-                    {
-                        _libraryActivePlayer = player;
-                        int vW = player.VideoWidth > 0 ? player.VideoWidth : 1280;
-                        int vH = player.VideoHeight > 0 ? player.VideoHeight : 720;
-
-                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
-                        int bufW = vW;
-                        int bufH = vH;
-                        if (bufW > maxDim || bufH > maxDim)
-                        {
-                            double scale = (double)maxDim / Math.Max(bufW, bufH);
-                            bufW = Math.Max(2, (int)Math.Round(bufW * scale));
-                            bufH = Math.Max(2, (int)Math.Round(bufH * scale));
-                            bufW = (bufW + 1) & ~1;
-                            bufH = (bufH + 1) & ~1;
-                        }
-
-                        _libraryWbA = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
-                        _libraryWbB = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
-
-                        try
-                        {
-                            var audioService = NativeAudioPlaybackService.CreateAndPlay(videoPath, 0);
-                            audioService.SetVolume((int)VideoVolume);
-                            audioService.SetMute(IsVideoMuted);
-                            audioService.SetPlaybackRate(VideoPlaybackSpeed);
-                            _libraryAudioPlayer = audioService;
-                        }
-                        catch { }
-
-                        Dispatcher.UIThread.Post(() =>
-                        {
-                            IsVideoPlaying = true;
-                            OnPropertyChanged(nameof(VideoPlayPauseIcon));
-                        });
-
-                        _ = Task.Run(async () =>
-                        {
-                            bool useWbA = true;
-                            bool isFrameRendering = false;
-                            string lastReportedTimeStr = string.Empty;
-                            while (!cts.IsCancellationRequested && _libraryActivePlayer != null)
-                            {
-                                try
-                                {
-                                    if (IsVideoPlaying)
-                                    {
-                                        var currentWb = useWbA ? _libraryWbA : _libraryWbB;
-                                        if (currentWb != null && !isFrameRendering)
-                                        {
-                                            long targetAudioMs;
-                                            double curSec = _libraryAudioPlayer?.CurrentPositionSeconds ?? -1;
-                                            long curAudioMs = (long)(curSec * 1000.0);
-                                            targetAudioMs = curAudioMs >= 0 ? curAudioMs : VideoCurrentPlaybackMs;
-
-                                            if (OperatingSystem.IsWindows() && _libraryActivePlayer.ReadNextFrameSynced(targetAudioMs, currentWb, out long frameMs))
-                                            {
-                                                isFrameRendering = true;
-                                                VideoCurrentPlaybackMs = frameMs;
-                                                var curRenderedWb = currentWb;
-                                                Dispatcher.UIThread.Post(() =>
-                                                {
-                                                    try
-                                                    {
-                                                        if (!cts.IsCancellationRequested && (IsInlineVideoPlayerVisible || isDesktop))
-                                                        {
-                                                            VideoFrameBitmap = curRenderedWb;
-                                                        }
-                                                    }
-                                                    catch { }
-                                                    finally
-                                                    {
-                                                        isFrameRendering = false;
-                                                    }
-                                                }, DispatcherPriority.Render);
-
-                                                string curTimeStr = VideoMetadataParser.FormatDuration(frameMs);
-                                                if (curTimeStr != lastReportedTimeStr && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
-                                                {
-                                                    lastReportedTimeStr = curTimeStr;
-                                                    double pct = VideoDurationMs > 0 ? (double)frameMs / VideoDurationMs * 100.0 : 0;
-                                                    Dispatcher.UIThread.Post(() =>
-                                                    {
-                                                        if (!cts.IsCancellationRequested && !_isInternalVideoSeekUpdating && !IsScrubbingDragging)
-                                                        {
-                                                            _isInternalVideoSeekUpdating = true;
-                                                            try
-                                                            {
-                                                                VideoCurrentTimeText = curTimeStr;
-                                                                VideoSeekPosition = pct;
-                                                                VideoSeekTimeText = $"{curTimeStr} / {VideoDurationText}";
-                                                            }
-                                                            finally
-                                                            {
-                                                                _isInternalVideoSeekUpdating = false;
-                                                            }
-                                                        }
-                                                    }, DispatcherPriority.Background);
-                                                }
-
-                                                useWbA = !useWbA;
-                                            }
-                                        }
-                                    }
-
-                                    double spd = VideoPlaybackSpeed > 0 ? VideoPlaybackSpeed : 1.0;
-                                    await Task.Delay((int)Math.Max(12, 33 / spd), cts.Token);
-                                }
-                                catch (OperationCanceledException) { break; }
-                                catch { await Task.Delay(33); }
-                            }
-                        }, cts.Token);
-
-                        return;
-                    }
-                }
-            }
-            catch (Exception ex)
+            },
+            onPlayPauseChanged: isPlaying =>
             {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    StatusMessage = $"⚠️ Lỗi khởi động Video Player: {ex.Message}";
-                });
-            }
-        });
+                IsVideoPlaying = isPlaying;
+                OnPropertyChanged(nameof(VideoPlayPauseIcon));
+            },
+            initialVolume: VideoVolume,
+            isMuted: IsVideoMuted,
+            playbackSpeed: VideoPlaybackSpeed);
+
+        await Task.CompletedTask;
     }
 
     [RelayCommand]
@@ -521,44 +274,11 @@ public partial class LibraryViewModel
 
     private void CloseInlineVideoPlayerInternal()
     {
-        _libraryVideoCts?.Cancel();
-        _libraryVideoCts?.Dispose();
-        _libraryVideoCts = null;
-
         _libraryVideoAutoHideCts?.Cancel();
         _libraryVideoAutoHideCts?.Dispose();
         _libraryVideoAutoHideCts = null;
 
-        try { _libraryAudioPlayer?.Stop(); } catch { }
-        try { _libraryAudioPlayer?.Dispose(); } catch { }
-        _libraryAudioPlayer = null;
-
-        try { _libraryMpvPlayer?.Dispose(); } catch { }
-        _libraryMpvPlayer = null;
-
-        var activePlayer = _libraryActivePlayer;
-        _libraryActivePlayer = null;
-        if (OperatingSystem.IsWindows() && activePlayer != null)
-        {
-            Task.Run(() =>
-            {
-                if (OperatingSystem.IsWindows())
-                {
-                    try { activePlayer.Dispose(); } catch { }
-                }
-            });
-        }
-
-        var wbA = _libraryWbA;
-        var wbB = _libraryWbB;
-        _libraryWbA = null;
-        _libraryWbB = null;
-        Task.Run(async () =>
-        {
-            await Task.Delay(100);
-            try { wbA?.Dispose(); } catch { }
-            try { wbB?.Dispose(); } catch { }
-        });
+        SharedVideoPlaybackEngine.Instance.Stop();
 
         VideoFrameBitmap = null;
         IsInlineVideoPlayerVisible = false;
@@ -571,21 +291,8 @@ public partial class LibraryViewModel
     [RelayCommand]
     public void ToggleVideoPlayPause()
     {
-        IsVideoPlaying = !IsVideoPlaying;
-        try
-        {
-            if (IsVideoPlaying)
-            {
-                _libraryMpvPlayer?.Play();
-                _libraryAudioPlayer?.Resume();
-            }
-            else
-            {
-                _libraryMpvPlayer?.Pause();
-                _libraryAudioPlayer?.Pause();
-            }
-        }
-        catch { }
+        SharedVideoPlaybackEngine.Instance.TogglePlayPause();
+        IsVideoPlaying = SharedVideoPlaybackEngine.Instance.IsPlaying && !SharedVideoPlaybackEngine.Instance.IsPaused;
         OnPropertyChanged(nameof(VideoPlayPauseIcon));
     }
 
@@ -603,7 +310,7 @@ public partial class LibraryViewModel
 
     public void SeekVideoToMs(long targetMs)
     {
-        long effectiveDuration = VideoDurationMs > 0 ? VideoDurationMs : (_libraryMpvPlayer?.DurationMs ?? 0);
+        long effectiveDuration = VideoDurationMs > 0 ? VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
         if (effectiveDuration <= 0) return;
         if (VideoDurationMs <= 0)
         {
@@ -614,23 +321,7 @@ public partial class LibraryViewModel
         targetMs = Math.Clamp(targetMs, 0, effectiveDuration);
         VideoCurrentPlaybackMs = targetMs;
 
-        try { _libraryMpvPlayer?.Seek(targetMs); } catch { }
-        if (OperatingSystem.IsWindows() && _libraryActivePlayer != null)
-        {
-            var targetWb = (VideoFrameBitmap == _libraryWbA) ? (_libraryWbB ?? _libraryWbA) : (_libraryWbA ?? _libraryWbB);
-            if (targetWb != null)
-            {
-                if (_libraryActivePlayer.SeekDirect(targetMs, targetWb, out _))
-                {
-                    VideoFrameBitmap = targetWb;
-                }
-            }
-            else
-            {
-                try { _libraryActivePlayer.Seek(targetMs); } catch { }
-            }
-        }
-        try { _libraryAudioPlayer?.Seek(targetMs / 1000.0); } catch { }
+        SharedVideoPlaybackEngine.Instance.SeekToMs(targetMs);
 
         _isInternalVideoSeekUpdating = true;
         try
@@ -649,13 +340,8 @@ public partial class LibraryViewModel
     public void ToggleVideoMute()
     {
         IsVideoMuted = !IsVideoMuted;
-        try
-        {
-            _libraryMpvPlayer?.SetMute(IsVideoMuted);
-            _libraryAudioPlayer?.SetMute(IsVideoMuted);
-            _libraryAudioPlayer?.SetVolume(IsVideoMuted ? 0 : (int)VideoVolume);
-        }
-        catch { }
+        SharedVideoPlaybackEngine.Instance.SetMute(IsVideoMuted);
+        OnPropertyChanged(nameof(VideoVolumeIcon));
     }
 
     [RelayCommand]
@@ -671,8 +357,7 @@ public partial class LibraryViewModel
             _ => 1.0
         };
         VideoPlaybackSpeed = next;
-        try { _libraryMpvPlayer?.SetSpeed(next); } catch { }
-        try { _libraryAudioPlayer?.SetPlaybackRate(next); } catch { }
+        SharedVideoPlaybackEngine.Instance.SetPlaybackSpeed(next);
         ShowVideoGestureHud("⏩", $"{next:0.0}x", next / 2.0, showProgress: false);
     }
 
@@ -680,17 +365,24 @@ public partial class LibraryViewModel
     public void ToggleVideoTrueFullScreen()
     {
         IsVideoTrueFullScreen = !IsVideoTrueFullScreen;
-        // Mặc định khi vào True Full Screen thì ẩn toàn bộ công cụ (Top + Bottom), khi tap vào giữa thì mới show
-        IsVideoControlsVisible = !IsVideoTrueFullScreen;
+        OnPropertyChanged(nameof(IsVideoTrueFullScreen));
+        OnPropertyChanged(nameof(VideoTrueFullScreenIcon));
+        OnPropertyChanged(nameof(VideoTrueFullScreenTooltip));
+        OnPropertyChanged(nameof(IsVideoTopControlsVisible));
+
         if (IsVideoTrueFullScreen)
         {
             ResetVideoAutoHideTimer();
         }
     }
 
+    [RelayCommand]
     public void ToggleVideoControlsOverlay()
     {
         IsVideoControlsVisible = !IsVideoControlsVisible;
+        OnPropertyChanged(nameof(IsVideoControlsVisible));
+        OnPropertyChanged(nameof(IsVideoTopControlsVisible));
+
         if (IsVideoControlsVisible && IsVideoTrueFullScreen)
         {
             ResetVideoAutoHideTimer();
@@ -699,7 +391,6 @@ public partial class LibraryViewModel
 
     public void ResetVideoAutoHideTimer()
     {
-        if (!IsVideoTrueFullScreen || !IsVideoControlsVisible) return;
         _libraryVideoAutoHideCts?.Cancel();
         _libraryVideoAutoHideCts = new CancellationTokenSource();
         var ct = _libraryVideoAutoHideCts.Token;
@@ -729,8 +420,9 @@ public partial class LibraryViewModel
         {
             IsVideoMuted = false;
         }
-        try { _libraryMpvPlayer?.SetVolume((int)volume); } catch { }
-        try { _libraryAudioPlayer?.SetVolume((int)volume); } catch { }
+        SharedVideoPlaybackEngine.Instance.SetVolume(volume);
+        SharedVideoPlaybackEngine.Instance.SetMute(IsVideoMuted);
+        OnPropertyChanged(nameof(VideoVolumeIcon));
     }
 
     public void ShowVideoGestureHud(string icon, string text, double progress, bool showProgress = true)

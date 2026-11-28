@@ -1,0 +1,974 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+
+namespace ComicDownloaderGMTPC.Services;
+
+/// <summary>
+/// NGUỒN PHÁT VIDEO DUY NHẤT (Single Source of Truth) cho toàn bộ ứng dụng Comic Downloader GMTPC.
+/// Đóng gói hoàn chỉnh toàn bộ thuật toán phát video:
+/// 1. MPV Engine chuyên nghiệp (libmpv đa nền tảng)
+/// 2. Media Foundation GPU DXVA native phần cứng trên Windows (Zero-lag, 4-byte stride alignment)
+/// 3. Hardware Video Player chuyên dụng trên Android
+/// 4. Đồng bộ âm thanh NativeAudioPlaybackService đa nền tảng
+/// 5. Cơ chế Double Buffering WriteableBitmap chống xé hình và rò rỉ RAM
+/// 6. A-B Looper, Instant Seek, Throttled UI Dispatch, và Single-Instance Resource Guard.
+/// Cả 'Lọc ảnh song song' (Dual Picture Sort) và 'Thư viện' (Library) đều dùng chung duy nhất 1 Engine này.
+/// </summary>
+public sealed class SharedVideoPlaybackEngine : IDisposable
+{
+    private static readonly Lazy<SharedVideoPlaybackEngine> _lazyInstance = new(() => new SharedVideoPlaybackEngine());
+    public static SharedVideoPlaybackEngine Instance => _lazyInstance.Value;
+
+    private readonly object _stateLock = new();
+    private CancellationTokenSource? _activeCts;
+
+    // Decoders & Players
+    private MpvVideoPlayerService? _mpvPlayer;
+    private WindowsMediaFoundationExtractor.MediaFoundationVideoPlayer? _mfPlayer;
+    private IAndroidVideoPlayerInstance? _androidPlayer;
+    private NativeAudioPlaybackService? _audioPlayer;
+
+    // Double Buffering Bitmaps
+    private WriteableBitmap? _wbA;
+    private WriteableBitmap? _wbB;
+    private Bitmap? _currentFrameBitmap;
+
+    // Trạng thái phát
+    private string _currentVideoPath = string.Empty;
+    private bool _isPlaying = false;
+    private bool _isPaused = false;
+    private long _durationMs = 0;
+    private long _currentPositionMs = 0;
+    private double _volume = 80.0;
+    private bool _isMuted = false;
+    private double _playbackSpeed = 1.0;
+    private int _videoWidth = 0;
+    private int _videoHeight = 0;
+    private int _origWidth = 0;
+    private int _origHeight = 0;
+
+    // A-B Looper
+    private long? _looperPointAMs;
+    private long? _looperPointBMs;
+
+    // Seek tracking
+    private long _lastSeekMs = -1;
+    private long _lastSeekTicks = 0;
+
+    // Callbacks người dùng
+    private Action<Bitmap>? _onFrameRendered;
+    private Action<long, long, double>? _onPositionChanged;
+    private Action<bool>? _onPlayPauseChanged;
+    private Action<int, int>? _onDimensionsResolved;
+
+    public string CurrentVideoPath => _currentVideoPath;
+    public bool IsPlaying => _isPlaying;
+    public bool IsPaused => _isPaused;
+    public long DurationMs => _durationMs;
+    public long CurrentPositionMs => _currentPositionMs;
+    public double Volume => _volume;
+    public bool IsMuted => _isMuted;
+    public double PlaybackSpeed => _playbackSpeed;
+    public int VideoWidth => _videoWidth;
+    public int VideoHeight => _videoHeight;
+    public int OriginalWidth => _origWidth;
+    public int OriginalHeight => _origHeight;
+    public Bitmap? CurrentFrameBitmap => _currentFrameBitmap;
+    public long? LooperPointAMs => _looperPointAMs;
+    public long? LooperPointBMs => _looperPointBMs;
+
+    private SharedVideoPlaybackEngine()
+    {
+    }
+
+    /// <summary>
+    /// Bắt đầu phát một video mới.
+    /// Tự động dừng và giải phóng toàn bộ tài nguyên video trước đó (Single-Instance Resource Guard).
+    /// </summary>
+    public async Task<bool> StartPlaybackAsync(
+        string videoPath,
+        Action<Bitmap>? onFrameRendered = null,
+        Action<long, long, double>? onPositionChanged = null,
+        Action<bool>? onPlayPauseChanged = null,
+        Action<int, int>? onDimensionsResolved = null,
+        double initialVolume = 80.0,
+        bool isMuted = false,
+        double playbackSpeed = 1.0,
+        long startPositionMs = 0,
+        long? looperPointAMs = null,
+        long? looperPointBMs = null)
+    {
+        if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath))
+        {
+            Stop();
+            return false;
+        }
+
+        // 1. Dọn dẹp sạch sẽ phiên phát cũ
+        StopInternal();
+
+        CancellationTokenSource cts;
+        lock (_stateLock)
+        {
+            _activeCts = new CancellationTokenSource();
+            cts = _activeCts;
+
+            _currentVideoPath = videoPath;
+            _onFrameRendered = onFrameRendered;
+            _onPositionChanged = onPositionChanged;
+            _onPlayPauseChanged = onPlayPauseChanged;
+            _onDimensionsResolved = onDimensionsResolved;
+            _volume = Math.Clamp(initialVolume, 0.0, 100.0);
+            _isMuted = isMuted;
+            _playbackSpeed = playbackSpeed > 0 ? playbackSpeed : 1.0;
+            _looperPointAMs = looperPointAMs;
+            _looperPointBMs = looperPointBMs;
+            _isPlaying = true;
+            _isPaused = false;
+            _lastSeekMs = -1;
+            _lastSeekTicks = 0;
+        }
+
+        // Lấy thời lượng chuẩn
+        long durMs = VideoThumbnailService.GetVideoDurationMs(videoPath);
+        _durationMs = durMs;
+        _currentPositionMs = Math.Max(0, startPositionMs);
+
+        // Phát poster đầu tiên ngay lập tức để người dùng không thấy màn hình đen
+        try
+        {
+            var poster = VideoThumbnailService.GetVideoThumbnail(videoPath, 640, 640, out _, out _);
+            if (poster != null && !cts.IsCancellationRequested)
+            {
+                _currentFrameBitmap = poster;
+                _onFrameRendered?.Invoke(poster);
+            }
+        }
+        catch { }
+
+        // Chạy nền tác vụ khởi tạo và giải mã
+        await Task.Run(async () =>
+        {
+            if (cts.IsCancellationRequested) return;
+
+            try
+            {
+                // ==============================================================
+                // CHIẾN LƯỢC 1: LibMpv Engine Đa Nền Tảng (Windows, Linux, Android)
+                // ==============================================================
+                if (MpvVideoPlayerService.IsSupported)
+                {
+                    var mpv = MpvVideoPlayerService.Create(videoPath);
+                    if (mpv != null)
+                    {
+                        _mpvPlayer = mpv;
+
+                        int vW = mpv.VideoWidth > 0 ? mpv.VideoWidth : 1280;
+                        int vH = mpv.VideoHeight > 0 ? mpv.VideoHeight : 720;
+                        _videoWidth = vW;
+                        _videoHeight = vH;
+                        _origWidth = vW;
+                        _origHeight = vH;
+
+                        onDimensionsResolved?.Invoke(_origWidth, _origHeight);
+
+                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
+                        int bufW = vW;
+                        int bufH = vH;
+                        if (bufW > maxDim || bufH > maxDim)
+                        {
+                            double scale = (double)maxDim / Math.Max(bufW, bufH);
+                            bufW = Math.Max(2, (int)Math.Round(bufW * scale));
+                            bufH = Math.Max(2, (int)Math.Round(bufH * scale));
+                            bufW = (bufW + 1) & ~1;
+                            bufH = (bufH + 1) & ~1;
+                        }
+
+                        var pixelFormat = OperatingSystem.IsAndroid()
+                            ? Avalonia.Platform.PixelFormat.Rgba8888
+                            : Avalonia.Platform.PixelFormat.Bgra8888;
+
+                        _wbA = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), pixelFormat, Avalonia.Platform.AlphaFormat.Premul);
+                        _wbB = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), pixelFormat, Avalonia.Platform.AlphaFormat.Premul);
+
+                        mpv.SetVolume((int)_volume);
+                        mpv.SetMute(_isMuted);
+                        mpv.SetSpeed(_playbackSpeed);
+
+                        if (startPositionMs > 0)
+                        {
+                            mpv.Seek(startPositionMs);
+                        }
+
+                        // Trên Android dùng thêm NativeAudioPlaybackService nếu cần
+                        if (OperatingSystem.IsAndroid())
+                        {
+                            try
+                            {
+                                var audioService = new NativeAudioPlaybackService();
+                                audioService.Play(videoPath, (int)_volume);
+                                _audioPlayer = audioService;
+                            }
+                            catch { }
+                        }
+
+                        mpv.Play();
+
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            _isPlaying = true;
+                            _isPaused = false;
+                            _onPlayPauseChanged?.Invoke(true);
+                        });
+
+                        // Vòng lặp phát LibMpv
+                        _ = Task.Run(async () =>
+                        {
+                            bool useWbA = true;
+                            bool isFrameRendering = false;
+                            string lastReportedTimeStr = string.Empty;
+
+                            while (!cts.IsCancellationRequested && _mpvPlayer != null)
+                            {
+                                try
+                                {
+                                    if (_isPlaying && !_isPaused)
+                                    {
+                                        var currentWb = useWbA ? _wbA : _wbB;
+                                        if (currentWb != null && !isFrameRendering)
+                                        {
+                                            if (mpv.RenderFrameDirect(currentWb))
+                                            {
+                                                isFrameRendering = true;
+                                                var curRenderedWb = currentWb;
+                                                _currentFrameBitmap = curRenderedWb;
+
+                                                Dispatcher.UIThread.Post(() =>
+                                                {
+                                                    try
+                                                    {
+                                                        if (!cts.IsCancellationRequested && _currentFrameBitmap == curRenderedWb)
+                                                        {
+                                                            _onFrameRendered?.Invoke(curRenderedWb);
+                                                        }
+                                                    }
+                                                    catch { }
+                                                    finally
+                                                    {
+                                                        isFrameRendering = false;
+                                                    }
+                                                }, DispatcherPriority.Render);
+
+                                                long curMs = mpv.CurrentPositionMs;
+                                                if (curMs >= 0)
+                                                {
+                                                    _currentPositionMs = curMs;
+                                                    string curTimeStr = VideoMetadataParser.FormatDuration(curMs);
+                                                    if (curTimeStr != lastReportedTimeStr)
+                                                    {
+                                                        lastReportedTimeStr = curTimeStr;
+                                                        double pct = _durationMs > 0 ? (double)curMs / _durationMs * 100.0 : 0;
+                                                        Dispatcher.UIThread.Post(() =>
+                                                        {
+                                                            if (!cts.IsCancellationRequested)
+                                                            {
+                                                                _onPositionChanged?.Invoke(curMs, _durationMs, pct);
+                                                            }
+                                                        }, DispatcherPriority.Background);
+                                                    }
+                                                }
+
+                                                useWbA = !useWbA;
+                                            }
+                                        }
+                                    }
+
+                                    double spd = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
+                                    await Task.Delay((int)Math.Max(12, 33 / spd), cts.Token);
+                                }
+                                catch (OperationCanceledException) { break; }
+                                catch { await Task.Delay(33); }
+                            }
+                        }, cts.Token);
+
+                        return;
+                    }
+                }
+
+                // ==============================================================
+                // CHIẾN LƯỢC 2: Windows Media Foundation GPU DXVA Native (Fallback siêu tốc trên Windows)
+                // ==============================================================
+                if (OperatingSystem.IsWindows() && _mpvPlayer == null)
+                {
+                    try
+                    {
+                        _audioPlayer?.Stop();
+                        _audioPlayer?.Dispose();
+                        _audioPlayer = NativeAudioPlaybackService.CreateAndPlay(videoPath, startPositionMs / 1000.0);
+                        _audioPlayer?.SetVolume((int)_volume);
+                        _audioPlayer?.SetMute(_isMuted);
+                        _audioPlayer?.SetPlaybackRate(_playbackSpeed);
+                    }
+                    catch { }
+
+                    var player = WindowsMediaFoundationExtractor.MediaFoundationVideoPlayer.Create(videoPath);
+                    if (player != null)
+                    {
+                        _mfPlayer = player;
+                        int vW = player.VideoWidth > 0 ? player.VideoWidth : 1280;
+                        int vH = player.VideoHeight > 0 ? player.VideoHeight : 720;
+                        _videoWidth = vW;
+                        _videoHeight = vH;
+                        _origWidth = player.OriginalWidth > 0 ? player.OriginalWidth : vW;
+                        _origHeight = player.OriginalHeight > 0 ? player.OriginalHeight : vH;
+
+                        onDimensionsResolved?.Invoke(_origWidth, _origHeight);
+
+                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
+                        int bufW = vW;
+                        int bufH = vH;
+                        if (bufW > maxDim || bufH > maxDim)
+                        {
+                            double scale = (double)maxDim / Math.Max(bufW, bufH);
+                            bufW = Math.Max(2, (int)Math.Round(bufW * scale));
+                            bufH = Math.Max(2, (int)Math.Round(bufH * scale));
+                            bufW = (bufW + 1) & ~1;
+                            bufH = (bufH + 1) & ~1;
+                        }
+
+                        _wbA = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
+                        _wbB = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
+
+                        // Render frame đầu tiên
+                        if (OperatingSystem.IsWindows())
+                        {
+                            if (startPositionMs > 0)
+                            {
+                                player.SeekDirect(startPositionMs, _wbA, out _);
+                            }
+                            else
+                            {
+                                player.ReadNextFrameDirect(_wbA, out _);
+                            }
+                        }
+
+                        _currentFrameBitmap = _wbA;
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            if (!cts.IsCancellationRequested)
+                            {
+                                _onFrameRendered?.Invoke(_wbA);
+                            }
+                        });
+
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            _isPlaying = true;
+                            _isPaused = false;
+                            _onPlayPauseChanged?.Invoke(true);
+                        });
+
+                        // Vòng lặp giải mã Media Foundation
+                        _ = Task.Run(async () =>
+                        {
+                            bool useWbA = false;
+                            bool isFrameRendering = false;
+                            string lastReportedTimeStr = string.Empty;
+
+                            while (!cts.IsCancellationRequested && _mfPlayer != null)
+                            {
+                                try
+                                {
+                                    if (_isPlaying && !_isPaused)
+                                    {
+                                        var targetWb = useWbA ? _wbA : _wbB;
+                                        if (targetWb != null && !isFrameRendering)
+                                        {
+                                            long targetAudioMs;
+                                            double curSec = _audioPlayer?.CurrentPositionSeconds ?? -1;
+                                            long curAudioMs = (long)(curSec * 1000.0);
+                                            double speed = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
+
+                                            if (_lastSeekMs >= 0)
+                                            {
+                                                double elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _lastSeekTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                                                if (elapsedMs < 300 && (curAudioMs < 0 || Math.Abs(curAudioMs - _lastSeekMs) > 400))
+                                                {
+                                                    targetAudioMs = _lastSeekMs + (long)(elapsedMs * speed);
+                                                }
+                                                else
+                                                {
+                                                    _lastSeekMs = -1;
+                                                    targetAudioMs = curAudioMs >= 0 ? curAudioMs : _currentPositionMs;
+                                                }
+                                            }
+                                            else
+                                            {
+                                                targetAudioMs = curAudioMs >= 0 ? curAudioMs : _currentPositionMs;
+                                            }
+
+                                            // A-B Looper
+                                            if (_looperPointAMs.HasValue && _looperPointBMs.HasValue)
+                                            {
+                                                long loopStart = _looperPointAMs.Value;
+                                                long loopEnd = _looperPointBMs.Value;
+                                                if (targetAudioMs >= loopEnd || targetAudioMs < loopStart - 500)
+                                                {
+                                                    targetAudioMs = loopStart;
+                                                    _lastSeekMs = loopStart;
+                                                    _lastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+                                                    try { _audioPlayer?.Seek(loopStart / 1000.0); } catch { }
+                                                }
+                                            }
+
+                                            long frameMs = 0;
+                                            bool frameRead = OperatingSystem.IsWindows() && player.ReadNextFrameSynced(targetAudioMs, targetWb, out frameMs);
+                                            if (frameRead)
+                                            {
+                                                isFrameRendering = true;
+                                                _currentPositionMs = frameMs;
+                                                var curRenderedWb = targetWb;
+                                                _currentFrameBitmap = curRenderedWb;
+
+                                                Dispatcher.UIThread.Post(() =>
+                                                {
+                                                    try
+                                                    {
+                                                        if (!cts.IsCancellationRequested && _currentFrameBitmap == curRenderedWb)
+                                                        {
+                                                            _onFrameRendered?.Invoke(curRenderedWb);
+                                                        }
+                                                    }
+                                                    catch { }
+                                                    finally
+                                                    {
+                                                        isFrameRendering = false;
+                                                    }
+                                                }, DispatcherPriority.Render);
+
+                                                string curTimeStr = VideoMetadataParser.FormatDuration(frameMs);
+                                                if (curTimeStr != lastReportedTimeStr)
+                                                {
+                                                    lastReportedTimeStr = curTimeStr;
+                                                    double pct = _durationMs > 0 ? (double)frameMs / _durationMs * 100.0 : 0;
+                                                    Dispatcher.UIThread.Post(() =>
+                                                    {
+                                                        if (!cts.IsCancellationRequested)
+                                                        {
+                                                            _onPositionChanged?.Invoke(frameMs, _durationMs, pct);
+                                                        }
+                                                    }, DispatcherPriority.Background);
+                                                }
+
+                                                useWbA = !useWbA;
+
+                                                long diff = frameMs - targetAudioMs;
+                                                if (diff > 2)
+                                                {
+                                                    int delayMs = (int)Math.Max(1, Math.Min(diff / speed, 40 / speed));
+                                                    await Task.Delay(delayMs, cts.Token);
+                                                }
+                                                else
+                                                {
+                                                    await Task.Delay((int)Math.Max(1, 8 / speed), cts.Token);
+                                                }
+                                                continue;
+                                            }
+                                            else
+                                            {
+                                                // Hết video -> Loop hoặc lặp lại đoạn A
+                                                long restartMs = _looperPointAMs.HasValue ? _looperPointAMs.Value : 0;
+                                                try { _audioPlayer?.Seek(restartMs / 1000.0); } catch { }
+                                                _lastSeekMs = restartMs;
+                                                _lastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+                                            }
+                                        }
+                                    }
+
+                                    double spd = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
+                                    await Task.Delay((int)Math.Max(10, 33 / spd), cts.Token);
+                                }
+                                catch (OperationCanceledException) { break; }
+                                catch { await Task.Delay(33); }
+                            }
+                        }, cts.Token);
+
+                        return;
+                    }
+                }
+
+                // ==============================================================
+                // CHIẾN LƯỢC 3: Android Hardware Video Player chuyên dụng
+                // ==============================================================
+                if (OperatingSystem.IsAndroid() && VideoThumbnailService.ExternalAndroidVideoPlayerProvider != null)
+                {
+                    try
+                    {
+                        _audioPlayer?.Stop();
+                        _audioPlayer?.Dispose();
+                        _audioPlayer = NativeAudioPlaybackService.CreateAndPlay(videoPath, startPositionMs / 1000.0);
+                        _audioPlayer?.SetVolume((int)_volume);
+                        _audioPlayer?.SetMute(_isMuted);
+                        _audioPlayer?.SetPlaybackRate(_playbackSpeed);
+                    }
+                    catch { }
+
+                    var androidPlayer = VideoThumbnailService.ExternalAndroidVideoPlayerProvider(videoPath);
+                    if (androidPlayer != null)
+                    {
+                        _androidPlayer = androidPlayer;
+                        int vW = androidPlayer.VideoWidth > 0 ? androidPlayer.VideoWidth : 480;
+                        int vH = androidPlayer.VideoHeight > 0 ? androidPlayer.VideoHeight : 270;
+                        _videoWidth = vW;
+                        _videoHeight = vH;
+                        _origWidth = androidPlayer.OriginalWidth > 0 ? androidPlayer.OriginalWidth : vW;
+                        _origHeight = androidPlayer.OriginalHeight > 0 ? androidPlayer.OriginalHeight : vH;
+
+                        onDimensionsResolved?.Invoke(_origWidth, _origHeight);
+
+                        int bufW = vW;
+                        int bufH = vH;
+                        if (bufW > 640 || bufH > 640)
+                        {
+                            double scale = 640.0 / Math.Max(bufW, bufH);
+                            bufW = Math.Max(2, (int)Math.Round(bufW * scale));
+                            bufH = Math.Max(2, (int)Math.Round(bufH * scale));
+                            bufW = (bufW + 1) & ~1;
+                            bufH = (bufH + 1) & ~1;
+                        }
+
+                        _wbA = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
+                        _wbB = new WriteableBitmap(new PixelSize(bufW, bufH), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
+
+                        if (androidPlayer.ReadNextFrameSynced(0, _wbA, out _))
+                        {
+                            _currentFrameBitmap = _wbA;
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                if (!cts.IsCancellationRequested)
+                                {
+                                    _onFrameRendered?.Invoke(_wbA);
+                                }
+                            });
+                        }
+
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            _isPlaying = true;
+                            _isPaused = false;
+                            _onPlayPauseChanged?.Invoke(true);
+                        });
+
+                        // Vòng lặp giải mã Android
+                        _ = Task.Run(async () =>
+                        {
+                            bool useWbA = false;
+                            bool isAndroidFrameRendering = false;
+                            string lastReportedTimeStr = string.Empty;
+                            var playbackSw = System.Diagnostics.Stopwatch.StartNew();
+
+                            while (!cts.IsCancellationRequested && _androidPlayer != null)
+                            {
+                                try
+                                {
+                                    if (_isPlaying && !_isPaused)
+                                    {
+                                        var targetWb = useWbA ? _wbA : _wbB;
+                                        if (targetWb != null && !isAndroidFrameRendering)
+                                        {
+                                            double curSec = _audioPlayer?.CurrentPositionSeconds ?? -1;
+                                            long curAudioMs = curSec >= 0 ? (long)(curSec * 1000.0) : (long)playbackSw.Elapsed.TotalMilliseconds;
+
+                                            // A-B Looper
+                                            if (_looperPointAMs.HasValue && _looperPointBMs.HasValue)
+                                            {
+                                                long loopStart = _looperPointAMs.Value;
+                                                long loopEnd = _looperPointBMs.Value;
+                                                if (curAudioMs >= loopEnd || curAudioMs < loopStart - 500)
+                                                {
+                                                    curAudioMs = loopStart;
+                                                    playbackSw.Restart();
+                                                    try { _audioPlayer?.Seek(loopStart / 1000.0); } catch { }
+                                                }
+                                            }
+
+                                            bool frameRead = androidPlayer.ReadNextFrameSynced(curAudioMs, targetWb, out long frameMs);
+                                            if (frameRead)
+                                            {
+                                                isAndroidFrameRendering = true;
+                                                _currentPositionMs = frameMs;
+                                                var curRenderedWb = targetWb;
+                                                _currentFrameBitmap = curRenderedWb;
+
+                                                Dispatcher.UIThread.Post(() =>
+                                                {
+                                                    try
+                                                    {
+                                                        if (!cts.IsCancellationRequested && _currentFrameBitmap == curRenderedWb)
+                                                        {
+                                                            _onFrameRendered?.Invoke(curRenderedWb);
+                                                        }
+                                                    }
+                                                    catch { }
+                                                    finally
+                                                    {
+                                                        isAndroidFrameRendering = false;
+                                                    }
+                                                }, DispatcherPriority.Render);
+
+                                                string curTimeStr = VideoMetadataParser.FormatDuration(frameMs);
+                                                if (curTimeStr != lastReportedTimeStr)
+                                                {
+                                                    lastReportedTimeStr = curTimeStr;
+                                                    double pct = _durationMs > 0 ? (double)frameMs / _durationMs * 100.0 : 0;
+                                                    Dispatcher.UIThread.Post(() =>
+                                                    {
+                                                        if (!cts.IsCancellationRequested)
+                                                        {
+                                                            _onPositionChanged?.Invoke(frameMs, _durationMs, pct);
+                                                        }
+                                                    }, DispatcherPriority.Background);
+                                                }
+
+                                                useWbA = !useWbA;
+                                            }
+                                        }
+                                    }
+
+                                    double spd = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
+                                    await Task.Delay((int)Math.Max(12, 33 / spd), cts.Token);
+                                }
+                                catch (OperationCanceledException) { break; }
+                                catch { await Task.Delay(33); }
+                            }
+                        }, cts.Token);
+
+                        return;
+                    }
+                }
+
+                // ==============================================================
+                // CHIẾN LƯỢC 4: Dự phòng bằng chuỗi frames chuyển động + Audio Native (Real FPS)
+                // ==============================================================
+                int requestedFrames = OperatingSystem.IsAndroid() ? 45 : 30;
+                var frames = await VideoThumbnailService.GetOrExtractVideoFramesAsync(videoPath, maxFrames: requestedFrames, maxWidth: 480, maxHeight: 480, ct: cts.Token).ConfigureAwait(false);
+                if (frames != null && frames.Count >= 1)
+                {
+                    _currentPositionMs = 0;
+                    _currentFrameBitmap = frames[0];
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!cts.IsCancellationRequested)
+                        {
+                            _onFrameRendered?.Invoke(frames[0]);
+                        }
+                    });
+
+                    try
+                    {
+                        _audioPlayer?.Stop();
+                        _audioPlayer?.Dispose();
+                        _audioPlayer = NativeAudioPlaybackService.CreateAndPlay(videoPath, startPositionMs / 1000.0);
+                        _audioPlayer?.SetVolume((int)_volume);
+                        _audioPlayer?.SetMute(_isMuted);
+                        _audioPlayer?.SetPlaybackRate(_playbackSpeed);
+                    }
+                    catch { }
+
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        _isPlaying = true;
+                        _isPaused = false;
+                        _onPlayPauseChanged?.Invoke(true);
+                    });
+
+                    _ = Task.Run(async () =>
+                    {
+                        int totalF = frames.Count;
+                        int lastRenderedFrameIdx = 0;
+                        bool isFrameUpdating = false;
+                        string lastReportedTimeStr = string.Empty;
+                        var playbackSw = System.Diagnostics.Stopwatch.StartNew();
+
+                        while (!cts.IsCancellationRequested && _isPlaying)
+                        {
+                            if (!_isPaused)
+                            {
+                                double curSec = _audioPlayer?.CurrentPositionSeconds ?? -1;
+                                long curMs = curSec >= 0 ? (long)(curSec * 1000.0) : (long)playbackSw.Elapsed.TotalMilliseconds;
+
+                                if (_looperPointAMs.HasValue && _looperPointBMs.HasValue)
+                                {
+                                    long loopStart = _looperPointAMs.Value;
+                                    long loopEnd = _looperPointBMs.Value;
+                                    if (curMs >= loopEnd || curMs < loopStart - 500)
+                                    {
+                                        curMs = loopStart;
+                                        playbackSw.Restart();
+                                        try { _audioPlayer?.Seek(loopStart / 1000.0); } catch { }
+                                    }
+                                }
+
+                                if (_durationMs > 0 && curMs >= _durationMs)
+                                {
+                                    long restartMs = _looperPointAMs.HasValue ? _looperPointAMs.Value : 0;
+                                    playbackSw.Restart();
+                                    curMs = restartMs;
+                                    try { _audioPlayer?.Seek(restartMs / 1000.0); } catch { }
+                                }
+
+                                double frameIntervalMs = 33.333;
+                                int targetFrameIdx = (int)(curMs / frameIntervalMs) % totalF;
+
+                                if (targetFrameIdx != lastRenderedFrameIdx && !isFrameUpdating)
+                                {
+                                    lastRenderedFrameIdx = targetFrameIdx;
+                                    var curBmp = frames[targetFrameIdx];
+                                    isFrameUpdating = true;
+                                    _currentFrameBitmap = curBmp;
+
+                                    Dispatcher.UIThread.Post(() =>
+                                    {
+                                        try
+                                        {
+                                            if (!cts.IsCancellationRequested && _currentFrameBitmap == curBmp)
+                                            {
+                                                _onFrameRendered?.Invoke(curBmp);
+                                            }
+                                        }
+                                        catch { }
+                                        finally
+                                        {
+                                            isFrameUpdating = false;
+                                        }
+                                    }, DispatcherPriority.Render);
+                                }
+
+                                string curTimeStr = VideoMetadataParser.FormatDuration(curMs);
+                                if (curTimeStr != lastReportedTimeStr)
+                                {
+                                    lastReportedTimeStr = curTimeStr;
+                                    double pct = _durationMs > 0 ? (double)curMs / _durationMs * 100.0 : 0;
+                                    _currentPositionMs = curMs;
+                                    Dispatcher.UIThread.Post(() =>
+                                    {
+                                        if (!cts.IsCancellationRequested)
+                                        {
+                                            _onPositionChanged?.Invoke(curMs, _durationMs, pct);
+                                        }
+                                    }, DispatcherPriority.Background);
+                                }
+                            }
+
+                            await Task.Delay(25, cts.Token);
+                        }
+                    }, cts.Token);
+
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[SharedVideoPlaybackEngine Error]: {ex.Message}");
+            }
+        });
+
+        return true;
+    }
+
+    /// <summary>
+    /// Tạm dừng phát video.
+    /// </summary>
+    public void Pause()
+    {
+        lock (_stateLock)
+        {
+            _isPaused = true;
+            try { _mpvPlayer?.Pause(); } catch { }
+            try { _audioPlayer?.Pause(); } catch { }
+            _onPlayPauseChanged?.Invoke(false);
+        }
+    }
+
+    /// <summary>
+    /// Tiếp tục phát video.
+    /// </summary>
+    public void Resume()
+    {
+        lock (_stateLock)
+        {
+            _isPaused = false;
+            try { _mpvPlayer?.Play(); } catch { }
+            try { _audioPlayer?.Resume(); } catch { }
+            _onPlayPauseChanged?.Invoke(true);
+        }
+    }
+
+    /// <summary>
+    /// Bật / Tắt tạm dừng.
+    /// </summary>
+    public void TogglePlayPause()
+    {
+        if (_isPaused)
+        {
+            Resume();
+        }
+        else
+        {
+            Pause();
+        }
+    }
+
+    /// <summary>
+    /// Tua video đến vị trí chính xác (mili-giây).
+    /// </summary>
+    public void SeekToMs(long targetMs)
+    {
+        targetMs = Math.Max(0, Math.Min(targetMs, _durationMs > 0 ? _durationMs : targetMs));
+        _currentPositionMs = targetMs;
+        _lastSeekMs = targetMs;
+        _lastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        try { _mpvPlayer?.Seek(targetMs); } catch { }
+        try { _audioPlayer?.Seek(targetMs / 1000.0); } catch { }
+
+        if (OperatingSystem.IsWindows() && _mfPlayer != null)
+        {
+            var targetWb = _wbA ?? _wbB;
+            if (targetWb != null)
+            {
+                if (_mfPlayer.SeekDirect(targetMs, targetWb, out _))
+                {
+                    _currentFrameBitmap = targetWb;
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (_currentFrameBitmap == targetWb)
+                        {
+                            _onFrameRendered?.Invoke(targetWb);
+                        }
+                    }, DispatcherPriority.Render);
+                }
+            }
+            else
+            {
+                try { _mfPlayer.Seek(targetMs); } catch { }
+            }
+        }
+
+        double pct = _durationMs > 0 ? (double)targetMs / _durationMs * 100.0 : 0;
+        _onPositionChanged?.Invoke(targetMs, _durationMs, pct);
+    }
+
+    /// <summary>
+    /// Tua tương đối theo số giây (tiến hoặc lùi).
+    /// </summary>
+    public void SeekRelative(double deltaSeconds)
+    {
+        long targetMs = _currentPositionMs + (long)(deltaSeconds * 1000.0);
+        SeekToMs(targetMs);
+    }
+
+    /// <summary>
+    /// Đặt âm lượng (0.0 đến 100.0).
+    /// </summary>
+    public void SetVolume(double volume)
+    {
+        _volume = Math.Clamp(volume, 0.0, 100.0);
+        try { _mpvPlayer?.SetVolume((int)_volume); } catch { }
+        try { _audioPlayer?.SetVolume((int)_volume); } catch { }
+    }
+
+    /// <summary>
+    /// Bật hoặc tắt tiếng.
+    /// </summary>
+    public void SetMute(bool isMuted)
+    {
+        _isMuted = isMuted;
+        try { _mpvPlayer?.SetMute(isMuted); } catch { }
+        try { _audioPlayer?.SetMute(isMuted); } catch { }
+    }
+
+    /// <summary>
+    /// Đặt tốc độ phát video (0.25x đến 4.0x).
+    /// </summary>
+    public void SetPlaybackSpeed(double speed)
+    {
+        _playbackSpeed = Math.Clamp(speed, 0.25, 4.0);
+        try { _mpvPlayer?.SetSpeed(_playbackSpeed); } catch { }
+        try { _audioPlayer?.SetPlaybackRate(_playbackSpeed); } catch { }
+    }
+
+    /// <summary>
+    /// Cài đặt điểm lặp A-B.
+    /// </summary>
+    public void SetLooper(long? pointAMs, long? pointBMs)
+    {
+        _looperPointAMs = pointAMs;
+        _looperPointBMs = pointBMs;
+    }
+
+    /// <summary>
+    /// Dừng phát và dọn dẹp tài nguyên hoàn toàn.
+    /// </summary>
+    public void Stop()
+    {
+        StopInternal();
+    }
+
+    private void StopInternal()
+    {
+        lock (_stateLock)
+        {
+            try { _activeCts?.Cancel(); } catch { }
+            try { _activeCts?.Dispose(); } catch { }
+            _activeCts = null;
+
+            _isPlaying = false;
+            _isPaused = false;
+            _onPlayPauseChanged?.Invoke(false);
+
+            try { _audioPlayer?.Stop(); _audioPlayer?.Dispose(); } catch { }
+            _audioPlayer = null;
+
+            try { _mpvPlayer?.Dispose(); } catch { }
+            _mpvPlayer = null;
+
+            if (OperatingSystem.IsWindows())
+            {
+                try { _mfPlayer?.Dispose(); } catch { }
+            }
+            _mfPlayer = null;
+
+            try { _androidPlayer?.Dispose(); } catch { }
+            _androidPlayer = null;
+
+            var curBmp = _currentFrameBitmap;
+            _currentFrameBitmap = null;
+            if (curBmp != null && curBmp != _wbA && curBmp != _wbB)
+            {
+                try { curBmp.Dispose(); } catch { }
+            }
+
+            try { _wbA?.Dispose(); } catch { }
+            try { _wbB?.Dispose(); } catch { }
+            _wbA = null;
+            _wbB = null;
+
+            _currentVideoPath = string.Empty;
+            _onFrameRendered = null;
+            _onPositionChanged = null;
+            _onPlayPauseChanged = null;
+            _onDimensionsResolved = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        Stop();
+    }
+}
