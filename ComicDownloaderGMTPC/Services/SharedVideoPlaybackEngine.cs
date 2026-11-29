@@ -359,11 +359,11 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                 RefreshTracks();
                             });
 
-                            // Vòng lặp phát LibMpv
+                            // Vòng lặp phát LibMpv hiệu năng cao (Zero-Jitter, Non-Blocking UI Post & Smooth Clock Slew)
                             _ = Task.Run(async () =>
                             {
                                 bool useWbA = false;
-                                bool isFrameRendering = false;
+                                int uiUpdateScheduled = 0;
                                 string lastReportedTimeStr = string.Empty;
 
                                 while (!cts.IsCancellationRequested && _mpvPlayer != null)
@@ -373,29 +373,34 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                         if (_isPlaying && !_isPaused)
                                         {
                                             var currentWb = useWbA ? _wbA : _wbB;
-                                            if (currentWb != null && !isFrameRendering)
+                                            if (currentWb != null)
                                             {
                                                 if (mpv.RenderFrameDirect(currentWb))
                                                 {
-                                                    isFrameRendering = true;
                                                     var curRenderedWb = currentWb;
                                                     _currentFrameBitmap = curRenderedWb;
 
-                                                    Dispatcher.UIThread.Post(() =>
+                                                    // Decoupled UI Dispatch: Chỉ post khi UI đã xử lý xong frame trước,
+                                                    // luôn hiển thị frame mới nhất mà KHÔNG BAO GIỜ chặn đứng vòng lặp giải mã MPV
+                                                    if (Interlocked.CompareExchange(ref uiUpdateScheduled, 1, 0) == 0)
                                                     {
-                                                        try
+                                                        Dispatcher.UIThread.Post(() =>
                                                         {
-                                                            if (!cts.IsCancellationRequested && _currentFrameBitmap == curRenderedWb)
+                                                            try
                                                             {
-                                                                _onFrameRendered?.Invoke(curRenderedWb);
+                                                                var bmp = _currentFrameBitmap;
+                                                                if (!cts.IsCancellationRequested && bmp != null)
+                                                                {
+                                                                    _onFrameRendered?.Invoke(bmp);
+                                                                }
                                                             }
-                                                        }
-                                                        catch { }
-                                                        finally
-                                                        {
-                                                            isFrameRendering = false;
-                                                        }
-                                                    }, DispatcherPriority.Render);
+                                                            catch { }
+                                                            finally
+                                                            {
+                                                                Interlocked.Exchange(ref uiUpdateScheduled, 0);
+                                                            }
+                                                        }, DispatcherPriority.Render);
+                                                    }
 
                                                     long curMs = mpv.CurrentPositionMs;
                                                     if (curMs >= 0)
@@ -455,11 +460,10 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                         double spd = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
                                         double videoFps = mpv.Fps;
                                         if (videoFps <= 5.0) videoFps = 30.0;
-                                        double frameIntervalMs = 1000.0 / videoFps;
-                                        int targetDelayMs = (int)Math.Max(1, Math.Round(frameIntervalMs / spd));
+                                        double frameIntervalMs = 1000.0 / (videoFps * spd);
 
-                                        // ĐỒNG BỘ A/V SYNC TRÊN ANDROID (AUDIO MASTER CLOCK)
-                                        // Tự động điều chỉnh nhịp xuất hình mượt mà (Smooth Pacing), triệt tiêu 100% hiện tượng giật cục / speedup do seek
+                                        // ĐỒNG BỘ A/V SYNC TRÊN ANDROID (DYNAMIC CLOCK SLEW / PLL - TRIỆT TIÊU 100% KHỰNG & SPEEDUP)
+                                        // Tuyệt đối không gọi mpv.Seek() khi phát bình thường làm gián đoạn pipeline giải mã!
                                         if (OperatingSystem.IsAndroid() && _audioPlayer != null && _isPlaying && !_isPaused)
                                         {
                                             try
@@ -471,34 +475,41 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                     long videoMs = mpv.CurrentPositionMs;
                                                     long driftMs = audioMs - videoMs;
 
-                                                    if (driftMs > 60)
+                                                    if (driftMs > 80)
                                                     {
-                                                        if (driftMs > 1500)
-                                                        {
-                                                            // Video trễ quá xa (> 1.5s) so với Audio -> Seek đồng bộ tức thì
-                                                            mpv.Seek(audioMs);
-                                                            targetDelayMs = 1;
-                                                        }
-                                                        else
-                                                        {
-                                                            // Video chậm hơn Audio nhẹ (60 - 1500ms): Giảm delay xuống 1ms để MPV giải mã liên tục bắt kịp mượt mà, TUYỆT ĐỐI KHÔNG SEEK
-                                                            targetDelayMs = 1;
-                                                        }
+                                                        // Video trễ hơn Audio: Tăng nhẹ tốc độ MPV để bắt kịp êm dịu, không giật cục
+                                                        double slewSpeed = spd * Math.Min(1.25, 1.0 + (driftMs / 1000.0) * 0.2);
+                                                        mpv.SetSpeed(slewSpeed);
                                                     }
-                                                    else if (driftMs < -60)
+                                                    else if (driftMs < -80)
                                                     {
-                                                        // Video nhanh hơn Audio: Tăng nhẹ delay để chờ Audio
-                                                        targetDelayMs = Math.Min(50, targetDelayMs + (int)(-driftMs / 4));
+                                                        // Video nhanh hơn Audio: Giảm nhẹ tốc độ MPV để Audio bắt kịp
+                                                        double slowSpeed = spd * Math.Max(0.75, 1.0 - (-driftMs / 1000.0) * 0.2);
+                                                        mpv.SetSpeed(slowSpeed);
+                                                    }
+                                                    else
+                                                    {
+                                                        // Khớp chuẩn (độ lệch <= 80ms): Duy trì tốc độ phát chuẩn
+                                                        mpv.SetSpeed(spd);
                                                     }
                                                 }
                                             }
                                             catch { }
                                         }
 
-                                        await Task.Delay(targetDelayMs, cts.Token);
+                                        // Micro-delay nhịp nhàng: với video 90fps/120fps hoặc tua 2x, frameIntervalMs là 4-8ms
+                                        int delayMs = (int)Math.Max(1, Math.Min(frameIntervalMs, 20));
+                                        if (delayMs > 2)
+                                        {
+                                            await Task.Delay(delayMs - 1, cts.Token);
+                                        }
+                                        else
+                                        {
+                                            Thread.Yield();
+                                        }
                                     }
                                     catch (OperationCanceledException) { break; }
-                                    catch { await Task.Delay(33); }
+                                    catch { await Task.Delay(16); }
                                 }
                             }, cts.Token);
 
