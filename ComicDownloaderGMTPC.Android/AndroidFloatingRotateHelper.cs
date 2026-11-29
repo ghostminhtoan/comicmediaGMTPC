@@ -17,6 +17,29 @@ namespace ComicDownloaderGMTPC.Android;
 /// </summary>
 public static class AndroidFloatingRotateHelper
 {
+    public const int ButtonViewId = 0x7F0A8899;
+
+    /// <summary>
+    /// Thay đổi hiển thị nút Xoay nổi (ẩn khi đóng toolbar, hiện khi mở toolbar).
+    /// </summary>
+    public static void SetVisibility(Activity? activity, bool visible)
+    {
+        if (activity == null || activity.IsFinishing || activity.IsDestroyed) return;
+        activity.RunOnUiThread(() =>
+        {
+            try
+            {
+                var decorView = activity.Window?.DecorView as ViewGroup;
+                var button = decorView?.FindViewById(ButtonViewId);
+                if (button != null)
+                {
+                    button.Visibility = visible ? ViewStates.Visible : ViewStates.Gone;
+                }
+            }
+            catch { }
+        });
+    }
+
     public static void Attach(Activity activity)
     {
         if (activity == null || activity.IsFinishing || activity.IsDestroyed) return;

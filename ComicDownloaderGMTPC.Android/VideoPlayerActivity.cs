@@ -540,6 +540,9 @@ public class VideoPlayerActivity : AvaloniaActivity
                     }
                 }
             }
+
+            // Đồng bộ ẩn/hiện nút Xoay Màn Hình nổi theo thanh công cụ Toolbar
+            AndroidFloatingRotateHelper.SetVisibility(this, showTools);
         }
         catch { }
     }

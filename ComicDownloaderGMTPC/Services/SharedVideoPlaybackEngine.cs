@@ -260,7 +260,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
                         onDimensionsResolved?.Invoke(_origWidth, _origHeight);
 
-                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
+                        int maxDim = OperatingSystem.IsAndroid() ? 1280 : 1920;
                         int bufW = vW;
                         int bufH = vH;
                         if (bufW > maxDim || bufH > maxDim)
@@ -323,7 +323,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                             });
 
                             // Trên Android dùng thêm NativeAudioPlaybackService vì MPV tắt ao để chống crash JNI
-                            if (OperatingSystem.IsAndroid())
+                            if (OperatingSystem.IsAndroid() && !cts.IsCancellationRequested)
                             {
                                 try
                                 {
@@ -332,7 +332,15 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                     audioService.SetVolume((int)_volume);
                                     audioService.SetMute(_isMuted);
                                     audioService.SetPlaybackRate(_playbackSpeed);
-                                    _audioPlayer = audioService;
+                                    if (cts.IsCancellationRequested)
+                                    {
+                                        audioService.Stop();
+                                        audioService.Dispose();
+                                    }
+                                    else
+                                    {
+                                        _audioPlayer = audioService;
+                                    }
                                 }
                                 catch { }
                             }
@@ -445,10 +453,13 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                         }
 
                                         double spd = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
-                                        int targetDelayMs = (int)Math.Max(10, 33 / spd);
+                                        double videoFps = mpv.Fps;
+                                        if (videoFps <= 5.0) videoFps = 30.0;
+                                        double frameIntervalMs = 1000.0 / videoFps;
+                                        int targetDelayMs = (int)Math.Max(1, Math.Round(frameIntervalMs / spd));
 
                                         // ĐỒNG BỘ A/V SYNC TRÊN ANDROID (AUDIO MASTER CLOCK)
-                                        // Triệt tiêu 100% hiện tượng audio đi trước ảnh do thời gian render Skia
+                                        // Tự động điều chỉnh nhịp xuất hình mượt mà (Smooth Pacing), triệt tiêu 100% hiện tượng giật cục / speedup do seek
                                         if (OperatingSystem.IsAndroid() && _audioPlayer != null && _isPlaying && !_isPaused)
                                         {
                                             try
@@ -460,24 +471,24 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                     long videoMs = mpv.CurrentPositionMs;
                                                     long driftMs = audioMs - videoMs;
 
-                                                    if (driftMs > 80)
+                                                    if (driftMs > 60)
                                                     {
-                                                        if (driftMs > 350)
+                                                        if (driftMs > 1500)
                                                         {
-                                                            // Video trễ quá 350ms so với Audio -> Seek kéo video bắt kịp tức thì
-                                                            mpv.Seek(audioMs + 50);
-                                                            targetDelayMs = 2;
+                                                            // Video trễ quá xa (> 1.5s) so với Audio -> Seek đồng bộ tức thì
+                                                            mpv.Seek(audioMs);
+                                                            targetDelayMs = 1;
                                                         }
                                                         else
                                                         {
-                                                            // Video chậm hơn Audio 80-350ms -> Delay cực nhỏ để video bắt kịp
-                                                            targetDelayMs = 2;
+                                                            // Video chậm hơn Audio nhẹ (60 - 1500ms): Giảm delay xuống 1ms để MPV giải mã liên tục bắt kịp mượt mà, TUYỆT ĐỐI KHÔNG SEEK
+                                                            targetDelayMs = 1;
                                                         }
                                                     }
-                                                    else if (driftMs < -80)
+                                                    else if (driftMs < -60)
                                                     {
-                                                        // Video nhanh hơn Audio -> Chờ Audio
-                                                        targetDelayMs = Math.Min(120, targetDelayMs + (int)(-driftMs / 2));
+                                                        // Video nhanh hơn Audio: Tăng nhẹ delay để chờ Audio
+                                                        targetDelayMs = Math.Min(50, targetDelayMs + (int)(-driftMs / 4));
                                                     }
                                                 }
                                             }
@@ -530,7 +541,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
                         onDimensionsResolved?.Invoke(_origWidth, _origHeight);
 
-                        int maxDim = OperatingSystem.IsAndroid() ? 640 : 1920;
+                        int maxDim = OperatingSystem.IsAndroid() ? 1280 : 1920;
                         int bufW = vW;
                         int bufH = vH;
                         if (bufW > maxDim || bufH > maxDim)

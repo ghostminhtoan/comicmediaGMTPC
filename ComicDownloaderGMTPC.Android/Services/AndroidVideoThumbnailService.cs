@@ -391,9 +391,23 @@ public static class AndroidVideoThumbnailService
         }
     }
 
+    private static readonly object _androidAudioLock = new();
+    private static AndroidMediaPlayerHandle? _activeAndroidAudioInstance;
+
     private static INativeAudioPlayerInstance? PlayAndroidAudio(string filePath, double startSeconds)
     {
         if (string.IsNullOrWhiteSpace(filePath)) return null;
+
+        // Triệt tiêu 100% âm thanh video cũ trước khi khởi động MediaPlayer mới
+        lock (_androidAudioLock)
+        {
+            try
+            {
+                _activeAndroidAudioInstance?.Dispose();
+            }
+            catch { }
+            _activeAndroidAudioInstance = null;
+        }
 
         IDisposable? streamHandle = null;
         try
@@ -487,7 +501,12 @@ public static class AndroidVideoThumbnailService
             }
             mp.Start();
 
-            return new AndroidMediaPlayerHandle(mp, streamHandle);
+            var handle = new AndroidMediaPlayerHandle(mp, streamHandle);
+            lock (_androidAudioLock)
+            {
+                _activeAndroidAudioInstance = handle;
+            }
+            return handle;
         }
         catch (Exception ex)
         {
@@ -642,7 +661,8 @@ public static class AndroidVideoThumbnailService
             {
                 if (_mp != null)
                 {
-                    if (_mp.IsPlaying) _mp.Stop();
+                    try { if (_mp.IsPlaying) _mp.Stop(); } catch { }
+                    try { _mp.Reset(); } catch { }
                 }
             }
             catch { }
@@ -654,9 +674,10 @@ public static class AndroidVideoThumbnailService
             {
                 if (_mp != null)
                 {
-                    if (_mp.IsPlaying) _mp.Stop();
-                    _mp.Release();
-                    _mp.Dispose();
+                    try { if (_mp.IsPlaying) _mp.Stop(); } catch { }
+                    try { _mp.Reset(); } catch { }
+                    try { _mp.Release(); } catch { }
+                    try { _mp.Dispose(); } catch { }
                     _mp = null;
                 }
             }

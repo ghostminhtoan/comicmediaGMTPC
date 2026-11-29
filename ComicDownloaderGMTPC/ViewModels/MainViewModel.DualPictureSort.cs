@@ -482,8 +482,9 @@ public partial class MainViewModel
 
     /// <summary>
     /// ViewModel Trình phát Video dùng chung trong Dual Picture Sort (Single Source of Truth cho Video UI Context)
+    /// Bật nút True Full Screen để người dùng có thể mở rộng video che bảng dual sort khi cần.
     /// </summary>
-    public SharedVideoPlayerViewModel DualSortVideoPlayer { get; } = new();
+    public SharedVideoPlayerViewModel DualSortVideoPlayer { get; } = new() { IsTrueFullScreenButtonVisible = true };
 
     [ObservableProperty]
     private bool _isDualSortPreviewVideo = false;

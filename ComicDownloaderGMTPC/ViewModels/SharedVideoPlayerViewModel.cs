@@ -50,6 +50,13 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     private bool _isVideoControlsVisible = true;
 
     /// <summary>
+    /// Hiển thị nút True Full Screen (Chỉ hiển thị khi phát trong Dual Picture Sort để mở rộng video,
+    /// ẩn đi trong Thư viện và khi mở từ File Explorer ngoài vì đã là màn hình riêng).
+    /// </summary>
+    [ObservableProperty]
+    private bool _isTrueFullScreenButtonVisible = false;
+
+    /// <summary>
     /// Callback đồng bộ trạng thái ẩn/hiện Controls sang Android Native Activity
     /// Giúp ẩn/hiện Status Bar (giờ, pin, wifi) chuẩn xác như MX Player.
     /// </summary>
@@ -62,13 +69,13 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
 
     public bool IsVideoTopControlsVisible => !IsVideoTrueFullScreen || IsVideoControlsVisible;
 
-    // --- Dynamic System Insets (Margin Top & Bottom tự động neo theo Android Window Insets, tối thiểu 40px tránh che nút) ---
+    // --- Dynamic System Insets (Margin Top & Bottom tự động neo theo Android Window Insets, tối thiểu dời 40px tránh che nút) ---
 
     [ObservableProperty]
-    private Thickness _topControlsMargin = OperatingSystem.IsAndroid() ? new Thickness(0, 40, 0, 0) : new Thickness(0, 0, 0, 0);
+    private Thickness _topControlsMargin = OperatingSystem.IsAndroid() ? new Thickness(0, 64, 0, 0) : new Thickness(0, 0, 0, 0);
 
     [ObservableProperty]
-    private Thickness _bottomControlsMargin = OperatingSystem.IsAndroid() ? new Thickness(0, 0, 0, 40) : new Thickness(0, 0, 0, 10);
+    private Thickness _bottomControlsMargin = OperatingSystem.IsAndroid() ? new Thickness(0, 0, 0, 80) : new Thickness(0, 0, 0, 10);
 
     [ObservableProperty]
     private bool _isLandscape = false;
@@ -76,21 +83,28 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     /// <summary>
     /// Cập nhật Insets từ hệ thống Android (đã quy đổi sang Device Independent Pixels DIP).
     /// Giúp thanh điều khiển neo sát viền màn hình nhưng không bị che bởi Navigation Bar (Recent/Home/Back) hay Status Bar.
-    /// Đảm bảo dời Top xuống ít nhất 40px và Bottom lên ít nhất 40px trên Android theo đúng yêu cầu người dùng.
+    /// Dời Top xuống thêm 40px và Bottom lên thêm 40px trên Android theo đúng yêu cầu người dùng.
     /// </summary>
     public void UpdateSystemInsets(double topDip, double bottomDip, double leftDip, double rightDip, bool isLandscape)
     {
         IsLandscape = isLandscape;
-        double minTop = OperatingSystem.IsAndroid() ? 40.0 : 0.0;
-        double minBottom = OperatingSystem.IsAndroid() ? 40.0 : 10.0;
+        double minTop = OperatingSystem.IsAndroid() ? 50.0 : 0.0;
+        double minBottom = OperatingSystem.IsAndroid() ? 60.0 : 10.0;
 
-        double finalTop = Math.Max(topDip, minTop);
-        double finalBottom = Math.Max(bottomDip, minBottom);
+        // Dời top xuống thêm 40 pixel và bottom lên thêm 40 pixel trên Android để không bị che bởi Status Bar và Navigation Bar
+        double extraTop = OperatingSystem.IsAndroid() ? 40.0 : 0.0;
+        double extraBottom = OperatingSystem.IsAndroid() ? 40.0 : 0.0;
+
+        double finalTop = Math.Max(topDip + extraTop, minTop);
+        double finalBottom = Math.Max(bottomDip + extraBottom, minBottom);
 
         if (isLandscape)
         {
-            TopControlsMargin = new Thickness(Math.Max(leftDip, 0), finalTop, Math.Max(rightDip, 0), 0);
-            BottomControlsMargin = new Thickness(Math.Max(leftDip, 0), 0, Math.Max(rightDip, 0), finalBottom);
+            double safeHorizontal = OperatingSystem.IsAndroid() ? 24.0 : 0.0;
+            double finalLeft = Math.Max(leftDip, safeHorizontal);
+            double finalRight = Math.Max(rightDip, safeHorizontal);
+            TopControlsMargin = new Thickness(finalLeft, finalTop, finalRight, 0);
+            BottomControlsMargin = new Thickness(finalLeft, 0, finalRight, finalBottom);
         }
         else
         {
