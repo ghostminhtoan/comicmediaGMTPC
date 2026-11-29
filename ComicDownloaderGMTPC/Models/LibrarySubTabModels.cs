@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -90,6 +91,19 @@ public partial class DirectoryItemModel : ObservableObject
 
     [ObservableProperty]
     private double _progressPercent;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ItemBackground))]
+    [NotifyPropertyChangedFor(nameof(ItemBorderBrush))]
+    private bool _isSelected;
+
+    public IBrush ItemBackground => IsSelected
+        ? new SolidColorBrush(Color.Parse("#1E3A8A")) // Xanh dương đậm chuẩn chọn Windows Explorer
+        : new SolidColorBrush(Color.Parse("#131C31"));
+
+    public IBrush ItemBorderBrush => IsSelected
+        ? new SolidColorBrush(Color.Parse("#38BDF8"))
+        : new SolidColorBrush(Color.Parse("#1E293B"));
 }
 
 public partial class HistoryItemModel : ObservableObject

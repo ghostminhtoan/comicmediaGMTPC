@@ -423,6 +423,12 @@ public partial class LibraryViewModel : ViewModelBase
         ApplyFilter();
     }
 
+    [RelayCommand]
+    public void ClearSearchQuery()
+    {
+        SearchQuery = string.Empty;
+    }
+
     partial void OnFilterModeChanged(string value)
     {
         ApplyFilter();
@@ -1417,25 +1423,33 @@ public partial class LibraryViewModel : ViewModelBase
                 }
             }
 
-            var pinned = ReadProgressStore.Instance.GetPinnedFolders();
+            // Nạp các thư mục ghim (Pinned Folders) đa vị trí bền vững qua PinnedStorageFolderStore
+            var pinned = PinnedStorageFolderStore.Instance.GetAllPinnedPaths();
             var addedPinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var p in pinned)
+            foreach (var rawPath in pinned)
             {
-                if (string.IsNullOrWhiteSpace(p) || !Directory.Exists(p) || addedPinned.Contains(p)) continue;
-                addedPinned.Add(p);
+                if (string.IsNullOrWhiteSpace(rawPath)) continue;
+                string resolvedPath = PinnedStorageFolderStore.ResolvePath(rawPath);
+                if (addedPinned.Contains(resolvedPath) || addedPinned.Contains(rawPath)) continue;
+                addedPinned.Add(resolvedPath);
+                addedPinned.Add(rawPath);
 
-                string name = Path.GetFileName(p.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                if (string.IsNullOrWhiteSpace(name)) name = p;
+                bool exists = Directory.Exists(resolvedPath);
+                string name = Path.GetFileName(resolvedPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrWhiteSpace(name)) name = Path.GetFileName(rawPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrWhiteSpace(name)) name = resolvedPath;
 
-                string icon = "📌";
-                string color = "#A78BFA";
-                if (string.Equals(p, downloadsPath, StringComparison.OrdinalIgnoreCase))
+                string icon = exists ? "📌" : "📌⚠️";
+                string color = exists ? "#A78BFA" : "#F59E0B";
+                string displayTitle = exists ? name : $"{name} (Chưa kết nối)";
+
+                if (string.Equals(resolvedPath, downloadsPath, StringComparison.OrdinalIgnoreCase))
                 {
                     icon = "📥";
                     color = "#38BDF8";
                 }
-                else if (string.Equals(p, comicDownloadsPath, StringComparison.OrdinalIgnoreCase))
+                else if (string.Equals(resolvedPath, comicDownloadsPath, StringComparison.OrdinalIgnoreCase))
                 {
                     icon = "📚";
                     color = "#F59E0B";
@@ -1444,8 +1458,8 @@ public partial class LibraryViewModel : ViewModelBase
                 StorageItems.Add(new StorageItemModel
                 {
                     Type = StorageItemType.PinnedFolder,
-                    Title = name,
-                    Path = p,
+                    Title = displayTitle,
+                    Path = exists ? resolvedPath : rawPath,
                     IconText = icon,
                     IconColor = color
                 });
@@ -1479,16 +1493,44 @@ public partial class LibraryViewModel : ViewModelBase
             targetDir = Path.GetDirectoryName(targetDir) ?? targetDir;
         }
 
-        if (Directory.Exists(targetDir))
+        // Tự động giải quyết đường dẫn thông minh
+        string resolved = PinnedStorageFolderStore.ResolvePath(targetDir);
+        if (Directory.Exists(resolved))
         {
-            CurrentDirectoryPath = targetDir;
-            LoadDirectory(targetDir);
+            CurrentDirectoryPath = resolved;
+            LoadDirectory(resolved);
             SelectSubTab("Directory");
+            return;
         }
-        else
+
+        // Nếu thư mục đã pin chưa kết nối, mở picker cho người dùng chọn lại đường dẫn mới
+        StatusMessage = $"⚠️ Thư mục '{item.Title}' chưa kết nối hoặc đã đổi vị trí. Đang mở cửa sổ chọn lại thư mục...";
+        try
         {
-            StatusMessage = $"⚠️ Đường dẫn không tồn tại: {item.Path}";
+            var topLevel = GetTopLevel();
+            if (topLevel?.StorageProvider != null)
+            {
+                var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
+                {
+                    Title = $"Chọn thư mục mới thay thế cho '{item.Title}'",
+                    AllowMultiple = false
+                });
+
+                if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } newLocalPath && Directory.Exists(newLocalPath))
+                {
+                    PinnedStorageFolderStore.Instance.UpdatePin(item.Path, newLocalPath);
+                    StatusMessage = $"✅ Đã cập nhật vị trí mới cho '{item.Title}'!";
+                    LoadStorageItems();
+                    CurrentDirectoryPath = newLocalPath;
+                    LoadDirectory(newLocalPath);
+                    SelectSubTab("Directory");
+                    return;
+                }
+            }
         }
+        catch { }
+
+        StatusMessage = $"⚠️ Đường dẫn không khả dụng: {item.Path}";
     }
 
     [RelayCommand]
@@ -2003,6 +2045,142 @@ public partial class LibraryViewModel : ViewModelBase
     public void ToggleDirectoryViewMode()
     {
         IsDirectoryGridView = !IsDirectoryGridView;
+    }
+
+    // --- Windows Explorer Mode: Rename (F2) & Delete (Del) ---
+    [ObservableProperty]
+    private bool _isRenamePopupOpen;
+
+    [ObservableProperty]
+    private string _renameItemOldName = string.Empty;
+
+    [ObservableProperty]
+    private string _renameItemNewName = string.Empty;
+
+    [ObservableProperty]
+    private string _renameItemFullPath = string.Empty;
+
+    [ObservableProperty]
+    private bool _isDeleteConfirmPopupOpen;
+
+    [ObservableProperty]
+    private string _deleteConfirmMessage = string.Empty;
+
+    private List<DirectoryItemModel> _itemsPendingDelete = new();
+
+    public void RequestRenameSelectedItem()
+    {
+        var selected = DirectoryItems.FirstOrDefault(x => x.IsSelected);
+        if (selected == null)
+        {
+            StatusMessage = "⚠️ Vui lòng chọn một mục để đổi tên (F2).";
+            return;
+        }
+
+        RenameItemFullPath = selected.FullPath;
+        RenameItemOldName = selected.Name;
+        RenameItemNewName = selected.Name;
+        IsRenamePopupOpen = true;
+    }
+
+    [RelayCommand]
+    public void ConfirmRename()
+    {
+        IsRenamePopupOpen = false;
+        if (string.IsNullOrWhiteSpace(RenameItemNewName) || string.Equals(RenameItemOldName, RenameItemNewName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            string? parentDir = Path.GetDirectoryName(RenameItemFullPath);
+            if (string.IsNullOrEmpty(parentDir)) return;
+            string newPath = Path.Combine(parentDir, RenameItemNewName.Trim());
+
+            if (File.Exists(RenameItemFullPath))
+            {
+                File.Move(RenameItemFullPath, newPath);
+            }
+            else if (Directory.Exists(RenameItemFullPath))
+            {
+                Directory.Move(RenameItemFullPath, newPath);
+            }
+
+            StatusMessage = $"✅ Đã đổi tên thành công: '{RenameItemNewName}'";
+            LoadDirectory(CurrentDirectoryPath);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"❌ Lỗi khi đổi tên: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    public void CancelRename()
+    {
+        IsRenamePopupOpen = false;
+    }
+
+    public void RequestDeleteSelectedItems()
+    {
+        var selectedList = DirectoryItems.Where(x => x.IsSelected).ToList();
+        if (selectedList.Count == 0)
+        {
+            StatusMessage = "⚠️ Vui lòng chọn mục cần xóa (phím Del).";
+            return;
+        }
+
+        _itemsPendingDelete = selectedList;
+        if (selectedList.Count == 1)
+        {
+            DeleteConfirmMessage = $"Bạn có chắc chắn muốn xóa '{selectedList[0].Name}' không?";
+        }
+        else
+        {
+            DeleteConfirmMessage = $"Bạn có chắc chắn muốn xóa {selectedList.Count} mục đã chọn không?";
+        }
+        IsDeleteConfirmPopupOpen = true;
+    }
+
+    [RelayCommand]
+    public void ConfirmDeleteSelected()
+    {
+        IsDeleteConfirmPopupOpen = false;
+        if (_itemsPendingDelete.Count == 0) return;
+
+        int successCount = 0;
+        foreach (var item in _itemsPendingDelete)
+        {
+            try
+            {
+                if (item.IsFolder && Directory.Exists(item.FullPath))
+                {
+                    Directory.Delete(item.FullPath, recursive: true);
+                    successCount++;
+                }
+                else if (File.Exists(item.FullPath))
+                {
+                    File.Delete(item.FullPath);
+                    successCount++;
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"⚠️ Lỗi xóa '{item.Name}': {ex.Message}";
+            }
+        }
+
+        StatusMessage = $"🗑️ Đã xóa thành công {successCount} mục.";
+        _itemsPendingDelete.Clear();
+        LoadDirectory(CurrentDirectoryPath);
+    }
+
+    [RelayCommand]
+    public void CancelDeleteSelected()
+    {
+        IsDeleteConfirmPopupOpen = false;
+        _itemsPendingDelete.Clear();
     }
 
     [RelayCommand]

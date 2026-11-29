@@ -153,6 +153,9 @@ public class VideoPlayerActivity : AvaloniaActivity
 
         BindOrRestorePlayerSession(Intent);
         ApplyImmersiveFullScreen(true);
+
+        // Gắn nút Xoay Màn Hình nổi góc dưới cùng bên phải cạnh nút Back Android
+        AndroidFloatingRotateHelper.Attach(this);
     }
 
     protected override void OnNewIntent(Intent? intent)

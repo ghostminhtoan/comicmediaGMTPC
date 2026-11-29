@@ -243,6 +243,9 @@ public class ComicReaderActivity : AvaloniaActivity
             ApplyDisplaySettings(_subscribedVm.IsAutoSystemBrightness, _subscribedVm.SystemBrightnessPercent, _subscribedVm.IsKeepScreenOn);
         }
         UpdateEdgeGestureExclusion(true);
+
+        // Gắn nút Xoay Màn Hình nổi góc dưới cùng bên phải cạnh nút Back Android
+        AndroidFloatingRotateHelper.Attach(this);
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -280,6 +283,9 @@ public class ComicReaderActivity : AvaloniaActivity
             ApplyDisplaySettings(_subscribedVm.IsAutoSystemBrightness, _subscribedVm.SystemBrightnessPercent, _subscribedVm.IsKeepScreenOn);
         }
         UpdateEdgeGestureExclusion(true);
+
+        // Gắn nút Xoay Màn Hình nổi góc dưới cùng bên phải cạnh nút Back Android
+        AndroidFloatingRotateHelper.Attach(this);
     }
 
     private void ApplyOrientationMode(int mode)

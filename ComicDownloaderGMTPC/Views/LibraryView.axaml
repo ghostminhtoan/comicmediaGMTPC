@@ -57,10 +57,27 @@
                         <Button Command="{Binding ScanLibraryCommand}"
                                 IsEnabled="{Binding !IsScanning}"
                                 Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
-                                Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,0,2"
+                                Padding="7,3" Height="28" CornerRadius="5" Margin="0,0,4,2"
                                 ToolTip.Tip="Quét lại thư viện truyện">
                             <TextBlock Text="🔄 Quét" FontSize="10.5" VerticalAlignment="Center" />
                         </Button>
+
+                        <!-- Ô TÌM KIẾM NHANH TRONG THƯ VIỆN -->
+                        <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="5" Height="28" Margin="0,0,0,2" Padding="6,0">
+                            <Grid ColumnDefinitions="Auto, *, Auto" VerticalAlignment="Center">
+                                <TextBlock Grid.Column="0" Text="🔍" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <TextBox Grid.Column="1" Text="{Binding SearchQuery, Mode=TwoWay}"
+                                         PlaceholderText="Tìm kiếm thư mục / file..."
+                                         Background="Transparent" BorderThickness="0"
+                                         Foreground="#F8FAFC" FontSize="11" Width="140" Padding="0,2" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" Command="{Binding ClearSearchQueryCommand}"
+                                        IsVisible="{Binding SearchQuery, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        Background="Transparent" BorderThickness="0" Padding="0" Margin="2,0,0,0" Width="16" Height="16"
+                                        ToolTip.Tip="Xóa từ khóa tìm kiếm">
+                                    <TextBlock Text="✕" FontSize="10" Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Button>
+                            </Grid>
+                        </Border>
                     </WrapPanel>
 
                     <!-- Hàng 2: Cụm nút chức năng tiện ích -->
@@ -339,11 +356,15 @@
                     <Border Grid.Row="3" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="4">
                         <Panel>
                             <!-- 1. CHẾ ĐỘ DANH SÁCH (THUMBNAIL LIST - CHUẨN ẢNH 1 COMIC SCREEN, XEM TRỌN VẸN FULL TÊN) -->
-                            <ListBox ItemsSource="{Binding DirectoryItems}"
+                            <ListBox x:Name="DirectoryListBox"
+                                     ItemsSource="{Binding DirectoryItems}"
                                      IsVisible="{Binding IsDirectoryListView}"
                                      SelectionMode="Single"
                                      Background="Transparent"
-                                     BorderThickness="0">
+                                     BorderThickness="0"
+                                     Focusable="True"
+                                     KeyDown="OnDirectoryKeyDown"
+                                     TextInput="OnDirectoryTextInput">
                                 <ListBox.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <VirtualizingStackPanel Orientation="Vertical" />
@@ -368,10 +389,14 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:DirectoryItemModel">
                                         <!-- Dùng Border thay Button để chống mất ContextMenu khi Hold rồi buông tay trên Android -->
-                                        <Border Background="#131C31" BorderBrush="#1E293B" BorderThickness="0,0,0,1"
+                                        <!-- Hỗ trợ Windows Explorer: Single click chọn (Ctrl/Shift), Double click mở -->
+                                        <Border Background="{Binding ItemBackground}"
+                                                BorderBrush="{Binding ItemBorderBrush}"
+                                                BorderThickness="1"
                                                 CornerRadius="4" Padding="8,6" HorizontalAlignment="Stretch"
                                                 Cursor="Hand"
                                                 Tapped="OnDirectoryItemTapped"
+                                                DoubleTapped="OnDirectoryItemDoubleTapped"
                                                 PointerPressed="OnDirectoryItemPointerPressed"
                                                 PointerMoved="OnDirectoryItemPointerMoved"
                                                 PointerReleased="OnDirectoryItemPointerReleased">
@@ -487,9 +512,12 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:DirectoryItemModel">
                                             <Border Width="114" Height="170" Margin="4" Padding="0"
-                                                    Background="#131C31" BorderBrush="#1E293B" BorderThickness="1"
+                                                    Background="{Binding ItemBackground}"
+                                                    BorderBrush="{Binding ItemBorderBrush}"
+                                                    BorderThickness="1.5"
                                                     CornerRadius="6" ClipToBounds="True" Cursor="Hand"
                                                     Tapped="OnDirectoryItemTapped"
+                                                    DoubleTapped="OnDirectoryItemDoubleTapped"
                                                     PointerPressed="OnDirectoryItemPointerPressed"
                                                     PointerReleased="OnDirectoryItemPointerReleased">
                                                 <Border.ContextMenu>
@@ -896,47 +924,46 @@
                                                 </ContextMenu>
                                             </Border.ContextMenu>
                                             <Grid RowDefinitions="Auto, Auto">
-                                                <!-- HÀNG 0: THUMBNAIL VÀ TIÊU ĐỀ VIDEO (WRAP ĐẦY ĐỦ, KHÔNG CỤT CHỮ) -->
+                                                <!-- HÀNG 0: THUMBNAIL VÀ THÔNG TIN VIDEO (WRAP ĐẦY ĐỦ 2 DÒNG, STATUS RÕ RÀNG, KHÔNG OVERLAP) -->
                                                 <Grid Grid.Row="0" ColumnDefinitions="Auto, *">
                                                     <!-- Thumbnail Video -->
-                                                    <Border Grid.Column="0" Width="76" Height="48" CornerRadius="4"
-                                                            Background="#0B132B" ClipToBounds="True" Margin="0,0,10,0" VerticalAlignment="Top">
+                                                    <Border Grid.Column="0" Width="82" Height="52" CornerRadius="6"
+                                                            Background="#0B132B" ClipToBounds="True" Margin="0,0,10,0" VerticalAlignment="Center">
                                                         <Grid>
                                                             <Image Source="{Binding Poster}" Stretch="UniformToFill"
                                                                    IsVisible="{Binding Poster, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                                            <TextBlock Text="🎬" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                            <TextBlock Text="🎬" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                        IsVisible="{Binding Poster, Converter={x:Static ObjectConverters.IsNull}}" />
                                                         </Grid>
                                                     </Border>
 
-                                                    <!-- Thông tin Video (Wrap tên 2 dòng, status hiển thị rõ nét) -->
-                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC"
-                                                                   TextWrapping="Wrap" MaxLines="2" LineHeight="15"
+                                                    <!-- Thông tin Video (Wrap tên 2 dòng, status hiển thị rõ nét không bị che) -->
+                                                    <Grid Grid.Column="1" RowDefinitions="Auto, Auto, Auto" VerticalAlignment="Center">
+                                                        <TextBlock Grid.Row="0" Text="{Binding Title}" FontSize="12.5" FontWeight="Bold" Foreground="#F8FAFC"
+                                                                   TextWrapping="Wrap" MaxLines="2" LineHeight="16"
                                                                    ToolTip.Tip="{Binding FilePath}" />
-                                                        <TextBlock Text="{Binding LastWatchedDateText, StringFormat='🕒 Đã xem: {0}'}"
-                                                                   FontSize="10" Foreground="#94A3B8"
+                                                        <TextBlock Grid.Row="1" Text="{Binding LastWatchedDateText, StringFormat='🕒 Đã xem: {0}'}"
+                                                                   FontSize="10.5" Foreground="#94A3B8" Margin="0,2,0,0"
                                                                    TextTrimming="CharacterEllipsis" />
-                                                    </StackPanel>
+                                                        <TextBlock Grid.Row="2" Text="{Binding ProgressText}"
+                                                                   FontSize="10.5" FontWeight="Bold" Foreground="#FDE047" Margin="0,2,0,0" />
+                                                    </Grid>
                                                 </Grid>
 
-                                                <!-- HÀNG 1: TIẾN ĐỘ XEM VÀ CỤM NÚT THAO TÁC (TÁCH BIỆT, KHÔNG CHỒNG LẤN ẢNH BÌA) -->
-                                                <Grid Grid.Row="1" ColumnDefinitions="*, Auto" Margin="0,6,0,0">
+                                                <!-- HÀNG 1: THANH TIẾN ĐỘ VÀ CỤM NÚT THAO TÁC (TÁCH BIỆT HOÀN TOÀN, KHÔNG CHỒNG LẤN) -->
+                                                <Grid Grid.Row="1" ColumnDefinitions="*, Auto" Margin="0,6,0,0" VerticalAlignment="Center">
                                                     <!-- Thanh tiến độ xem video -->
-                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3" Margin="0,0,10,0">
-                                                        <TextBlock Text="{Binding ProgressText}"
-                                                                   FontSize="10" FontWeight="Bold" Foreground="#FDE047" />
-                                                        <ProgressBar Value="{Binding ProgressPercent}" Minimum="0" Maximum="100"
-                                                                     Height="4" CornerRadius="2" Foreground="#38BDF8" Background="#334155" />
-                                                    </StackPanel>
+                                                    <ProgressBar Grid.Column="0" Value="{Binding ProgressPercent}" Minimum="0" Maximum="100"
+                                                                 Height="5" CornerRadius="2.5" Foreground="#38BDF8" Background="#334155"
+                                                                 VerticalAlignment="Center" Margin="0,0,10,0" />
 
                                                     <!-- Các nút thao tác -->
-                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                         <!-- Nút ▶ Xem tiếp -->
                                                         <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).PlayVideoHistoryItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
-                                                                Padding="8,3" Height="26" CornerRadius="4">
+                                                                Padding="8,4" Height="26" CornerRadius="4">
                                                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                                 <TextBlock Text="▶" FontSize="9.5" VerticalAlignment="Center" />
                                                                 <TextBlock Text="Xem tiếp" FontSize="10.5" VerticalAlignment="Center" />
@@ -1759,6 +1786,61 @@
                     </Border>
                 </Border>
             </Panel>
+        </Border>
+
+        <!-- ========================================================================= -->
+        <!-- POPUP ĐỔI TÊN ITEM (F2 - CHUẨN WINDOWS EXPLORER)                          -->
+        <!-- ========================================================================= -->
+        <Border IsVisible="{Binding IsRenamePopupOpen}"
+                Background="#B0000000" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ZIndex="100">
+            <Border Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="1.5"
+                    CornerRadius="10" Padding="18,16" Width="360"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BoxShadow="0 10 30 4 #C0000000">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="✏️ ĐỔI TÊN (RENAME)" FontSize="14" FontWeight="Bold" Foreground="#38BDF8" />
+                    <TextBlock Text="Nhập tên mới cho tệp hoặc thư mục:" FontSize="12" Foreground="#94A3B8" />
+                    <TextBox Text="{Binding RenameItemNewName, Mode=TwoWay}"
+                             Background="#1E293B" BorderBrush="#334155" BorderThickness="1"
+                             Foreground="#F8FAFC" FontSize="13" CornerRadius="6" Padding="8,6" />
+                    <Grid ColumnDefinitions="*, *" ColumnSpacing="10" Margin="0,4,0,0">
+                        <Button Grid.Column="0" Command="{Binding CancelRenameCommand}"
+                                Background="#1E293B" Foreground="#94A3B8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Padding="0,8" CornerRadius="6" Content="Hủy (Esc)" />
+                        <Button Grid.Column="1" Command="{Binding ConfirmRenameCommand}"
+                                Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Padding="0,8" CornerRadius="6" Content="Đổi tên (Enter)" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- ========================================================================= -->
+        <!-- POPUP XÁC NHẬN XÓA ITEM (DEL - CHUẨN WINDOWS EXPLORER)                    -->
+        <!-- ========================================================================= -->
+        <Border IsVisible="{Binding IsDeleteConfirmPopupOpen}"
+                Background="#B0000000" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ZIndex="100">
+            <Border Background="#0F172A" BorderBrush="#EF4444" BorderThickness="1.5"
+                    CornerRadius="10" Padding="18,16" Width="380"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BoxShadow="0 10 30 4 #C0000000">
+                <StackPanel Spacing="12">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="⚠️" FontSize="18" VerticalAlignment="Center" />
+                        <TextBlock Text="XÁC NHẬN XÓA (DELETE)" FontSize="14" FontWeight="Bold" Foreground="#EF4444" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding DeleteConfirmMessage}" FontSize="12.5" Foreground="#F8FAFC" TextWrapping="Wrap" />
+                    <TextBlock Text="Các mục đã xóa sẽ không thể phục hồi từ thư mục này." FontSize="11" Foreground="#94A3B8" />
+                    <Grid ColumnDefinitions="*, *" ColumnSpacing="10" Margin="0,6,0,0">
+                        <Button Grid.Column="0" Command="{Binding CancelDeleteSelectedCommand}"
+                                Background="#1E293B" Foreground="#94A3B8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Padding="0,8" CornerRadius="6" Content="Hủy" />
+                        <Button Grid.Column="1" Command="{Binding ConfirmDeleteSelectedCommand}"
+                                Background="#DC2626" Foreground="#FFFFFF" FontWeight="Bold" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Padding="0,8" CornerRadius="6" Content="Xóa vĩnh viễn" />
+                    </Grid>
+                </StackPanel>
+            </Border>
         </Border>
     </Grid>
 </UserControl>

@@ -1986,6 +1986,9 @@ public class MainActivity : AvaloniaMainActivity
             // Đảm bảo MainActivity luôn phục hồi xoay tự do theo cảm biến hệ thống (Unspecified)
             // Khắc phục triệt để lỗi khi thoát video player màn hình vẫn bị kẹt ở hướng xoay ngang
             RequestedOrientation = global::Android.Content.PM.ScreenOrientation.Unspecified;
+
+            // Gắn nút Xoay Màn Hình nổi góc dưới cùng bên phải cạnh nút Back Android
+            AndroidFloatingRotateHelper.Attach(this);
         }
         catch { }
 

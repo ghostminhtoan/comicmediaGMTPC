@@ -51,13 +51,13 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
 
     public bool IsVideoTopControlsVisible => !IsVideoTrueFullScreen || IsVideoControlsVisible;
 
-    // --- Dynamic System Insets (Margin Top & Bottom tự động neo theo Android Window Insets) ---
+    // --- Dynamic System Insets (Margin Top & Bottom tự động neo theo Android Window Insets, tối thiểu 40px tránh che nút) ---
 
     [ObservableProperty]
-    private Thickness _topControlsMargin = new Thickness(0, 0, 0, 0);
+    private Thickness _topControlsMargin = OperatingSystem.IsAndroid() ? new Thickness(0, 40, 0, 0) : new Thickness(0, 0, 0, 0);
 
     [ObservableProperty]
-    private Thickness _bottomControlsMargin = new Thickness(0, 0, 0, 10);
+    private Thickness _bottomControlsMargin = OperatingSystem.IsAndroid() ? new Thickness(0, 0, 0, 40) : new Thickness(0, 0, 0, 10);
 
     [ObservableProperty]
     private bool _isLandscape = false;
@@ -65,19 +65,26 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     /// <summary>
     /// Cập nhật Insets từ hệ thống Android (đã quy đổi sang Device Independent Pixels DIP).
     /// Giúp thanh điều khiển neo sát viền màn hình nhưng không bị che bởi Navigation Bar (Recent/Home/Back) hay Status Bar.
+    /// Đảm bảo dời Top xuống ít nhất 40px và Bottom lên ít nhất 40px trên Android theo đúng yêu cầu người dùng.
     /// </summary>
     public void UpdateSystemInsets(double topDip, double bottomDip, double leftDip, double rightDip, bool isLandscape)
     {
         IsLandscape = isLandscape;
+        double minTop = OperatingSystem.IsAndroid() ? 40.0 : 0.0;
+        double minBottom = OperatingSystem.IsAndroid() ? 40.0 : 10.0;
+
+        double finalTop = Math.Max(topDip, minTop);
+        double finalBottom = Math.Max(bottomDip, minBottom);
+
         if (isLandscape)
         {
-            TopControlsMargin = new Thickness(Math.Max(leftDip, 0), Math.Max(topDip, 0), Math.Max(rightDip, 0), 0);
-            BottomControlsMargin = new Thickness(Math.Max(leftDip, 0), 0, Math.Max(rightDip, 0), Math.Max(bottomDip, 0));
+            TopControlsMargin = new Thickness(Math.Max(leftDip, 0), finalTop, Math.Max(rightDip, 0), 0);
+            BottomControlsMargin = new Thickness(Math.Max(leftDip, 0), 0, Math.Max(rightDip, 0), finalBottom);
         }
         else
         {
-            TopControlsMargin = new Thickness(0, Math.Max(topDip, 0), 0, 0);
-            BottomControlsMargin = new Thickness(0, 0, 0, Math.Max(bottomDip, 0));
+            TopControlsMargin = new Thickness(0, finalTop, 0, 0);
+            BottomControlsMargin = new Thickness(0, 0, 0, finalBottom);
         }
         OnPropertyChanged(nameof(TopControlsMargin));
         OnPropertyChanged(nameof(BottomControlsMargin));
@@ -745,10 +752,15 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     [ObservableProperty]
     private bool _isQuickActionsExpanded = false;
 
+    public string QuickActionsExpandIcon => IsQuickActionsExpanded ? "❮" : "❯";
+    public string QuickActionsExpandTooltip => IsQuickActionsExpanded ? "Thu gọn thanh công cụ" : "Mở rộng tính năng (xuống hàng dưới, không cần vuốt)";
+
     [RelayCommand]
     public void ToggleQuickActionsExpand()
     {
         IsQuickActionsExpanded = !IsQuickActionsExpanded;
+        OnPropertyChanged(nameof(QuickActionsExpandIcon));
+        OnPropertyChanged(nameof(QuickActionsExpandTooltip));
     }
 
     [ObservableProperty]
