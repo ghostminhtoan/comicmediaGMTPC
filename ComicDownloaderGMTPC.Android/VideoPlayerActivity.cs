@@ -80,6 +80,11 @@ public class VideoPlayerActivity : AvaloniaActivity
 
     public static VideoPlayerActivity? CurrentInstance { get; private set; }
 
+    /// <summary>
+    /// Lưu giữ thông tin phiên video đang phát gần nhất để khôi phục ngay lập tức khi tắt/bật lại màn hình.
+    /// </summary>
+    public static (string Path, string Title, long PositionMs)? LastActiveSession { get; private set; }
+
     private SharedVideoPlayerControl? _playerControl;
     private SharedVideoPlayerViewModel? _subscribedVm;
     private ScreenOffReceiver? _screenOffReceiver;
@@ -132,6 +137,12 @@ public class VideoPlayerActivity : AvaloniaActivity
 
         SharedVideoPlayerService.AndroidSetOrientationMode = ApplyOrientationMode;
 
+        // Đăng ký đồng bộ SystemBars (giờ, pin, wifi) chuẩn MX Player theo thanh công cụ
+        SharedVideoPlayerViewModel.AndroidControlsVisibilityChanged = (showTools) =>
+        {
+            RunOnUiThread(() => ApplySystemBarsVisibility(showTools));
+        };
+
         // Đăng ký lắng nghe sự kiện tắt màn hình (ActionScreenOff) -> Tự động dừng nếu tắt phát nền
         try
         {
@@ -151,11 +162,30 @@ public class VideoPlayerActivity : AvaloniaActivity
         }
         catch { }
 
-        BindOrRestorePlayerSession(Intent);
-        ApplyImmersiveFullScreen(true);
+        BindOrRestorePlayerSession(Intent, savedInstanceState);
+        ApplySystemBarsVisibility(_subscribedVm?.IsVideoControlsVisible ?? true);
 
         // Gắn nút Xoay Màn Hình nổi góc dưới cùng bên phải cạnh nút Back Android
         AndroidFloatingRotateHelper.Attach(this);
+    }
+
+    protected override void OnSaveInstanceState(Bundle outState)
+    {
+        base.OnSaveInstanceState(outState);
+        try
+        {
+            string? path = _subscribedVm?.PlayingVideoPath ?? LastActiveSession?.Path;
+            string? title = _subscribedVm?.PlayingVideoTitle ?? LastActiveSession?.Title;
+            long posMs = _subscribedVm?.VideoCurrentPlaybackMs ?? LastActiveSession?.PositionMs ?? 0;
+
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                outState.PutString(ExtraVideoPath, path);
+                outState.PutString(ExtraVideoTitle, title ?? string.Empty);
+                outState.PutLong("video_pos_ms", posMs);
+            }
+        }
+        catch { }
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -164,7 +194,7 @@ public class VideoPlayerActivity : AvaloniaActivity
         _isClosingTask = false;
         Intent = intent;
         BindOrRestorePlayerSession(intent);
-        ApplyImmersiveFullScreen(true);
+        ApplySystemBarsVisibility(_subscribedVm?.IsVideoControlsVisible ?? true);
     }
 
     protected override void OnResume()
@@ -180,13 +210,22 @@ public class VideoPlayerActivity : AvaloniaActivity
         {
             BindOrRestorePlayerSession(Intent);
         }
-        ApplyImmersiveFullScreen(true);
+        ApplySystemBarsVisibility(_subscribedVm?.IsVideoControlsVisible ?? true);
 
         try
         {
             ApplyInsets(Window?.DecorView?.RootWindowInsets);
         }
         catch { }
+    }
+
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus)
+        {
+            ApplySystemBarsVisibility(_subscribedVm?.IsVideoControlsVisible ?? true);
+        }
     }
 
     protected override void OnStop()
@@ -257,17 +296,34 @@ public class VideoPlayerActivity : AvaloniaActivity
         }
     }
 
-    private void BindOrRestorePlayerSession(Intent? intent)
+    private void BindOrRestorePlayerSession(Intent? intent, Bundle? savedInstanceState = null)
     {
-        // 1. Nếu mở từ Thư viện qua SharedVideoPlayerService
+        // 1. Nếu mở từ Thư viện qua SharedVideoPlayerService và VM còn sống
         var activeVm = SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel;
-        if (activeVm != null)
+        if (activeVm != null && !string.IsNullOrWhiteSpace(activeVm.PlayingVideoPath))
         {
             AttachViewModel(activeVm);
             return;
         }
 
-        // 2. Nếu mở trực tiếp từ Intent File Manager / ActionView / ActionSend
+        // 2. Khôi phục từ savedInstanceState khi Android recreate Activity (sau tắt màn hình hoặc xoay)
+        if (savedInstanceState != null)
+        {
+            string? savedPath = savedInstanceState.GetString(ExtraVideoPath);
+            string? savedTitle = savedInstanceState.GetString(ExtraVideoTitle);
+            long savedPos = savedInstanceState.GetLong("video_pos_ms", 0);
+
+            if (!string.IsNullOrWhiteSpace(savedPath) && File.Exists(savedPath))
+            {
+                var vm = new SharedVideoPlayerViewModel();
+                SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = vm;
+                AttachViewModel(vm);
+                _ = vm.PlayVideoAsync(savedPath, savedTitle, savedPos > 0 ? savedPos : -1);
+                return;
+            }
+        }
+
+        // 3. Nếu mở trực tiếp từ Intent File Manager / ActionView / ActionSend
         if (intent != null)
         {
             string? action = intent.Action;
@@ -289,7 +345,17 @@ public class VideoPlayerActivity : AvaloniaActivity
             }
         }
 
-        // 3. Fallback: khôi phục video gần nhất trong VideoHistory
+        // 4. Khôi phục từ LastActiveSession (giữ phiên khi tắt màn hình giống đọc truyện)
+        if (LastActiveSession.HasValue && !string.IsNullOrWhiteSpace(LastActiveSession.Value.Path) && File.Exists(LastActiveSession.Value.Path))
+        {
+            var vm = new SharedVideoPlayerViewModel();
+            SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = vm;
+            AttachViewModel(vm);
+            _ = vm.PlayVideoAsync(LastActiveSession.Value.Path, LastActiveSession.Value.Title, LastActiveSession.Value.PositionMs);
+            return;
+        }
+
+        // 5. Fallback cuối cùng: khôi phục video gần nhất trong VideoHistory
         try
         {
             var historyItem = VideoHistoryStore.Instance.GetAll().FirstOrDefault(h => File.Exists(h.FilePath));
@@ -379,7 +445,7 @@ public class VideoPlayerActivity : AvaloniaActivity
             };
             vm.RequestFullScreenChanged = isFs =>
             {
-                RunOnUiThread(() => ApplyImmersiveFullScreen(isFs));
+                RunOnUiThread(() => ApplySystemBarsVisibility(!isFs));
             };
 
             try
@@ -412,14 +478,19 @@ public class VideoPlayerActivity : AvaloniaActivity
         base.OnConfigurationChanged(newConfig);
         try
         {
-            ApplyImmersiveFullScreen(_subscribedVm?.IsVideoTrueFullScreen ?? false);
+            ApplySystemBarsVisibility(_subscribedVm?.IsVideoControlsVisible ?? true);
             ApplyInsets(Window?.DecorView?.RootWindowInsets);
         }
         catch { }
     }
 
 #pragma warning disable CA1422, CS0618
-    private void ApplyImmersiveFullScreen(bool fullScreen)
+    /// <summary>
+    /// Đồng bộ hiển thị SystemBars chuẩn xác như MX Player:
+    /// - Navigation Bar (Recent, Home, Back): LUÔN LUÔN HIỂN THỊ để thao tác tức thì.
+    /// - Status Bar (Giờ, pin, wifi): Ẩn khi ẩn toolbar (Hide tools), Hiện khi hiện toolbar (Show tools).
+    /// </summary>
+    private void ApplySystemBarsVisibility(bool showTools)
     {
         try
         {
@@ -432,16 +503,18 @@ public class VideoPlayerActivity : AvaloniaActivity
                 var controller = window.InsetsController;
                 if (controller != null)
                 {
-                    if (fullScreen)
+                    // 1. Navigation Bar (Home, Recent, Back): LUÔN LUÔN HIỂN THỊ
+                    controller.Show(WindowInsets.Type.NavigationBars());
+
+                    // 2. Status Bar: Ẩn khi hide tools, Hiện khi show tools
+                    if (showTools)
                     {
-                        controller.Hide(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
-                        controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+                        controller.Show(WindowInsets.Type.StatusBars());
                     }
                     else
                     {
-                        controller.Show(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
-                        controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowBarsByTouch;
-                        try { RequestedOrientation = ScreenOrientation.Unspecified; } catch { }
+                        controller.Hide(WindowInsets.Type.StatusBars());
+                        controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
                     }
                 }
             }
@@ -450,22 +523,20 @@ public class VideoPlayerActivity : AvaloniaActivity
                 var decorView = window.DecorView;
                 if (decorView != null)
                 {
-                    if (fullScreen)
+                    if (showTools)
                     {
+                        // Show tools: Hiện Status Bar (giờ, pin), giữ Navigation Bar
                         decorView.SystemUiVisibility = (StatusBarVisibility)(
-                            SystemUiFlags.ImmersiveSticky |
-                            SystemUiFlags.Fullscreen |
-                            SystemUiFlags.HideNavigation |
                             SystemUiFlags.LayoutStable |
-                            SystemUiFlags.LayoutFullscreen |
-                            SystemUiFlags.LayoutHideNavigation);
+                            SystemUiFlags.LayoutFullscreen);
                     }
                     else
                     {
+                        // Hide tools: Ẩn Status Bar (Fullscreen), giữ Navigation Bar
                         decorView.SystemUiVisibility = (StatusBarVisibility)(
+                            SystemUiFlags.Fullscreen |
                             SystemUiFlags.LayoutStable |
-                            SystemUiFlags.LayoutFullscreen |
-                            SystemUiFlags.LayoutHideNavigation);
+                            SystemUiFlags.LayoutFullscreen);
                     }
                 }
             }
@@ -518,6 +589,9 @@ public class VideoPlayerActivity : AvaloniaActivity
                 {
                     try { vm.StopVideo(); } catch { }
                 }
+
+                // Xóa session khi người dùng chủ động đóng player
+                LastActiveSession = null;
                 SharedVideoPlaybackEngine.Instance.Stop();
 
                 FinishAndRemoveTask();
@@ -537,6 +611,7 @@ public class VideoPlayerActivity : AvaloniaActivity
         {
             if (_subscribedVm != null && !string.IsNullOrWhiteSpace(_subscribedVm.PlayingVideoPath))
             {
+                LastActiveSession = (_subscribedVm.PlayingVideoPath, _subscribedVm.PlayingVideoTitle, _subscribedVm.VideoCurrentPlaybackMs);
                 VideoHistoryStore.Instance.AddOrUpdate(
                     _subscribedVm.PlayingVideoPath,
                     _subscribedVm.PlayingVideoTitle,
@@ -561,7 +636,14 @@ public class VideoPlayerActivity : AvaloniaActivity
             {
                 CurrentInstance = null;
             }
-            SharedVideoPlaybackEngine.Instance.Stop();
+
+            // CHỈ DỪNG VÀ HỦY ENGINE KHI NGƯỜI DÙNG THỰC SỰ CHỦ ĐỘNG ĐÓNG PLAYER (_isClosingTask == true)
+            // Nếu do Android sleep / tắt màn hình / xoay màn hình, TUYỆT ĐỐI KHÔNG STOP để duy trì phiên video giống đọc truyện!
+            if (_isClosingTask)
+            {
+                LastActiveSession = null;
+                SharedVideoPlaybackEngine.Instance.Stop();
+            }
         }
         catch { }
     }

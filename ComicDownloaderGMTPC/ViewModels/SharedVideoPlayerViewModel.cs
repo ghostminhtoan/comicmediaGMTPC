@@ -49,6 +49,17 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsControlsAvailable))]
     private bool _isVideoControlsVisible = true;
 
+    /// <summary>
+    /// Callback đồng bộ trạng thái ẩn/hiện Controls sang Android Native Activity
+    /// Giúp ẩn/hiện Status Bar (giờ, pin, wifi) chuẩn xác như MX Player.
+    /// </summary>
+    public static Action<bool>? AndroidControlsVisibilityChanged;
+
+    partial void OnIsVideoControlsVisibleChanged(bool value)
+    {
+        AndroidControlsVisibilityChanged?.Invoke(value);
+    }
+
     public bool IsVideoTopControlsVisible => !IsVideoTrueFullScreen || IsVideoControlsVisible;
 
     // --- Dynamic System Insets (Margin Top & Bottom tự động neo theo Android Window Insets, tối thiểu 40px tránh che nút) ---
