@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using ComicDownloaderGMTPC.Models;
@@ -24,7 +25,7 @@ namespace ComicDownloaderGMTPC.ViewModels;
 public partial class SharedVideoPlayerViewModel : ObservableObject
 {
     // ==========================================
-    // TRẠNG THÁI HIỂN THỊ CƠ BẢN
+    // TRẠNG THÁI HIỂN THỊ CƠ BẢN & MARGIN NEO HỆ THỐNG
     // ==========================================
 
     [ObservableProperty]
@@ -49,6 +50,354 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     private bool _isVideoControlsVisible = true;
 
     public bool IsVideoTopControlsVisible => !IsVideoTrueFullScreen || IsVideoControlsVisible;
+
+    // --- Dynamic System Insets (Margin Top & Bottom tự động neo theo Android Window Insets) ---
+
+    [ObservableProperty]
+    private Thickness _topControlsMargin = new Thickness(0, 0, 0, 0);
+
+    [ObservableProperty]
+    private Thickness _bottomControlsMargin = new Thickness(0, 0, 0, 10);
+
+    [ObservableProperty]
+    private bool _isLandscape = false;
+
+    /// <summary>
+    /// Cập nhật Insets từ hệ thống Android (đã quy đổi sang Device Independent Pixels DIP).
+    /// Giúp thanh điều khiển neo sát viền màn hình nhưng không bị che bởi Navigation Bar (Recent/Home/Back) hay Status Bar.
+    /// </summary>
+    public void UpdateSystemInsets(double topDip, double bottomDip, double leftDip, double rightDip, bool isLandscape)
+    {
+        IsLandscape = isLandscape;
+        if (isLandscape)
+        {
+            TopControlsMargin = new Thickness(Math.Max(leftDip, 0), Math.Max(topDip, 0), Math.Max(rightDip, 0), 0);
+            BottomControlsMargin = new Thickness(Math.Max(leftDip, 0), 0, Math.Max(rightDip, 0), Math.Max(bottomDip, 0));
+        }
+        else
+        {
+            TopControlsMargin = new Thickness(0, Math.Max(topDip, 0), 0, 0);
+            BottomControlsMargin = new Thickness(0, 0, 0, Math.Max(bottomDip, 0));
+        }
+        OnPropertyChanged(nameof(TopControlsMargin));
+        OnPropertyChanged(nameof(BottomControlsMargin));
+        OnPropertyChanged(nameof(IsLandscape));
+    }
+
+    // ==========================================
+    // TÍNH NĂNG THU PHÓNG VIDEO (PINCH TO ZOOM & PAN)
+    // ==========================================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsVideoZoomed))]
+    [NotifyPropertyChangedFor(nameof(VideoZoomPercentText))]
+    private double _videoZoomScale = 1.0;
+
+    [ObservableProperty]
+    private double _videoPanOffsetX = 0.0;
+
+    [ObservableProperty]
+    private double _videoPanOffsetY = 0.0;
+
+    public bool IsVideoZoomed => VideoZoomScale > 1.02;
+    public string VideoZoomPercentText => $"{(int)Math.Round(VideoZoomScale * 100)}%";
+
+    [RelayCommand]
+    public void ResetZoom()
+    {
+        VideoZoomScale = 1.0;
+        VideoPanOffsetX = 0.0;
+        VideoPanOffsetY = 0.0;
+        OnPropertyChanged(nameof(VideoZoomScale));
+        OnPropertyChanged(nameof(VideoPanOffsetX));
+        OnPropertyChanged(nameof(VideoPanOffsetY));
+        OnPropertyChanged(nameof(IsVideoZoomed));
+        OnPropertyChanged(nameof(VideoZoomPercentText));
+        ShowVideoGestureHud("🔍", "100% (Thu phóng gốc)", 0, showProgress: false);
+    }
+
+    public void ApplyZoomDelta(double scaleFactor)
+    {
+        double newScale = Math.Clamp(VideoZoomScale * scaleFactor, 1.0, 5.0);
+        if (Math.Abs(newScale - VideoZoomScale) < 0.001) return;
+
+        VideoZoomScale = newScale;
+        if (newScale <= 1.02)
+        {
+            VideoPanOffsetX = 0;
+            VideoPanOffsetY = 0;
+        }
+        OnPropertyChanged(nameof(VideoZoomScale));
+        OnPropertyChanged(nameof(IsVideoZoomed));
+        OnPropertyChanged(nameof(VideoZoomPercentText));
+        ShowVideoGestureHud("🔍", VideoZoomPercentText, (newScale - 1.0) / 4.0, showProgress: true);
+    }
+
+    public void ApplyPanDelta(double dx, double dy)
+    {
+        if (VideoZoomScale <= 1.02) return;
+        VideoPanOffsetX += dx;
+        VideoPanOffsetY += dy;
+        OnPropertyChanged(nameof(VideoPanOffsetX));
+        OnPropertyChanged(nameof(VideoPanOffsetY));
+    }
+
+    // ==========================================
+    // MENU BA CHẤM DỌC ⋮ (MORE OPTIONS OVERLAY MENU)
+    // ==========================================
+
+    [ObservableProperty]
+    private bool _isMoreMenuPopupOpen = false;
+
+    [RelayCommand]
+    public void ToggleMoreMenuPopup()
+    {
+        IsMoreMenuPopupOpen = !IsMoreMenuPopupOpen;
+        if (IsMoreMenuPopupOpen)
+        {
+            IsPlaylistPopupOpen = false;
+            IsBookmarkListPopupOpen = false;
+            ResetVideoAutoHideTimer();
+        }
+    }
+
+    [RelayCommand]
+    public void CloseMoreMenuPopup()
+    {
+        IsMoreMenuPopupOpen = false;
+    }
+
+    // ==========================================
+    // DANH SÁCH PHÁT VIDEO (PLAYLIST / QUEUE)
+    // ==========================================
+
+    public ObservableCollection<VideoPlaylistItemModel> Playlist { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlaylistCount))]
+    [NotifyPropertyChangedFor(nameof(HasPlaylist))]
+    private int _currentPlaylistIndex = -1;
+
+    [ObservableProperty]
+    private bool _isPlaylistPopupOpen = false;
+
+    public int PlaylistCount => Playlist.Count;
+    public bool HasPlaylist => Playlist.Count > 0;
+
+    [RelayCommand]
+    public void TogglePlaylistPopup()
+    {
+        IsPlaylistPopupOpen = !IsPlaylistPopupOpen;
+        if (IsPlaylistPopupOpen)
+        {
+            IsMoreMenuPopupOpen = false;
+            IsBookmarkListPopupOpen = false;
+            ResetVideoAutoHideTimer();
+        }
+    }
+
+    [RelayCommand]
+    public void ClosePlaylistPopup()
+    {
+        IsPlaylistPopupOpen = false;
+    }
+
+    [RelayCommand]
+    public async Task PlayPlaylistItemAsync(VideoPlaylistItemModel? item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.FilePath) || !File.Exists(item.FilePath)) return;
+        IsPlaylistPopupOpen = false;
+        await PlayVideoAsync(item.FilePath, item.DisplayTitle);
+    }
+
+    [RelayCommand]
+    public void MovePlaylistItemUp(VideoPlaylistItemModel? item)
+    {
+        if (item == null) return;
+        int idx = Playlist.IndexOf(item);
+        if (idx > 0)
+        {
+            Playlist.Move(idx, idx - 1);
+            UpdateCurrentPlaylistIndex();
+        }
+    }
+
+    [RelayCommand]
+    public void MovePlaylistItemDown(VideoPlaylistItemModel? item)
+    {
+        if (item == null) return;
+        int idx = Playlist.IndexOf(item);
+        if (idx >= 0 && idx < Playlist.Count - 1)
+        {
+            Playlist.Move(idx, idx + 1);
+            UpdateCurrentPlaylistIndex();
+        }
+    }
+
+    [RelayCommand]
+    public void RemoveFromPlaylist(VideoPlaylistItemModel? item)
+    {
+        if (item == null) return;
+        int idx = Playlist.IndexOf(item);
+        if (idx >= 0)
+        {
+            Playlist.RemoveAt(idx);
+            UpdateCurrentPlaylistIndex();
+            OnPropertyChanged(nameof(PlaylistCount));
+            OnPropertyChanged(nameof(HasPlaylist));
+            ShowVideoGestureHud("📋", "ĐÃ XÓA KHỎI DANH SÁCH", 0, showProgress: false);
+        }
+    }
+
+    [ObservableProperty]
+    private bool _isDeleteFileConfirmOpen = false;
+
+    [ObservableProperty]
+    private VideoPlaylistItemModel? _pendingDeleteVideoItem;
+
+    [RelayCommand]
+    public void RequestDeleteVideoFile(VideoPlaylistItemModel? item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.FilePath)) return;
+        PendingDeleteVideoItem = item;
+        IsDeleteFileConfirmOpen = true;
+    }
+
+    [RelayCommand]
+    public void CancelDeleteVideoFile()
+    {
+        IsDeleteFileConfirmOpen = false;
+        PendingDeleteVideoItem = null;
+    }
+
+    [RelayCommand]
+    public async Task ConfirmDeleteVideoFileAsync()
+    {
+        var item = PendingDeleteVideoItem;
+        IsDeleteFileConfirmOpen = false;
+        PendingDeleteVideoItem = null;
+
+        if (item == null || string.IsNullOrWhiteSpace(item.FilePath)) return;
+
+        string targetPath = item.FilePath;
+        bool isCurrentPlaying = string.Equals(PlayingVideoPath, targetPath, StringComparison.OrdinalIgnoreCase);
+
+        try
+        {
+            if (File.Exists(targetPath))
+            {
+                File.Delete(targetPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowVideoGestureHud("❌", $"LỖI XÓA TỆP: {ex.Message}", 0, showProgress: false);
+            return;
+        }
+
+        // Xóa khỏi playlist
+        Playlist.Remove(item);
+        UpdateCurrentPlaylistIndex();
+        OnPropertyChanged(nameof(PlaylistCount));
+        OnPropertyChanged(nameof(HasPlaylist));
+
+        ShowVideoGestureHud("🗑️", "ĐÃ XÓA TỆP VIDEO VĨNH VIỄN", 0, showProgress: false);
+
+        // Nếu file bị xóa chính là video đang phát, chuyển sang video tiếp theo hoặc đóng player
+        if (isCurrentPlaying)
+        {
+            if (Playlist.Count > 0)
+            {
+                int nextIdx = Math.Clamp(CurrentPlaylistIndex, 0, Playlist.Count - 1);
+                var nextItem = Playlist[nextIdx];
+                await PlayVideoAsync(nextItem.FilePath, nextItem.DisplayTitle);
+            }
+            else
+            {
+                ClosePlayer();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tự động quét toàn bộ các video cùng thư mục cha và nạp vào Danh sách phát (Playlist).
+    /// Áp dụng Natural Sort để sắp xếp danh sách các tập chuẩn tự nhiên.
+    /// </summary>
+    public void EnsurePlaylistForVideo(string videoPath)
+    {
+        if (string.IsNullOrWhiteSpace(videoPath)) return;
+
+        try
+        {
+            string? dir = Path.GetDirectoryName(videoPath);
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+            {
+                string[] validExtensions = { ".mp4", ".mkv", ".webm", ".ts", ".avi", ".mov", ".flv", ".wmv", ".m4v", ".3gp" };
+                var files = Directory.GetFiles(dir)
+                    .Where(f => validExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                    .OrderBy(f => f, NaturalSortComparer.Instance)
+                    .ToList();
+
+                if (files.Count > 0)
+                {
+                    Playlist.Clear();
+                    int foundIdx = -1;
+                    for (int i = 0; i < files.Count; i++)
+                    {
+                        string f = files[i];
+                        bool isMatch = string.Equals(f, videoPath, StringComparison.OrdinalIgnoreCase);
+                        if (isMatch) foundIdx = i;
+
+                        Playlist.Add(new VideoPlaylistItemModel
+                        {
+                            FilePath = f,
+                            Title = Path.GetFileName(f),
+                            IsPlaying = isMatch
+                        });
+                    }
+
+                    CurrentPlaylistIndex = foundIdx >= 0 ? foundIdx : 0;
+                    OnPropertyChanged(nameof(PlaylistCount));
+                    OnPropertyChanged(nameof(HasPlaylist));
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[EnsurePlaylistForVideo Error]: {ex.Message}");
+        }
+
+        // Fallback nếu không quét được thư mục cha: nạp 1 video hiện tại
+        Playlist.Clear();
+        Playlist.Add(new VideoPlaylistItemModel
+        {
+            FilePath = videoPath,
+            Title = Path.GetFileName(videoPath),
+            IsPlaying = true
+        });
+        CurrentPlaylistIndex = 0;
+        OnPropertyChanged(nameof(PlaylistCount));
+        OnPropertyChanged(nameof(HasPlaylist));
+    }
+
+    private void UpdateCurrentPlaylistIndex()
+    {
+        int idx = -1;
+        for (int i = 0; i < Playlist.Count; i++)
+        {
+            if (string.Equals(Playlist[i].FilePath, PlayingVideoPath, StringComparison.OrdinalIgnoreCase))
+            {
+                Playlist[i].IsPlaying = true;
+                idx = i;
+            }
+            else
+            {
+                Playlist[i].IsPlaying = false;
+            }
+        }
+        CurrentPlaylistIndex = idx;
+    }
 
     // ==========================================
     // QUẢN LÝ TRACKS (AUDIO & SUBTITLE)
@@ -77,6 +426,9 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
 
     public SharedVideoPlayerViewModel()
     {
+        _loopMode = VideoPlayerSettingsStore.Instance.Settings.LoopMode;
+        _isBackgroundPlayActive = VideoPlayerSettingsStore.Instance.Settings.IsBackgroundPlayActive;
+
         SharedVideoPlaybackEngine.Instance.OnTracksResolved += (aTracks, sTracks) =>
         {
             Dispatcher.UIThread.Post(() => UpdateTracksFromEngine(aTracks, sTracks));
@@ -98,11 +450,25 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         }
         else if (LoopMode == 2) // Loop all: đến video cuối danh sách thì về xem lại video đầu danh sách
         {
-            RequestAutoNextVideo?.Invoke();
+            if (Playlist.Count > 0)
+            {
+                PlayNextVideo();
+            }
+            else
+            {
+                RequestAutoNextVideo?.Invoke();
+            }
         }
         else // LoopMode == 0 (Tắt loop): đến video cuối danh sách thì dừng
         {
-            RequestAutoNextVideo?.Invoke();
+            if (Playlist.Count > 0 && CurrentPlaylistIndex >= 0 && CurrentPlaylistIndex < Playlist.Count - 1)
+            {
+                PlayNextVideo();
+            }
+            else
+            {
+                RequestAutoNextVideo?.Invoke();
+            }
         }
     }
 
@@ -476,13 +842,14 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     public void ToggleBackgroundPlay()
     {
         IsBackgroundPlayActive = !IsBackgroundPlayActive;
+        VideoPlayerSettingsStore.Instance.SaveBackgroundPlay(IsBackgroundPlayActive);
         string msg = IsBackgroundPlayActive ? "Phát nền: BẬT" : "Phát nền: TẮT";
         ShowVideoGestureHud("🎧", msg, 0, showProgress: false);
     }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LoopModeIcon))]
-    private int _loopMode = 1;
+    private int _loopMode = 2; // Mặc định: 2 (Loop All)
 
     public string LoopModeIcon => LoopMode switch
     {
@@ -495,6 +862,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     public void CycleLoopMode()
     {
         LoopMode = (LoopMode + 1) % 3;
+        VideoPlayerSettingsStore.Instance.SaveLoopMode(LoopMode);
         OnPropertyChanged(nameof(LoopModeIcon));
         string msg = LoopMode switch
         {
@@ -657,6 +1025,16 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     public async Task PlayVideoAsync(string videoPath, string? title = null, long startPositionMs = -1)
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
+
+        // Tự động đảm bảo danh sách phát nạp toàn bộ video cùng thư mục cha (hỗ trợ Intent từ ES File Explorer & Video History)
+        if (Playlist.Count == 0 || !Playlist.Any(p => string.Equals(p.FilePath, videoPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            EnsurePlaylistForVideo(videoPath);
+        }
+        else
+        {
+            UpdateCurrentPlaylistIndex();
+        }
 
         StopVideo();
 
@@ -955,12 +1333,26 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     [RelayCommand]
     public void PlayPreviousVideo()
     {
+        if (Playlist.Count > 1)
+        {
+            int prevIdx = CurrentPlaylistIndex > 0 ? CurrentPlaylistIndex - 1 : Playlist.Count - 1;
+            var target = Playlist[prevIdx];
+            _ = PlayVideoAsync(target.FilePath, target.DisplayTitle);
+            return;
+        }
         RequestPreviousVideo?.Invoke();
     }
 
     [RelayCommand]
     public void PlayNextVideo()
     {
+        if (Playlist.Count > 1)
+        {
+            int nextIdx = (CurrentPlaylistIndex + 1) % Playlist.Count;
+            var target = Playlist[nextIdx];
+            _ = PlayVideoAsync(target.FilePath, target.DisplayTitle);
+            return;
+        }
         RequestNextVideo?.Invoke();
     }
 

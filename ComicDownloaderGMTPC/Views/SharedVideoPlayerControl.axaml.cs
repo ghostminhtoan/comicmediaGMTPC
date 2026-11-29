@@ -30,6 +30,11 @@ public partial class SharedVideoPlayerControl : UserControl
     private CancellationTokenSource? _longPressCts;
     private bool _isLongPressTriggered = false;
 
+    // Quản lý đa điểm chạm (Pinch to Zoom & Pan 2 ngón tay)
+    private readonly System.Collections.Generic.Dictionary<int, Point> _activePointers = new();
+    private double _lastPinchDistance = 0.0;
+    private Point _lastPinchMidpoint;
+
     public SharedVideoPlayerControl()
     {
         InitializeComponent();
@@ -97,7 +102,23 @@ public partial class SharedVideoPlayerControl : UserControl
         if (sender is Control control)
         {
             e.Pointer.Capture(control);
-            _touchStartPos = e.GetPosition(control);
+            var pos = e.GetPosition(control);
+            _touchStartPos = pos;
+            _activePointers[e.Pointer.Id] = pos;
+
+            // Khi chạm 2 ngón tay -> Bật chế độ Pinch to Zoom & Pan
+            if (_activePointers.Count >= 2)
+            {
+                _isSwiping = false;
+                _isSwipeThresholdReached = false;
+                _longPressCts?.Cancel();
+                var pList = new System.Collections.Generic.List<Point>(_activePointers.Values);
+                _lastPinchDistance = Math.Sqrt(Math.Pow(pList[0].X - pList[1].X, 2) + Math.Pow(pList[0].Y - pList[1].Y, 2));
+                _lastPinchMidpoint = new Point((pList[0].X + pList[1].X) * 0.5, (pList[0].Y + pList[1].Y) * 0.5);
+                e.Handled = true;
+                return;
+            }
+
             _isSwiping = true;
             _isSwipeThresholdReached = false;
             _swipeType = VideoSwipeType.None;
@@ -140,10 +161,53 @@ public partial class SharedVideoPlayerControl : UserControl
             }
         }
 
-        if (!_isSwiping || sender is not Visual visual || DataContext is not SharedVideoPlayerViewModel vm) return;
+        if (sender is not Visual visual || DataContext is not SharedVideoPlayerViewModel vm) return;
         if (vm.IsScreenLocked) return;
 
         var currentPos = e.GetPosition(visual);
+        if (_activePointers.ContainsKey(e.Pointer.Id))
+        {
+            _activePointers[e.Pointer.Id] = currentPos;
+        }
+
+        // Xử lý cử chỉ 2 ngón tay Pinch to Zoom & Pan
+        if (_activePointers.Count >= 2)
+        {
+            var pList = new System.Collections.Generic.List<Point>(_activePointers.Values);
+            double curDist = Math.Sqrt(Math.Pow(pList[0].X - pList[1].X, 2) + Math.Pow(pList[0].Y - pList[1].Y, 2));
+            var curMid = new Point((pList[0].X + pList[1].X) * 0.5, (pList[0].Y + pList[1].Y) * 0.5);
+
+            if (_lastPinchDistance > 10.0 && curDist > 10.0)
+            {
+                double factor = curDist / _lastPinchDistance;
+                vm.ApplyZoomDelta(factor);
+                vm.ApplyPanDelta(curMid.X - _lastPinchMidpoint.X, curMid.Y - _lastPinchMidpoint.Y);
+            }
+
+            _lastPinchDistance = curDist;
+            _lastPinchMidpoint = curMid;
+            _justFinishedSwipe = true;
+            e.Handled = true;
+            return;
+        }
+
+        // Khi đang Zoom > 1.0, kéo 1 ngón tay sẽ dịch chuyển khung hình (Pan) thay vì tua/âm lượng
+        if (_activePointers.Count == 1 && vm.IsVideoZoomed && !_isSwipeThresholdReached)
+        {
+            double panDx = currentPos.X - _touchStartPos.X;
+            double panDy = currentPos.Y - _touchStartPos.Y;
+            if (Math.Sqrt(panDx * panDx + panDy * panDy) > 6.0)
+            {
+                vm.ApplyPanDelta(panDx, panDy);
+                _touchStartPos = currentPos;
+                _justFinishedSwipe = true;
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (!_isSwiping) return;
+
         double dx = currentPos.X - _touchStartPos.X;
         double dy = currentPos.Y - _touchStartPos.Y;
         double width = visual.Bounds.Width;
@@ -223,6 +287,11 @@ public partial class SharedVideoPlayerControl : UserControl
     {
         if (sender is Visual) e.Pointer.Capture(null);
         _longPressCts?.Cancel();
+        _activePointers.Remove(e.Pointer.Id);
+        if (_activePointers.Count < 2)
+        {
+            _lastPinchDistance = 0.0;
+        }
 
         if (DataContext is SharedVideoPlayerViewModel vm)
         {
@@ -255,6 +324,12 @@ public partial class SharedVideoPlayerControl : UserControl
     private void OnVideoPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
         _longPressCts?.Cancel();
+        _activePointers.Remove(e.Pointer.Id);
+        if (_activePointers.Count < 2)
+        {
+            _lastPinchDistance = 0.0;
+        }
+
         if (DataContext is SharedVideoPlayerViewModel vm)
         {
             if (_isLongPressTriggered)
@@ -280,6 +355,15 @@ public partial class SharedVideoPlayerControl : UserControl
         if (vm.IsScreenLocked) return;
 
         vm.ResetVideoAutoHideTimer();
+
+        // Giữ phím Ctrl + Lăn chuột -> Thu phóng (Zoom in / Zoom out)
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            double factor = e.Delta.Y > 0 ? 1.15 : 0.87;
+            vm.ApplyZoomDelta(factor);
+            e.Handled = true;
+            return;
+        }
 
         double step = e.Delta.Y > 0 ? 5.0 : -5.0;
         double targetVol = Math.Clamp(vm.VideoVolume + step, 0.0, 200.0);
@@ -339,6 +423,14 @@ public partial class SharedVideoPlayerControl : UserControl
         if (DataContext is SharedVideoPlayerViewModel vm)
         {
             if (vm.IsScreenLocked) return;
+
+            // Nếu đang trong trạng thái Thu phóng (Zoom > 1.0) -> Nhấp đúp chuột/màn hình để đặt lại Zoom 100%
+            if (vm.IsVideoZoomed)
+            {
+                vm.ResetZoomCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
 
             // Bỏ qua nếu vừa mở video trong vòng 1000ms để tránh việc click đúp mở từ danh sách làm pause video ngay lập tức
             if (Environment.TickCount64 - vm.LastVideoOpenedTick < 1000)

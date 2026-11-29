@@ -82,7 +82,32 @@ public class VideoPlayerActivity : AvaloniaActivity
 
     private SharedVideoPlayerControl? _playerControl;
     private SharedVideoPlayerViewModel? _subscribedVm;
+    private ScreenOffReceiver? _screenOffReceiver;
     private bool _isClosingTask;
+
+    private sealed class ScreenOffReceiver : BroadcastReceiver
+    {
+        private readonly Action _onScreenOff;
+        public ScreenOffReceiver(Action onScreenOff) => _onScreenOff = onScreenOff;
+        public override void OnReceive(Context? context, Intent? intent)
+        {
+            if (intent?.Action == Intent.ActionScreenOff)
+            {
+                _onScreenOff();
+            }
+        }
+    }
+
+    private sealed class VideoWindowInsetsListener : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    {
+        private readonly Action<WindowInsets> _onInsets;
+        public VideoWindowInsetsListener(Action<WindowInsets> onInsets) => _onInsets = onInsets;
+        public WindowInsets OnApplyWindowInsets(View v, WindowInsets insets)
+        {
+            _onInsets(insets);
+            return insets;
+        }
+    }
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -107,8 +132,24 @@ public class VideoPlayerActivity : AvaloniaActivity
 
         SharedVideoPlayerService.AndroidSetOrientationMode = ApplyOrientationMode;
 
+        // Đăng ký lắng nghe sự kiện tắt màn hình (ActionScreenOff) -> Tự động dừng nếu tắt phát nền
+        try
+        {
+            _screenOffReceiver = new ScreenOffReceiver(PauseIfBackgroundDisabled);
+            var filter = new IntentFilter(Intent.ActionScreenOff);
+            RegisterReceiver(_screenOffReceiver, filter);
+        }
+        catch { }
+
         _playerControl = new SharedVideoPlayerControl();
         Content = _playerControl;
+
+        // Lắng nghe Window Insets thời gian thực (đẩy sát viền nhưng không bị che bởi phím điều hướng hệ thống)
+        try
+        {
+            Window?.DecorView?.SetOnApplyWindowInsetsListener(new VideoWindowInsetsListener(ApplyInsets));
+        }
+        catch { }
 
         BindOrRestorePlayerSession(Intent);
         ApplyImmersiveFullScreen(true);
@@ -137,6 +178,80 @@ public class VideoPlayerActivity : AvaloniaActivity
             BindOrRestorePlayerSession(Intent);
         }
         ApplyImmersiveFullScreen(true);
+
+        try
+        {
+            ApplyInsets(Window?.DecorView?.RootWindowInsets);
+        }
+        catch { }
+    }
+
+    protected override void OnStop()
+    {
+        base.OnStop();
+        // Khi người dùng chuyển sang ứng dụng khác (Home / Recents) -> Tự động tạm dừng nếu tắt phát nền
+        PauseIfBackgroundDisabled();
+    }
+
+    private void PauseIfBackgroundDisabled()
+    {
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                if (_subscribedVm != null && !_subscribedVm.IsBackgroundPlayActive && _subscribedVm.IsVideoPlaying)
+                {
+                    _subscribedVm.ToggleVideoPlayPauseCommand.Execute(null);
+                }
+            }
+            catch { }
+        });
+    }
+
+    private void ApplyInsets(WindowInsets? insets)
+    {
+        if (insets == null) return;
+        try
+        {
+            float density = Resources?.DisplayMetrics?.Density ?? 1.0f;
+            if (density <= 0) density = 1.0f;
+
+            int top = 0;
+            int bottom = 0;
+            int left = 0;
+            int right = 0;
+
+            if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                var systemBars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
+                top = systemBars.Top;
+                bottom = systemBars.Bottom;
+                left = systemBars.Left;
+                right = systemBars.Right;
+            }
+            else
+            {
+#pragma warning disable CA1422
+                top = insets.SystemWindowInsetTop;
+                bottom = insets.SystemWindowInsetBottom;
+                left = insets.SystemWindowInsetLeft;
+                right = insets.SystemWindowInsetRight;
+#pragma warning restore CA1422
+            }
+
+            bool isLandscape = Resources?.Configuration?.Orientation == global::Android.Content.Res.Orientation.Landscape;
+
+            double topDip = top / density;
+            double bottomDip = bottom / density;
+            double leftDip = left / density;
+            double rightDip = right / density;
+
+            _subscribedVm?.UpdateSystemInsets(topDip, bottomDip, leftDip, rightDip, isLandscape);
+        }
+        catch (Exception ex)
+        {
+            global::Android.Util.Log.Error("ComicGMTPC_Video", $"Lỗi tính Window Insets: {ex.Message}");
+        }
     }
 
     private void BindOrRestorePlayerSession(Intent? intent)
@@ -228,6 +343,7 @@ public class VideoPlayerActivity : AvaloniaActivity
 
                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
                 {
+                    activeVm.EnsurePlaylistForVideo(resolvedFilePath);
                     await activeVm.PlayVideoAsync(resolvedFilePath, Path.GetFileName(resolvedFilePath));
                 });
             }
@@ -262,6 +378,12 @@ public class VideoPlayerActivity : AvaloniaActivity
             {
                 RunOnUiThread(() => ApplyImmersiveFullScreen(isFs));
             };
+
+            try
+            {
+                ApplyInsets(Window?.DecorView?.RootWindowInsets);
+            }
+            catch { }
         }
     }
 
@@ -288,6 +410,7 @@ public class VideoPlayerActivity : AvaloniaActivity
         try
         {
             ApplyImmersiveFullScreen(_subscribedVm?.IsVideoTrueFullScreen ?? false);
+            ApplyInsets(Window?.DecorView?.RootWindowInsets);
         }
         catch { }
     }
@@ -426,6 +549,11 @@ public class VideoPlayerActivity : AvaloniaActivity
         base.OnDestroy();
         try
         {
+            if (_screenOffReceiver != null)
+            {
+                try { UnregisterReceiver(_screenOffReceiver); } catch { }
+                _screenOffReceiver = null;
+            }
             if (ReferenceEquals(CurrentInstance, this))
             {
                 CurrentInstance = null;
