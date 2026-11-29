@@ -158,6 +158,38 @@ public partial class BookmarkItemDisplayModel : ObservableObject
     public bool HasMemo => !string.IsNullOrWhiteSpace(Memo);
 }
 
+public partial class VideoBookmarkGroupModel : ObservableObject
+{
+    public string VideoTitle { get; set; } = string.Empty;
+
+    public string VideoPath { get; set; } = string.Empty;
+
+    public ObservableCollection<VideoBookmarkItemDisplayModel> Bookmarks { get; set; } = new();
+
+    public int TotalBookmarks => Bookmarks.Count;
+}
+
+public partial class VideoBookmarkItemDisplayModel : ObservableObject
+{
+    public VideoBookmarkItem Bookmark { get; set; } = new();
+
+    public string VideoTitle { get; set; } = string.Empty;
+
+    public string VideoPath { get; set; } = string.Empty;
+
+    public string FormattedTimeWithMs { get; set; } = string.Empty;
+
+    public string TimeProgressText { get; set; } = string.Empty;
+
+    public string PercentText { get; set; } = string.Empty;
+
+    public string DateText { get; set; } = string.Empty;
+
+    public string Memo { get; set; } = string.Empty;
+
+    public bool HasMemo => !string.IsNullOrWhiteSpace(Memo);
+}
+
 public partial class VideoHistoryItemModel : ObservableObject
 {
     public string FilePath { get; set; } = string.Empty;

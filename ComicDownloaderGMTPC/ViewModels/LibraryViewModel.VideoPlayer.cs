@@ -178,7 +178,7 @@ public partial class LibraryViewModel
     /// <summary>
     /// Phát video nội tuyến trong thư viện hoặc trong VideoPlayerWindow độc lập (Desktop).
     /// </summary>
-    public async Task PlayInlineVideoAsync(string videoPath, string? title = null)
+    public async Task PlayInlineVideoAsync(string videoPath, string? title = null, long startPositionMs = -1)
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
 
@@ -228,7 +228,7 @@ public partial class LibraryViewModel
             };
 
             SharedVideoPlayerService.AndroidLaunchSeparateVideoPlayerTask.Invoke(VideoPlayer, videoPath, PlayingVideoTitle);
-            await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle);
+            await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle, startPositionMs);
             return;
         }
 
@@ -255,7 +255,7 @@ public partial class LibraryViewModel
         }
 
         // 3. Khởi động phát qua Single Source SharedVideoPlayerViewModel
-        await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle);
+        await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle, startPositionMs);
     }
 
     [RelayCommand]

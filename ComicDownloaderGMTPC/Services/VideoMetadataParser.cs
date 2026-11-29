@@ -745,5 +745,20 @@ public static class VideoMetadataParser
         }
         return $"{ts.Minutes:D2}:{ts.Seconds:D2}";
     }
+
+    /// <summary>
+    /// Định dạng thời lượng video với độ chính xác cao đến từng mili giây (.fff)
+    /// Ví dụ: 01:23.456 hoặc 02:22:01.320
+    /// </summary>
+    public static string FormatDurationWithMs(long durationMs)
+    {
+        if (durationMs <= 0) return "00:00.000";
+        var ts = TimeSpan.FromMilliseconds(durationMs);
+        if (ts.TotalHours >= 1)
+        {
+            return $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}.{ts.Milliseconds:D3}";
+        }
+        return $"{ts.Minutes:D2}:{ts.Seconds:D2}.{ts.Milliseconds:D3}";
+    }
     #endregion
 }

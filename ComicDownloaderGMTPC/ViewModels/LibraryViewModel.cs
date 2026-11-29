@@ -94,6 +94,17 @@ public partial class LibraryViewModel : ViewModelBase
     public ObservableCollection<HistoryItemModel> HistoryItems { get; } = new();
     public ObservableCollection<VideoHistoryItemModel> VideoHistoryItems { get; } = new();
     public ObservableCollection<BookmarkGroupModel> BookmarkGroups { get; } = new();
+    public ObservableCollection<VideoBookmarkGroupModel> VideoBookmarkGroups { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllBookmarkFilterActive))]
+    [NotifyPropertyChangedFor(nameof(IsComicBookmarkFilterActive))]
+    [NotifyPropertyChangedFor(nameof(IsVideoBookmarkFilterActive))]
+    private string _bookmarkFilterType = "All"; // "All", "Comic", "Video"
+
+    public bool IsAllBookmarkFilterActive => BookmarkFilterType == "All";
+    public bool IsComicBookmarkFilterActive => BookmarkFilterType == "Comic";
+    public bool IsVideoBookmarkFilterActive => BookmarkFilterType == "Video";
 
     [ObservableProperty]
     private string _currentDirectoryPath = string.Empty;
@@ -282,6 +293,7 @@ public partial class LibraryViewModel : ViewModelBase
             {
                 try { LoadStorageItems(); } catch { }
                 try { LoadBookmarkGroups(); } catch { }
+                try { LoadVideoBookmarkGroups(); } catch { }
             });
 
             if (!OperatingSystem.IsAndroid() || DownloadEngineService.CanWriteToDirectory(CurrentDirectoryPath))
@@ -311,6 +323,9 @@ public partial class LibraryViewModel : ViewModelBase
 
             // Lắng nghe sự kiện cập nhật Lịch sử Xem Video theo thời gian thực
             VideoHistoryStore.VideoHistoryUpdated += OnVideoHistoryUpdatedFromStore;
+
+            // Lắng nghe sự kiện cập nhật Dấu trang Video theo thời gian thực (độ chính xác mili giây)
+            VideoBookmarkStore.VideoBookmarksUpdated += OnVideoBookmarksUpdatedFromStore;
         }
         catch (Exception ex)
         {
@@ -336,6 +351,31 @@ public partial class LibraryViewModel : ViewModelBase
                     if (!ct.IsCancellationRequested && IsVideoHistoryTabActive)
                     {
                         _ = LoadVideoHistoryItemsAsync();
+                    }
+                });
+            }
+            catch { }
+        });
+    }
+
+    private System.Threading.CancellationTokenSource? _videoBookmarkUpdateDebounceCts;
+
+    private void OnVideoBookmarksUpdatedFromStore()
+    {
+        _videoBookmarkUpdateDebounceCts?.Cancel();
+        _videoBookmarkUpdateDebounceCts = new System.Threading.CancellationTokenSource();
+        var ct = _videoBookmarkUpdateDebounceCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(400, ct);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested && IsBookmarkTabActive)
+                    {
+                        LoadVideoBookmarkGroups();
                     }
                 });
             }
@@ -1068,6 +1108,7 @@ public partial class LibraryViewModel : ViewModelBase
         else if (tab == "Bookmark")
         {
             LoadBookmarkGroups();
+            LoadVideoBookmarkGroups();
         }
     }
 
@@ -2739,6 +2780,98 @@ public partial class LibraryViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    public void SetBookmarkFilter(string? filter)
+    {
+        if (!string.IsNullOrWhiteSpace(filter))
+        {
+            BookmarkFilterType = filter;
+        }
+    }
+
+    public void LoadVideoBookmarkGroups()
+    {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(LoadVideoBookmarkGroups);
+            return;
+        }
+        try
+        {
+            var rawBookmarks = VideoBookmarkStore.Instance.GetAllBookmarks();
+            VideoBookmarkGroups.Clear();
+
+            var groups = rawBookmarks
+                .GroupBy(b => !string.IsNullOrWhiteSpace(b.VideoTitle) ? b.VideoTitle : Path.GetFileName(b.VideoPath))
+                .OrderBy(g => g.Key, NaturalSortComparer.Instance);
+
+            foreach (var g in groups)
+            {
+                var grpModel = new VideoBookmarkGroupModel
+                {
+                    VideoTitle = g.Key,
+                    VideoPath = g.FirstOrDefault()?.VideoPath ?? string.Empty
+                };
+
+                foreach (var bm in g.OrderByDescending(b => b.CreatedAtUnixSeconds))
+                {
+                    grpModel.Bookmarks.Add(new VideoBookmarkItemDisplayModel
+                    {
+                        Bookmark = bm,
+                        VideoTitle = bm.VideoTitle,
+                        VideoPath = bm.VideoPath,
+                        FormattedTimeWithMs = bm.FormattedTimeWithMs,
+                        PercentText = bm.PercentText,
+                        TimeProgressText = bm.TimeProgressText,
+                        DateText = DateTimeOffset.FromUnixTimeSeconds(bm.CreatedAtUnixSeconds).ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                        Memo = bm.Memo
+                    });
+                }
+
+                VideoBookmarkGroups.Add(grpModel);
+            }
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    public async Task PlayVideoBookmarkAsync(VideoBookmarkItemDisplayModel? item)
+    {
+        if (item?.Bookmark == null || string.IsNullOrWhiteSpace(item.VideoPath)) return;
+        if (!File.Exists(item.VideoPath))
+        {
+            StatusMessage = $"⚠️ Tệp video không còn tồn tại: {item.VideoPath}";
+            return;
+        }
+        await PlayInlineVideoAsync(item.VideoPath, item.VideoTitle, item.Bookmark.PositionMs);
+    }
+
+    [RelayCommand]
+    public void RemoveVideoBookmark(VideoBookmarkItemDisplayModel? item)
+    {
+        if (item?.Bookmark == null) return;
+        VideoBookmarkStore.Instance.RemoveBookmark(item.Bookmark.Id);
+        LoadVideoBookmarkGroups();
+        StatusMessage = $"🗑️ Đã xóa dấu trang video mốc {item.FormattedTimeWithMs}.";
+    }
+
+    [RelayCommand]
+    public void ClearVideoGroupBookmarks(VideoBookmarkGroupModel? grp)
+    {
+        if (grp == null || string.IsNullOrWhiteSpace(grp.VideoPath)) return;
+        VideoBookmarkStore.Instance.ClearBookmarksForVideo(grp.VideoPath);
+        LoadVideoBookmarkGroups();
+        StatusMessage = $"🗑️ Đã xóa toàn bộ dấu trang video của '{grp.VideoTitle}'.";
+    }
+
+    [RelayCommand]
+    public void ClearAllVideoBookmarks()
+    {
+        VideoBookmarkStore.Instance.ClearAllBookmarks();
+        VideoBookmarkGroups.Clear();
+        StatusMessage = "🗑️ Đã xóa toàn bộ dấu trang video.";
+    }
+
+    [RelayCommand]
     public async Task BackupReaderDataAsync()
     {
         int bmCount = ReadProgressStore.Instance.GetBookmarkCount();
@@ -3519,6 +3652,7 @@ public partial class LibraryViewModel : ViewModelBase
         ComicDiskCacheService.Instance.ClearBookmarks();
         RefreshCacheSummary();
         LoadBookmarkGroups();
+        LoadVideoBookmarkGroups();
         StatusMessage = "✓ Đã xóa toàn bộ dấu trang (Bookmarks)";
     }
 
@@ -3537,6 +3671,7 @@ public partial class LibraryViewModel : ViewModelBase
         ComicDiskCacheService.Instance.ClearAllCache();
         RefreshCacheSummary();
         LoadBookmarkGroups();
+        LoadVideoBookmarkGroups();
         _ = LoadHistoryItemsAsync();
         StatusMessage = "✓ Đã dọn dẹp toàn bộ 100% bộ nhớ đệm và dữ liệu đọc";
     }

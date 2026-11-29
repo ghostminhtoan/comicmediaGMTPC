@@ -520,6 +520,101 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     }
 
     // ==========================================
+    // DẤU TRANG VIDEO (VIDEO BOOKMARKS - CHUẨN XÁC TỪNG MILI GIÂY)
+    // ==========================================
+
+    public ObservableCollection<VideoBookmarkItem> CurrentVideoBookmarks { get; } = new();
+
+    public bool HasCurrentVideoBookmarks => CurrentVideoBookmarks.Count > 0;
+
+    public int CurrentVideoBookmarksCount => CurrentVideoBookmarks.Count;
+
+    [ObservableProperty]
+    private bool _isBookmarkListPopupOpen = false;
+
+    [ObservableProperty]
+    private string _newBookmarkMemo = string.Empty;
+
+    public void RefreshCurrentVideoBookmarks()
+    {
+        CurrentVideoBookmarks.Clear();
+        if (!string.IsNullOrWhiteSpace(PlayingVideoPath))
+        {
+            var list = VideoBookmarkStore.Instance.GetBookmarksForVideo(PlayingVideoPath);
+            foreach (var b in list)
+            {
+                CurrentVideoBookmarks.Add(b);
+            }
+        }
+        OnPropertyChanged(nameof(CurrentVideoBookmarks));
+        OnPropertyChanged(nameof(HasCurrentVideoBookmarks));
+        OnPropertyChanged(nameof(CurrentVideoBookmarksCount));
+    }
+
+    [RelayCommand]
+    public void AddBookmarkCurrentPosition()
+    {
+        if (string.IsNullOrWhiteSpace(PlayingVideoPath)) return;
+        long posMs = VideoCurrentPlaybackMs > 0 ? VideoCurrentPlaybackMs : SharedVideoPlaybackEngine.Instance.CurrentPositionMs;
+        long durMs = VideoDurationMs > 0 ? VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+        var bm = VideoBookmarkStore.Instance.AddBookmark(PlayingVideoPath, PlayingVideoTitle, posMs, durMs, NewBookmarkMemo);
+        NewBookmarkMemo = string.Empty;
+        RefreshCurrentVideoBookmarks();
+        ShowVideoGestureHud("🔖", $"ĐÃ LƯU DẤU TRANG: {bm.FormattedTimeWithMs}", durMs > 0 ? (double)posMs / durMs : 0.0, showProgress: false);
+    }
+
+    [RelayCommand]
+    public void ToggleBookmarkListPopup()
+    {
+        IsBookmarkListPopupOpen = !IsBookmarkListPopupOpen;
+        if (IsBookmarkListPopupOpen)
+        {
+            RefreshCurrentVideoBookmarks();
+        }
+    }
+
+    [RelayCommand]
+    public void CloseBookmarkListPopup()
+    {
+        IsBookmarkListPopupOpen = false;
+    }
+
+    [RelayCommand]
+    public void SeekToBookmark(VideoBookmarkItem? item)
+    {
+        if (item == null) return;
+        VideoCurrentPlaybackMs = item.PositionMs;
+        VideoCurrentTimeText = VideoMetadataParser.FormatDuration(item.PositionMs);
+        VideoSeekTimeText = $"{VideoCurrentTimeText} / {VideoDurationText}";
+        double effectiveDuration = VideoDurationMs > 0 ? VideoDurationMs : SharedVideoPlaybackEngine.Instance.DurationMs;
+        if (effectiveDuration > 0)
+        {
+            _isInternalSeekUpdating = true;
+            VideoSeekPosition = Math.Clamp((double)item.PositionMs / effectiveDuration * 100.0, 0.0, 100.0);
+            _isInternalSeekUpdating = false;
+        }
+        SharedVideoPlaybackEngine.Instance.SeekToMs(item.PositionMs);
+        ShowVideoGestureHud("🔖", $"DẤU TRANG: {item.FormattedTimeWithMs}", effectiveDuration > 0 ? (double)item.PositionMs / effectiveDuration : 0.0, showProgress: false);
+        IsBookmarkListPopupOpen = false;
+    }
+
+    [RelayCommand]
+    public void RemoveBookmark(VideoBookmarkItem? item)
+    {
+        if (item == null) return;
+        VideoBookmarkStore.Instance.RemoveBookmark(item.Id);
+        RefreshCurrentVideoBookmarks();
+    }
+
+    [RelayCommand]
+    public void ClearAllCurrentVideoBookmarks()
+    {
+        if (string.IsNullOrWhiteSpace(PlayingVideoPath)) return;
+        VideoBookmarkStore.Instance.ClearBookmarksForVideo(PlayingVideoPath);
+        RefreshCurrentVideoBookmarks();
+    }
+
+    // ==========================================
     // GESTURE HUD FEEDBACK (GLASSMORPHISM)
     // ==========================================
 
@@ -583,6 +678,8 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         string durText = VideoMetadataParser.FormatDuration(durMs);
         VideoDurationMs = durMs;
         VideoDurationText = durText;
+
+        RefreshCurrentVideoBookmarks();
 
         // Tự động khôi phục vị trí xem dở từ Video History nếu không truyền vị trí cụ thể
         long resumePosMs = startPositionMs >= 0 ? startPositionMs : VideoHistoryStore.Instance.GetLastPosition(videoPath);
@@ -691,6 +788,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         IsVideoPlaying = false;
         IsVideoTrueFullScreen = false;
         IsQuickActionsExpanded = false;
+        IsBookmarkListPopupOpen = false;
         PlayingVideoPath = string.Empty;
         PlayingVideoTitle = string.Empty;
     }

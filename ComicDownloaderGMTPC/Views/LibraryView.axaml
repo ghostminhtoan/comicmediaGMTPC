@@ -972,17 +972,42 @@
                 </Grid>
 
                 <!-- ========================================================================= -->
-                <!-- SUBTAB 4: BOOKMARK (DẤU TRANG GOM NHÓM - CHUẨN ẢNH 4)                    -->
+                <!-- SUBTAB 4: BOOKMARK (DẤU TRANG GOM NHÓM - TRUYỆN & VIDEO CHUẨN MILI GIÂY)   -->
                 <!-- ========================================================================= -->
                 <Grid IsVisible="{Binding IsBookmarkTabActive}" RowDefinitions="Auto, *">
-                    <!-- Thanh tiêu đề phụ: Nút xóa toàn bộ -->
+                    <!-- Thanh tiêu đề phụ: Nút xóa toàn bộ và Bộ lọc Dấu trang -->
                     <Border Grid.Row="0" Background="#131C31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,6">
                         <Grid RowDefinitions="Auto, Auto" RowSpacing="6">
-                            <!-- Hàng trên: Tiêu đề và số lượng bộ truyện -->
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
-                                <TextBlock Text="📑 DẤU TRANG ĐÃ LƯU" Foreground="#38BDF8" FontWeight="Bold" FontSize="12" />
-                                <TextBlock Text="{Binding BookmarkGroups.Count, StringFormat='{}{0} bộ truyện'}" Foreground="#94A3B8" FontSize="11" />
-                            </StackPanel>
+                            <!-- Hàng trên: Tiêu đề, số lượng và Bộ lọc [Tất cả] [Truyện] [Video] -->
+                            <Grid Grid.Row="0" ColumnDefinitions="Auto, *, Auto">
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                                    <TextBlock Text="📑 DẤU TRANG ĐÃ LƯU" Foreground="#38BDF8" FontWeight="Bold" FontSize="12" />
+                                    <TextBlock Text="{Binding BookmarkGroups.Count, StringFormat='{}📖 Truyện: {0}'}" Foreground="#94A3B8" FontSize="11" />
+                                    <TextBlock Text="{Binding VideoBookmarkGroups.Count, StringFormat='{}🎬 Video: {0}'}" Foreground="#F59E0B" FontSize="11" />
+                                </StackPanel>
+
+                                <!-- Bộ lọc Loại Bookmark: Tất cả / Truyện / Video -->
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Button Command="{Binding SetBookmarkFilterCommand}" CommandParameter="All"
+                                            Background="#1E293B" BorderBrush="#38BDF8" BorderThickness="1"
+                                            Padding="6,2" CornerRadius="4"
+                                            ToolTip.Tip="Xem toàn bộ Dấu trang Truyện và Video">
+                                        <TextBlock Text="📑 Tất cả" FontSize="10.5" Foreground="#F8FAFC" FontWeight="SemiBold" />
+                                    </Button>
+                                    <Button Command="{Binding SetBookmarkFilterCommand}" CommandParameter="Comic"
+                                            Background="#1E293B" BorderBrush="#0284C7" BorderThickness="1"
+                                            Padding="6,2" CornerRadius="4"
+                                            ToolTip.Tip="Chỉ xem Dấu trang Truyện Tranh">
+                                        <TextBlock Text="📖 Truyện" FontSize="10.5" Foreground="#38BDF8" FontWeight="SemiBold" />
+                                    </Button>
+                                    <Button Command="{Binding SetBookmarkFilterCommand}" CommandParameter="Video"
+                                            Background="#1E293B" BorderBrush="#F59E0B" BorderThickness="1"
+                                            Padding="6,2" CornerRadius="4"
+                                            ToolTip.Tip="Chỉ xem Dấu trang Video (độ chính xác mili giây)">
+                                        <TextBlock Text="🎬 Video (.ms)" FontSize="10.5" Foreground="#F59E0B" FontWeight="SemiBold" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
 
                             <!-- Hàng dưới: Cụm nút tác vụ dạng WrapPanel responsive -->
                             <WrapPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -1050,102 +1075,231 @@
                                 </Button>
                                 <Button Command="{Binding ClearAllBookmarksCommand}"
                                         Background="#334155" Foreground="#F87171" FontWeight="SemiBold"
+                                        Padding="8,4" CornerRadius="5" Margin="0,0,6,4">
+                                    <TextBlock Text="🗑️ Xóa Bookmark Truyện" FontSize="10.5" />
+                                </Button>
+                                <Button Command="{Binding ClearAllVideoBookmarksCommand}"
+                                        Background="#334155" Foreground="#F59E0B" FontWeight="SemiBold"
                                         Padding="8,4" CornerRadius="5" Margin="0,0,0,4">
-                                    <TextBlock Text="🗑️ Xóa Toàn Bộ" FontSize="10.5" />
+                                    <TextBlock Text="🗑️ Xóa Bookmark Video" FontSize="10.5" />
                                 </Button>
                             </WrapPanel>
                         </Grid>
                     </Border>
 
-                    <!-- Danh sách Bookmark gom nhóm theo bộ truyện -->
+                    <!-- Danh sách Bookmark gom nhóm theo bộ truyện và theo video -->
                     <Border Grid.Row="1" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="4">
-                        <ListBox ItemsSource="{Binding BookmarkGroups}"
-                                 Background="Transparent"
-                                 BorderThickness="0">
-                            <ListBox.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <VirtualizingStackPanel Orientation="Vertical" />
-                                </ItemsPanelTemplate>
-                            </ListBox.ItemsPanel>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="models:BookmarkGroupModel">
-                                    <StackPanel Margin="0,2,0,8">
-                                        <!-- Header Tên bộ truyện màu Cyan kèm nút Xóa toàn bộ dấu trang bộ này -->
-                                        <Border Background="#1A2436" BorderBrush="#2D3B55" BorderThickness="0,0,0,1" Padding="10,6">
-                                            <Grid ColumnDefinitions="*, Auto">
-                                                <TextBlock Grid.Column="0" Text="{Binding ComicTitle}" Foreground="#38BDF8" FontWeight="Bold" FontSize="13"
-                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                <Button Grid.Column="1" Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicBookmarksCommand}"
-                                                        CommandParameter="{Binding}"
-                                                        Background="Transparent" BorderThickness="0" Padding="6,2"
-                                                        ToolTip.Tip="Xóa toàn bộ dấu trang của bộ truyện này">
-                                                    <TextBlock Text="🗑️ Xóa dấu trang bộ này" Foreground="#F87171" FontSize="10.5" FontWeight="SemiBold" />
-                                                </Button>
-                                            </Grid>
-                                        </Border>
-
-                                        <!-- Các mục bookmark con bên trong bộ truyện -->
-                                        <ItemsControl ItemsSource="{Binding Bookmarks}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="models:BookmarkItemDisplayModel">
-                                                    <Border Background="#131C31" BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="10,7" Margin="0,1">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <!-- PHẦN 1: DẤU TRANG TRUYỆN (HIỂN THỊ KHI KHÔNG LỌC CHỈ VIDEO) -->
+                                <StackPanel IsVisible="{Binding !IsVideoBookmarkFilterActive}">
+                                    <Border Background="#162033" CornerRadius="6" Padding="8,5" Margin="0,0,0,4">
+                                        <TextBlock Text="📖 DẤU TRANG TRUYỆN TRANH" Foreground="#38BDF8" FontWeight="Bold" FontSize="12" />
+                                    </Border>
+                                    <ListBox ItemsSource="{Binding BookmarkGroups}"
+                                             Background="Transparent"
+                                             BorderThickness="0">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Vertical" />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:BookmarkGroupModel">
+                                                <StackPanel Margin="0,2,0,8">
+                                                    <!-- Header Tên bộ truyện màu Cyan kèm nút Xóa toàn bộ dấu trang bộ này -->
+                                                    <Border Background="#1A2436" BorderBrush="#2D3B55" BorderThickness="0,0,0,1" Padding="10,6">
                                                         <Grid ColumnDefinitions="*, Auto">
-                                                            <!-- Nội dung: Tên chương, Số trang lớn, %, Ngày, Memo -->
-                                                            <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding ChapterTitle}" Foreground="#E2E8F0" FontSize="13" FontWeight="SemiBold"
-                                                                           TextWrapping="Wrap" />
-
-                                                                <Grid ColumnDefinitions="Auto, Auto, *">
-                                                                    <!-- Số trang lớn chuẩn ảnh 4 (ví dụ 747 / 6558) -->
-                                                                    <TextBlock Grid.Column="0" Text="{Binding PageProgressText}" Foreground="#FFFFFF"
-                                                                               FontSize="15" FontWeight="Bold" />
-
-                                                                    <!-- Tỷ lệ % (ví dụ 11%) -->
-                                                                    <TextBlock Grid.Column="1" Text="{Binding PercentText}" Foreground="#94A3B8"
-                                                                               FontSize="11.5" Margin="14,2,0,0" />
-
-                                                                    <!-- Ngày giờ lưu (ví dụ 2026-10-11 09:51) -->
-                                                                    <TextBlock Grid.Column="2" Text="{Binding DateText}" Foreground="#94A3B8"
-                                                                               FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                                </Grid>
-
-                                                                <!-- Memo ghi chú (nếu có, ví dụ "cover") -->
-                                                                <TextBlock Text="{Binding Memo}" Foreground="#C084FC" FontSize="11" FontStyle="Italic"
-                                                                           IsVisible="{Binding HasMemo}" />
-                                                            </StackPanel>
-
-                                                            <!-- Cụm nút mở / Menu ⋮ -->
-                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                                <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenBookmarkCommand}"
-                                                                        CommandParameter="{Binding}"
-                                                                        Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
-                                                                        Padding="9,5" CornerRadius="5" Margin="0,0,4,0">
-                                                                    <TextBlock Text="▶ Nhảy tới" FontSize="10.5" />
-                                                                </Button>
-
-                                                                <Button Background="Transparent" BorderThickness="0" Padding="6,4">
-                                                                    <Button.Flyout>
-                                                                        <MenuFlyout Placement="Bottom">
-                                                                            <MenuItem Header="▶ Nhảy tới trang này"
-                                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenBookmarkCommand}"
-                                                                                      CommandParameter="{Binding}" />
-                                                                            <MenuItem Header="🗑️ Xóa bookmark"
-                                                                                      Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveBookmarkCommand}"
-                                                                                      CommandParameter="{Binding}" />
-                                                                        </MenuFlyout>
-                                                                    </Button.Flyout>
-                                                                    <TextBlock Text="⋮" FontSize="18" Foreground="#CBD5E1" />
-                                                                </Button>
-                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="0" Text="{Binding ComicTitle}" Foreground="#38BDF8" FontWeight="Bold" FontSize="13"
+                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <Button Grid.Column="1" Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearComicBookmarksCommand}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Background="Transparent" BorderThickness="0" Padding="6,2"
+                                                                    ToolTip.Tip="Xóa toàn bộ dấu trang của bộ truyện này">
+                                                                <TextBlock Text="🗑️ Xóa dấu trang bộ này" Foreground="#F87171" FontSize="10.5" FontWeight="SemiBold" />
+                                                            </Button>
                                                         </Grid>
                                                     </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+
+                                                    <!-- Các mục bookmark con bên trong bộ truyện -->
+                                                    <ItemsControl ItemsSource="{Binding Bookmarks}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:BookmarkItemDisplayModel">
+                                                                <Border Background="#131C31" BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="10,7" Margin="0,1">
+                                                                    <Grid ColumnDefinitions="*, Auto">
+                                                                        <!-- Nội dung: Tên chương, Số trang lớn, %, Ngày, Memo -->
+                                                                        <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding ChapterTitle}" Foreground="#E2E8F0" FontSize="13" FontWeight="SemiBold"
+                                                                                       TextWrapping="Wrap" />
+
+                                                                            <Grid ColumnDefinitions="Auto, Auto, *">
+                                                                                <!-- Số trang lớn chuẩn ảnh 4 (ví dụ 747 / 6558) -->
+                                                                                <TextBlock Grid.Column="0" Text="{Binding PageProgressText}" Foreground="#FFFFFF"
+                                                                                           FontSize="15" FontWeight="Bold" />
+
+                                                                                <!-- Tỷ lệ % (ví dụ 11%) -->
+                                                                                <TextBlock Grid.Column="1" Text="{Binding PercentText}" Foreground="#94A3B8"
+                                                                                           FontSize="11.5" Margin="14,2,0,0" />
+
+                                                                                <!-- Ngày giờ lưu (ví dụ 2026-10-11 09:51) -->
+                                                                                <TextBlock Grid.Column="2" Text="{Binding DateText}" Foreground="#94A3B8"
+                                                                                           FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                                            </Grid>
+
+                                                                            <!-- Memo ghi chú (nếu có, ví dụ "cover") -->
+                                                                            <TextBlock Text="{Binding Memo}" Foreground="#C084FC" FontSize="11" FontStyle="Italic"
+                                                                                       IsVisible="{Binding HasMemo}" />
+                                                                        </StackPanel>
+
+                                                                        <!-- Cụm nút mở / Menu ⋮ -->
+                                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                                            <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenBookmarkCommand}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
+                                                                                    Padding="9,5" CornerRadius="5" Margin="0,0,4,0">
+                                                                                <TextBlock Text="▶ Nhảy tới" FontSize="10.5" />
+                                                                            </Button>
+
+                                                                            <Button Background="Transparent" BorderThickness="0" Padding="6,4">
+                                                                                <Button.Flyout>
+                                                                                    <MenuFlyout Placement="Bottom">
+                                                                                        <MenuItem Header="▶ Nhảy tới trang này"
+                                                                                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenBookmarkCommand}"
+                                                                                                  CommandParameter="{Binding}" />
+                                                                                        <MenuItem Header="🗑️ Xóa bookmark"
+                                                                                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveBookmarkCommand}"
+                                                                                                  CommandParameter="{Binding}" />
+                                                                                    </MenuFlyout>
+                                                                                </Button.Flyout>
+                                                                                <TextBlock Text="⋮" FontSize="18" Foreground="#CBD5E1" />
+                                                                            </Button>
+                                                                        </StackPanel>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+
+                                <!-- PHẦN 2: DẤU TRANG VIDEO (HIỂN THỊ KHI KHÔNG LỌC CHỈ TRUYỆN) - ĐỘ CHÍNH XÁC MILI GIÂY -->
+                                <StackPanel IsVisible="{Binding !IsComicBookmarkFilterActive}">
+                                    <Border Background="#2A1B0A" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,6,0,4">
+                                        <Grid ColumnDefinitions="*, Auto">
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <TextBlock Text="🎬 DẤU TRANG VIDEO" Foreground="#F59E0B" FontWeight="Bold" FontSize="12" />
+                                                <TextBlock Text="(Chuẩn xác từng mili giây .fff)" Foreground="#FDE68A" FontSize="11" FontStyle="Italic" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Command="{Binding ClearAllVideoBookmarksCommand}"
+                                                    Background="Transparent" BorderThickness="0" Padding="4,2">
+                                                <TextBlock Text="🗑️ Xóa hết video bookmark" Foreground="#F87171" FontSize="10.5" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Thông báo khi chưa có bookmark video -->
+                                    <Border Background="#131C31" CornerRadius="6" Padding="16,12" Margin="0,2"
+                                            IsVisible="{Binding !VideoBookmarkGroups.Count}">
+                                        <TextBlock Text="Chưa có dấu trang video nào. Hãy bấm biểu tượng 🔖 khi xem video để đánh dấu mốc thời gian yêu thích!"
+                                                   Foreground="#94A3B8" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" />
+                                    </Border>
+
+                                    <ListBox ItemsSource="{Binding VideoBookmarkGroups}"
+                                             Background="Transparent"
+                                             BorderThickness="0">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Vertical" />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:VideoBookmarkGroupModel">
+                                                <StackPanel Margin="0,2,0,8">
+                                                    <!-- Header Video Title màu Vàng Neon kèm nút Xóa toàn bộ dấu trang video này -->
+                                                    <Border Background="#1E1E2E" BorderBrush="#3B2D54" BorderThickness="0,0,0,1" Padding="10,6">
+                                                        <Grid ColumnDefinitions="*, Auto">
+                                                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                                <TextBlock Text="🎬" FontSize="14" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding VideoTitle}" Foreground="#FDE047" FontWeight="Bold" FontSize="13"
+                                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <Button Grid.Column="1" Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ClearVideoGroupBookmarksCommand}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Background="Transparent" BorderThickness="0" Padding="6,2"
+                                                                    ToolTip.Tip="Xóa toàn bộ dấu trang của video này">
+                                                                <TextBlock Text="🗑️ Xóa dấu trang video này" Foreground="#F87171" FontSize="10.5" FontWeight="SemiBold" />
+                                                            </Button>
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <!-- Các mốc bookmark mili giây bên trong video -->
+                                                    <ItemsControl ItemsSource="{Binding Bookmarks}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:VideoBookmarkItemDisplayModel">
+                                                                <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="0,0,0,1" Padding="10,8" Margin="0,1">
+                                                                    <Grid ColumnDefinitions="*, Auto">
+                                                                        <!-- Nội dung: Mốc thời gian mili giây cực nổi bật, Tỷ lệ %, Ngày, Memo -->
+                                                                        <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                                                                            <Grid ColumnDefinitions="Auto, Auto, *">
+                                                                                <!-- Mốc thời gian mili giây (ví dụ: 00:15.342 hoặc 01:23:45.678) -->
+                                                                                <Border Grid.Column="0" Background="#374151" CornerRadius="4" Padding="6,2">
+                                                                                    <TextBlock Text="{Binding FormattedTimeWithMs}" Foreground="#38BDF8"
+                                                                                               FontSize="15" FontWeight="ExtraBold" />
+                                                                                </Border>
+
+                                                                                <!-- Tiến độ thời gian và phần trăm -->
+                                                                                <TextBlock Grid.Column="1" Text="{Binding TimeProgressText, StringFormat='{} (tiến độ {0})'}"
+                                                                                           Foreground="#94A3B8" FontSize="11.5" Margin="8,4,0,0" VerticalAlignment="Center" />
+
+                                                                                <!-- Ngày giờ tạo -->
+                                                                                <TextBlock Grid.Column="2" Text="{Binding DateText}" Foreground="#6B7280"
+                                                                                           FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                                            </Grid>
+
+                                                                            <!-- Memo ghi chú (nếu có) -->
+                                                                            <TextBlock Text="{Binding Memo, StringFormat='{}💬 {0}'}" Foreground="#C084FC" FontSize="11.5" FontStyle="Italic"
+                                                                                       IsVisible="{Binding HasMemo}" Margin="2,2,0,0" />
+                                                                        </StackPanel>
+
+                                                                        <!-- Cụm nút phát ngay / Menu ⋮ -->
+                                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                                            <Button Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).PlayVideoBookmarkCommand}"
+                                                                                    CommandParameter="{Binding}"
+                                                                                    Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold"
+                                                                                    Padding="10,6" CornerRadius="5" Margin="0,0,4,0"
+                                                                                    ToolTip.Tip="Phát video ngay tại mốc thời gian này">
+                                                                                <TextBlock Text="▶ Xem ngay" FontSize="11" />
+                                                                            </Button>
+
+                                                                            <Button Background="Transparent" BorderThickness="0" Padding="6,4">
+                                                                                <Button.Flyout>
+                                                                                    <MenuFlyout Placement="Bottom">
+                                                                                        <MenuItem Header="▶ Phát từ mốc này"
+                                                                                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).PlayVideoBookmarkCommand}"
+                                                                                                  CommandParameter="{Binding}" />
+                                                                                        <MenuItem Header="🗑️ Xóa dấu trang này"
+                                                                                                  Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RemoveVideoBookmarkCommand}"
+                                                                                                  CommandParameter="{Binding}" />
+                                                                                    </MenuFlyout>
+                                                                                </Button.Flyout>
+                                                                                <TextBlock Text="⋮" FontSize="18" Foreground="#CBD5E1" />
+                                                                            </Button>
+                                                                        </StackPanel>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Border>
                 </Grid>
             </Panel>
