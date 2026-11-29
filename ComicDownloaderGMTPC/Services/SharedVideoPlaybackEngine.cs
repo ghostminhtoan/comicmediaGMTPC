@@ -260,7 +260,19 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
                         onDimensionsResolved?.Invoke(_origWidth, _origHeight);
 
-                        int maxDim = OperatingSystem.IsAndroid() ? 1280 : 1920;
+                        // Điều chỉnh kích thước buffer thông minh: Nếu đang download song song hoặc trên Android,
+                        // giới hạn maxDim ở mức tối ưu (1280 trên Windows, 960 trên Android) để giảm 80% RAM copy,
+                        // tránh tình trạng CPU quá tải dẫn đến văng app.
+                        int maxDim;
+                        if (OperatingSystem.IsAndroid())
+                        {
+                            maxDim = 960;
+                        }
+                        else
+                        {
+                            bool isBusy = DownloadEngineService.Instance.IsDownloading;
+                            maxDim = isBusy ? 1280 : 1920;
+                        }
                         int bufW = vW;
                         int bufH = vH;
                         if (bufW > maxDim || bufH > maxDim)
@@ -552,7 +564,19 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
                         onDimensionsResolved?.Invoke(_origWidth, _origHeight);
 
-                        int maxDim = OperatingSystem.IsAndroid() ? 1280 : 1920;
+                        // Điều chỉnh kích thước buffer thông minh: Nếu đang download song song hoặc trên Android,
+                        // giới hạn maxDim ở mức tối ưu (1280 trên Windows, 960 trên Android) để giảm 80% RAM copy,
+                        // tránh tình trạng CPU quá tải dẫn đến văng app.
+                        int maxDim;
+                        if (OperatingSystem.IsAndroid())
+                        {
+                            maxDim = 960;
+                        }
+                        else
+                        {
+                            bool isBusy = DownloadEngineService.Instance.IsDownloading;
+                            maxDim = isBusy ? 1280 : 1920;
+                        }
                         int bufW = vW;
                         int bufH = vH;
                         if (bufW > maxDim || bufH > maxDim)

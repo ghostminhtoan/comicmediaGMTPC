@@ -339,18 +339,19 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("demuxer-lavf-analyzeduration", "5");
             SafeSetOption("demuxer-lavf-probesize", "33554432");
 
-            // 5. Hardware Acceleration đa nền tảng:
+            // 5. Hardware Acceleration bắt buộc đa nền tảng (chống quá tải CPU khi download song song):
             if (OperatingSystem.IsAndroid())
             {
-                // Trên Android: Ưu tiên mediacodec-copy chuẩn mpv-android, fallback auto-safe
+                // Trên Android: Bắt buộc dùng MediaCodec phần cứng của chip di động
                 SafeSetOption("hwdec", "mediacodec-copy");
                 SafeSetOption("hwdec-codecs", "all");
                 SafeSetOption("ao", "null");
             }
             else
             {
-                // Trên Windows: Tự động chọn GPU Direct3D11 / DXVA2
-                SafeSetOption("hwdec", "auto-safe");
+                // Trên Windows: Bắt buộc GPU DXVA2 / Direct3D11 Video Acceleration phần cứng
+                SafeSetOption("hwdec", "d3d11va-copy,dxva2-copy,auto-copy,auto");
+                SafeSetOption("hwdec-codecs", "all");
                 SafeSetOption("audio-device", "auto");
             }
 

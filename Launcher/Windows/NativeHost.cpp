@@ -44,15 +44,46 @@ static bool DownloadAndExtractRuntime(const std::wstring& appDir, const std::wst
     std::wcout << L"[*] Phat hien chua co bo thu vien tai:" << std::endl;
     std::wcout << L"    .portable\\bin\\net avalonia\\" << std::endl;
     std::wcout << L"[*] Dang tu dong tai bo thu vien Portable tu GitHub Release..." << std::endl;
-    std::wcout << L"    https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/runtime-net10-win-x64.zip" << std::endl;
     std::wcout << L"--------------------------------------------------------------" << std::endl;
 
     std::wstring tmpDir = appDir + L"\\.tmp";
     CreateDirectoryW(tmpDir.c_str(), NULL);
     std::wstring zipPath = tmpDir + L"\\runtime-net10-win-x64.zip";
 
-    std::wstring curlCmd = L"curl.exe -L --progress-bar -o \"" + zipPath + L"\" \"https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/runtime-net10-win-x64.zip\"";
-    if (!RunCommand(curlCmd) || !FileExists(zipPath)) {
+    // Danh sach URL: Uu tien Release Material (Noi luu tru chinh thuc cua runtime), fallback sang Release Beta
+    std::wstring url1 = L"https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/material/runtime-net10-win-x64.zip";
+    std::wstring url2 = L"https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/runtime-net10-win-x64.zip";
+
+    std::wcout << L"[*] Dang tai: " << url1 << std::endl;
+    std::wstring curlCmd1 = L"curl.exe -f -L --progress-bar -o \"" + zipPath + L"\" \"" + url1 + L"\"";
+    bool ok = RunCommand(curlCmd1) && FileExists(zipPath);
+
+    // Kiem tra neu URL 1 loi hoac file nho bat thuong (< 1MB do loi 404 HTML)
+    WIN32_FILE_ATTRIBUTE_DATA fad;
+    if (ok && GetFileAttributesExW(zipPath.c_str(), GetFileExInfoStandard, &fad)) {
+        if (fad.nFileSizeLow < 1000000) {
+            ok = false;
+            DeleteFileW(zipPath.c_str());
+        }
+    } else {
+        ok = false;
+    }
+
+    if (!ok) {
+        std::wcout << L"\n[*] Thu tai lai tu may chu du phong (Release Beta)..." << std::endl;
+        std::wstring curlCmd2 = L"curl.exe -f -L --progress-bar -o \"" + zipPath + L"\" \"" + url2 + L"\"";
+        ok = RunCommand(curlCmd2) && FileExists(zipPath);
+        if (ok && GetFileAttributesExW(zipPath.c_str(), GetFileExInfoStandard, &fad)) {
+            if (fad.nFileSizeLow < 1000000) {
+                ok = false;
+                DeleteFileW(zipPath.c_str());
+            }
+        } else {
+            ok = false;
+        }
+    }
+
+    if (!ok || !FileExists(zipPath)) {
         std::wcout << L"\n[ERROR] Tai thu vien khong thanh cong! Vui long kiem tra ket noi mang." << std::endl;
         std::wcout << L"Nhan phim bat ky de thoat..." << std::endl;
         system("pause >nul");
@@ -69,6 +100,15 @@ static bool DownloadAndExtractRuntime(const std::wstring& appDir, const std::wst
     RunCommand(tarCmd);
 
     DeleteFileW(zipPath.c_str());
+
+    std::wstring fxrCheck = netAvaloniaDir + L"\\hostfxr.dll";
+    if (!FileExists(fxrCheck)) {
+        std::wcout << L"\n[ERROR] Giai nen thu vien that bai hoac thieu file hostfxr.dll!" << std::endl;
+        std::wcout << L"Nhan phim bat ky de thoat..." << std::endl;
+        system("pause >nul");
+        FreeConsole();
+        return false;
+    }
 
     std::wcout << L"[*] Khoi tao thu vien hoan tat 100%!" << std::endl;
     Sleep(800);
@@ -110,7 +150,12 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
     SetEnvironmentVariableW(L"COMIC_DOWNLOADER_ROOT", appDir.c_str());
     SetEnvironmentVariableW(L"DOTNET_ROOT", netAvaloniaDir.c_str());
 
-    HMODULE hFxr = LoadLibraryW(fxrDll.c_str());
+    // Thiet lap DLL directory va altered search path de hostfxr.dll nap tron ven cac dependencies trong net avalonia
+    SetDllDirectoryW(netAvaloniaDir.c_str());
+    HMODULE hFxr = LoadLibraryExW(fxrDll.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!hFxr) {
+        hFxr = LoadLibraryW(fxrDll.c_str());
+    }
     if (!hFxr) {
         MessageBoxW(NULL, L"Khong the nap hostfxr.dll tu thu muc .portable\\bin\\net avalonia\\", L"Loi khoi dong Comic Downloader GMTPC", MB_OK | MB_ICONERROR);
         return 1;
