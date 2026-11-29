@@ -232,10 +232,14 @@
 
                         <!-- Nút Phát nền 🎧 -->
                         <Button Command="{Binding ToggleBackgroundPlayCommand}"
-                                Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                Background="{Binding BackgroundPlayBackgroundBrush}"
+                                BorderBrush="{Binding BackgroundPlayBorderBrush}"
+                                BorderThickness="1"
                                 Width="38" Height="38" CornerRadius="19" Padding="0"
-                                ToolTip.Tip="Phát ở chế độ nền">
-                            <TextBlock Text="🎧" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                ToolTip.Tip="{Binding BackgroundPlayTooltip}">
+                            <TextBlock Text="🎧" FontSize="15"
+                                       Foreground="{Binding BackgroundPlayIconForeground}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Button>
 
                         <!-- Nút Lặp lại 🔁 -->
@@ -537,12 +541,20 @@
                         <!-- 10. Phát nền 🎧 -->
                         <StackPanel Spacing="3" HorizontalAlignment="Center" Width="64" Margin="2,3">
                             <Button Command="{Binding ToggleBackgroundPlayCommand}"
-                                    Background="#40334155" BorderBrush="#64748B" BorderThickness="1"
+                                    Background="{Binding BackgroundPlayBackgroundBrush}"
+                                    BorderBrush="{Binding BackgroundPlayBorderBrush}"
+                                    BorderThickness="1"
                                     Width="36" Height="36" CornerRadius="18" HorizontalAlignment="Center" Padding="0"
-                                    ToolTip.Tip="Phát ở chế độ nền">
-                                <TextBlock Text="🎧" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    ToolTip.Tip="{Binding BackgroundPlayTooltip}">
+                                <TextBlock Text="🎧" FontSize="15"
+                                           Foreground="{Binding BackgroundPlayIconForeground}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Button>
-                            <TextBlock Text="Phát nền" FontSize="9.5" Foreground="#CBD5E1" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding BackgroundPlayStatusText}"
+                                       FontSize="9.5"
+                                       Foreground="{Binding BackgroundPlayTextForeground}"
+                                       HorizontalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
                         </StackPanel>
 
                         <!-- 11. Lặp lại 🔁 -->

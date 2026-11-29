@@ -13,6 +13,7 @@ namespace ComicDownloaderGMTPC.Views;
 public partial class VideoPlayerWindow : Window
 {
     private LibraryViewModel? _subscribedVm;
+    private bool _wasPausedByMinimize = false;
 
     public VideoPlayerWindow()
     {
@@ -21,6 +22,28 @@ public partial class VideoPlayerWindow : Window
         DataContextChanged += OnWindowDataContextChanged;
         Closing += OnWindowClosing;
         Closed += OnWindowClosed;
+
+        PropertyChanged += (sender, e) =>
+        {
+            if (e.Property == WindowStateProperty)
+            {
+                if (WindowState == WindowState.Minimized)
+                {
+                    if (!SharedVideoPlaybackEngine.Instance.IsBackgroundPlayActive &&
+                        SharedVideoPlaybackEngine.Instance.IsPlaying &&
+                        !SharedVideoPlaybackEngine.Instance.IsPaused)
+                    {
+                        _wasPausedByMinimize = true;
+                        SharedVideoPlaybackEngine.Instance.Pause();
+                    }
+                }
+                else if (_wasPausedByMinimize)
+                {
+                    _wasPausedByMinimize = false;
+                    SharedVideoPlaybackEngine.Instance.Resume();
+                }
+            }
+        };
     }
 
     private void OnWindowDataContextChanged(object? sender, EventArgs e)

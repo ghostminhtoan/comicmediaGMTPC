@@ -437,7 +437,40 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BackgroundPlayBackgroundBrush))]
+    [NotifyPropertyChangedFor(nameof(BackgroundPlayBorderBrush))]
+    [NotifyPropertyChangedFor(nameof(BackgroundPlayIconForeground))]
+    [NotifyPropertyChangedFor(nameof(BackgroundPlayTextForeground))]
+    [NotifyPropertyChangedFor(nameof(BackgroundPlayStatusText))]
+    [NotifyPropertyChangedFor(nameof(BackgroundPlayTooltip))]
     private bool _isBackgroundPlayActive = false;
+
+    partial void OnIsBackgroundPlayActiveChanged(bool value)
+    {
+        SharedVideoPlaybackEngine.Instance.IsBackgroundPlayActive = value;
+    }
+
+    public Avalonia.Media.IBrush BackgroundPlayBackgroundBrush => IsBackgroundPlayActive
+        ? Avalonia.Media.Brush.Parse("#0284C7")
+        : Avalonia.Media.Brush.Parse("#40334155");
+
+    public Avalonia.Media.IBrush BackgroundPlayBorderBrush => IsBackgroundPlayActive
+        ? Avalonia.Media.Brush.Parse("#38BDF8")
+        : Avalonia.Media.Brush.Parse("#64748B");
+
+    public Avalonia.Media.IBrush BackgroundPlayIconForeground => IsBackgroundPlayActive
+        ? Avalonia.Media.Brush.Parse("#38BDF8")
+        : Avalonia.Media.Brush.Parse("#CBD5E1");
+
+    public Avalonia.Media.IBrush BackgroundPlayTextForeground => IsBackgroundPlayActive
+        ? Avalonia.Media.Brush.Parse("#38BDF8")
+        : Avalonia.Media.Brush.Parse("#CBD5E1");
+
+    public string BackgroundPlayStatusText => IsBackgroundPlayActive ? "Phát nền: BẬT" : "Phát nền";
+
+    public string BackgroundPlayTooltip => IsBackgroundPlayActive
+        ? "Phát ở chế độ nền: ĐANG BẬT (Âm thanh vẫn tiếp tục phát khi thu nhỏ ứng dụng)"
+        : "Phát ở chế độ nền: ĐANG TẮT (Tự động tạm dừng khi thu nhỏ ứng dụng)";
 
     [RelayCommand]
     public void ToggleBackgroundPlay()
@@ -531,6 +564,8 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
 
         StopVideo();
+
+        SharedVideoPlaybackEngine.Instance.IsBackgroundPlayActive = IsBackgroundPlayActive;
 
         PlayingVideoPath = videoPath;
         PlayingVideoTitle = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(videoPath) : title;
@@ -835,6 +870,8 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     public void ClosePlayer()
     {
         StopVideo();
+
+        SharedVideoPlaybackEngine.Instance.IsBackgroundPlayActive = IsBackgroundPlayActive;
         RequestClose?.Invoke();
     }
 

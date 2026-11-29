@@ -16,6 +16,14 @@ public partial class MainWindow : Window
         AddHandler(Avalonia.Input.InputElement.PointerWheelChangedEvent, MainWindow_PointerWheelChanged, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(Avalonia.Input.InputElement.KeyDownEvent, MainWindow_KeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
+        PropertyChanged += (sender, e) =>
+        {
+            if (e.Property == WindowStateProperty)
+            {
+                ThermalAndPowerOptimizationService.Instance.SetAppInBackground(WindowState == WindowState.Minimized);
+            }
+        };
+
         BackgroundExecutionService.NativeMinimizeOrHide = () =>
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>

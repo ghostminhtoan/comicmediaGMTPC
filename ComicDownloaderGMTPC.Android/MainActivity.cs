@@ -2182,45 +2182,16 @@ public class MainActivity : AvaloniaMainActivity
 
 
     protected override void OnStop()
-
-
-
     {
-
-
-
         try
-
-
-
         {
-
-
-
             base.OnStop();
-
-
-
+            Services.ThermalAndPowerOptimizationService.Instance.SetAppInBackground(true);
         }
-
-
-
         catch (Exception ex)
-
-
-
         {
-
-
-
             global::Android.Util.Log.Warn("ComicGMTPC", $"Lỗi OnStop: {ex.Message}");
-
-
-
         }
-
-
-
     }
 
 
@@ -2754,7 +2725,7 @@ public class MainActivity : AvaloniaMainActivity
 
     public override void OnBackPressed()
     {
-        // Khi người dùng bấm phím Back: Nếu Inline Reader đang mở -> ưu tiên xử lý Reader Back/Exit
+        // Khi người dùng bấm phím Back: Nếu Inline Video Player hoặc Inline Reader đang mở -> ưu tiên xử lý Back/Exit
         RunOnUiThread(() =>
         {
             try
@@ -2762,6 +2733,31 @@ public class MainActivity : AvaloniaMainActivity
                 var vm = App.SharedMainViewModel;
                 if (vm != null)
                 {
+                    // 1. Kiểm tra Video Player trong Thư viện
+                    if (vm.LibraryVm?.IsInlineVideoPlayerVisible == true)
+                    {
+                        if (vm.LibraryVm.VideoPlayer.IsVideoTrueFullScreen)
+                        {
+                            vm.LibraryVm.VideoPlayer.IsVideoTrueFullScreen = false;
+                            return;
+                        }
+                        vm.LibraryVm.CloseInlineVideoPlayer();
+                        return;
+                    }
+
+                    // 2. Kiểm tra Video Player trong Lọc ảnh song song
+                    if (vm.DualSortVideoPlayer?.IsPlayerVisible == true)
+                    {
+                        if (vm.DualSortVideoPlayer.IsVideoTrueFullScreen)
+                        {
+                            vm.DualSortVideoPlayer.IsVideoTrueFullScreen = false;
+                            return;
+                        }
+                        vm.DualSortVideoPlayer.ClosePlayer();
+                        return;
+                    }
+
+                    // 3. Nếu Inline Reader đang mở -> ưu tiên xử lý Reader Back/Exit
                     if (vm.LibraryVm?.IsInlineReaderVisible == true && vm.LibraryVm.InlineReaderVm != null)
                     {
                         var readerVm = vm.LibraryVm.InlineReaderVm;

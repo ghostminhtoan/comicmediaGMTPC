@@ -116,6 +116,8 @@ public partial class MainViewModel : ViewModelBase
         });
     }
 
+    private bool _wasVideoPausedByTabSwitch = false;
+
     partial void OnSelectedRootTabIndexChanged(int value)
     {
         if (value == 3)
@@ -124,6 +126,22 @@ public partial class MainViewModel : ViewModelBase
             if (LibraryVm.AllComics.Count == 0 && !LibraryVm.IsScanning)
             {
                 _ = LibraryVm.ScanLibraryAsync();
+            }
+            if (_wasVideoPausedByTabSwitch)
+            {
+                _wasVideoPausedByTabSwitch = false;
+                SharedVideoPlaybackEngine.Instance.Resume();
+            }
+        }
+        else
+        {
+            if (LibraryVm.IsInlineVideoPlayerVisible &&
+                !LibraryVm.VideoPlayer.IsBackgroundPlayActive &&
+                SharedVideoPlaybackEngine.Instance.IsPlaying &&
+                !SharedVideoPlaybackEngine.Instance.IsPaused)
+            {
+                _wasVideoPausedByTabSwitch = true;
+                SharedVideoPlaybackEngine.Instance.Pause();
             }
         }
         OnPropertyChanged(nameof(IsDualSortBatchToolbarRealVisible));

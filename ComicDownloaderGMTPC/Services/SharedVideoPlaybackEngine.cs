@@ -99,8 +99,50 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
     public event Action<IReadOnlyList<VideoTrackInfo>, IReadOnlyList<VideoTrackInfo>>? OnTracksResolved;
 
+    /// <summary>
+    /// Cho phép tiếp tục phát âm thanh khi ứng dụng ở chế độ nền (Background Play)
+    /// </summary>
+    public bool IsBackgroundPlayActive { get; set; } = false;
+
+    private bool _wasAutoPausedByBackground = false;
+
     private SharedVideoPlaybackEngine()
     {
+        try
+        {
+            ThermalAndPowerOptimizationService.Instance.BackgroundStateChanged += HandleAppBackgroundStateChanged;
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Xử lý chuyển đổi trạng thái khi ứng dụng vào Background hoặc quay lại Foreground
+    /// </summary>
+    public void HandleAppBackgroundStateChanged(bool inBackground)
+    {
+        lock (_stateLock)
+        {
+            if (inBackground)
+            {
+                // Khi ứng dụng vào nền (Home / Chuyển app / Khóa màn hình / Thu nhỏ):
+                // Nếu người dùng KHÔNG bật phát nền (IsBackgroundPlayActive == false) và video đang phát:
+                if (!IsBackgroundPlayActive && _isPlaying && !_isPaused)
+                {
+                    _wasAutoPausedByBackground = true;
+                    Pause();
+                }
+            }
+            else
+            {
+                // Khi ứng dụng quay lại tiền cảnh:
+                // Nếu trước đó bị tự động tạm dừng do vào nền -> Tự động khôi phục phát
+                if (_wasAutoPausedByBackground)
+                {
+                    _wasAutoPausedByBackground = false;
+                    Resume();
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -980,6 +1022,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
     {
         lock (_stateLock)
         {
+            _wasAutoPausedByBackground = false;
             _isPaused = false;
             try { _mpvPlayer?.Play(); } catch { }
             try { _audioPlayer?.Resume(); } catch { }
@@ -1111,6 +1154,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
     {
         lock (_stateLock)
         {
+            _wasAutoPausedByBackground = false;
             try { _activeCts?.Cancel(); } catch { }
             try { _activeCts?.Dispose(); } catch { }
             _activeCts = null;
