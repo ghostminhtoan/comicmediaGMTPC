@@ -573,6 +573,35 @@ public partial class MainViewModel
         }
     }
 
+    public void SelectAutoNextDualSortItem()
+    {
+        var list = DualSortActiveTab == 0 ? DualSortSourceItems : DualSortSortedItems;
+        if (list == null || list.Count == 0) return;
+        if (DualSortPreviewItem == null)
+        {
+            ShowDualSortPreview(list[0]);
+            return;
+        }
+        int idx = list.IndexOf(DualSortPreviewItem);
+        if (DualSortVideoPlayer.LoopMode == 0) // Tắt loop
+        {
+            if (idx >= 0 && idx < list.Count - 1)
+            {
+                ShowDualSortPreview(list[idx + 1]);
+            }
+            else
+            {
+                SharedVideoPlaybackEngine.Instance.Pause();
+                DualSortVideoPlayer.IsVideoPlaying = false;
+            }
+        }
+        else if (DualSortVideoPlayer.LoopMode == 2) // Loop all
+        {
+            int nextIdx = (idx >= 0 && idx < list.Count - 1) ? idx + 1 : 0;
+            ShowDualSortPreview(list[nextIdx]);
+        }
+    }
+
     [ObservableProperty]
     private double _dualSortPlaybackSpeed = 1.0;
 
@@ -2931,6 +2960,7 @@ public partial class MainViewModel
                         IsDualSortPreviewVideo = true;
                         DualSortVideoPlayer.RequestPreviousVideo = () => SelectPreviousDualSortItem();
                         DualSortVideoPlayer.RequestNextVideo = () => SelectNextDualSortItem();
+                        DualSortVideoPlayer.RequestAutoNextVideo = () => SelectAutoNextDualSortItem();
                         DualSortVideoPlayer.RequestClose = () => CloseDualSortPreview();
                         DualSortVideoPlayer.RequestFullScreenChanged = isFs =>
                         {

@@ -691,20 +691,76 @@ public partial class ComicReaderControl : UserControl
             double targetOffsetX = 0;
             double targetOffsetY = 0;
 
-            if (sv != null)
-            {
-                double newDocX = _pinchStartDocX * zoomRatio;
-                double newDocY = _pinchStartDocY * zoomRatio;
-                targetOffsetX = newDocX - _lastPinchPivotInSv.X;
-                targetOffsetY = newDocY - _lastPinchPivotInSv.Y;
-            }
-
             vm.FinishPinchZoom(finalZoom, _pinchTargetPageIndex);
             ShowFloatingZoomBadge(finalZoom);
             PreloadViewportPages(vm, _pinchTargetPageIndex);
 
             if (sv != null)
             {
+                if (vm.IsScrollMode && !vm.IsHorizontalScrollMode)
+                {
+                    // Cuộn dọc: Neo chính xác tuyệt đối theo _pinchTargetPageIndex và _pinchTargetNormY
+                    int targetIdx = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
+                    double topOfTargetPageY = 0;
+                    for (int i = 0; i < targetIdx && i < vm.Pages.Count; i++)
+                    {
+                        var p = vm.Pages[i];
+                        topOfTargetPageY += p.DisplayHeight + p.PageMargin.Top + p.PageMargin.Bottom;
+                    }
+
+                    var targetItem = (targetIdx >= 0 && targetIdx < vm.Pages.Count) ? vm.Pages[targetIdx] : null;
+                    double itemH = targetItem?.DisplayHeight ?? 1350;
+                    double itemW = targetItem?.DisplayWidth ?? 900;
+
+                    double docY = topOfTargetPageY + (_pinchTargetNormY * itemH);
+                    targetOffsetY = Math.Max(0, docY - _lastPinchPivotInSv.Y);
+
+                    if (itemW > sv.Viewport.Width)
+                    {
+                        double docX = _pinchTargetNormX * itemW;
+                        targetOffsetX = Math.Max(0, docX - _lastPinchPivotInSv.X);
+                    }
+                    else
+                    {
+                        targetOffsetX = 0;
+                    }
+                }
+                else if (vm.IsScrollMode && vm.IsHorizontalScrollMode)
+                {
+                    // Cuộn ngang: Neo chính xác tuyệt đối theo _pinchTargetPageIndex và _pinchTargetNormX
+                    int targetIdx = Math.Clamp(_pinchTargetPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
+                    double accX = 0;
+                    for (int i = 0; i < targetIdx && i < vm.Pages.Count; i++)
+                    {
+                        var p = vm.Pages[i];
+                        accX += p.DisplayWidth + p.PageMargin.Left + p.PageMargin.Right;
+                    }
+
+                    var targetItem = (targetIdx >= 0 && targetIdx < vm.Pages.Count) ? vm.Pages[targetIdx] : null;
+                    double itemW = targetItem?.DisplayWidth ?? 900;
+                    double itemH = targetItem?.DisplayHeight ?? 1350;
+
+                    double docX = accX + (_pinchTargetNormX * itemW);
+                    targetOffsetX = Math.Max(0, docX - _lastPinchPivotInSv.X);
+
+                    if (itemH > sv.Viewport.Height)
+                    {
+                        double docY = _pinchTargetNormY * itemH;
+                        targetOffsetY = Math.Max(0, docY - _lastPinchPivotInSv.Y);
+                    }
+                    else
+                    {
+                        targetOffsetY = 0;
+                    }
+                }
+                else
+                {
+                    double newDocX = _pinchStartDocX * zoomRatio;
+                    double newDocY = _pinchStartDocY * zoomRatio;
+                    targetOffsetX = newDocX - _lastPinchPivotInSv.X;
+                    targetOffsetY = newDocY - _lastPinchPivotInSv.Y;
+                }
+
                 double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
                 double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
                 _isProgrammaticScroll = true;
@@ -4588,6 +4644,16 @@ public partial class ComicReaderControl : UserControl
             if (ptInLb.HasValue) touchInLb = ptInLb.Value;
         }
 
+        // BẮT CHÍNH XÁC TRANG VÀ ĐIỂM TỰA NẰM NGAY DƯỚI NGÓN TAY CHẠM ĐÚP ĐỂ KHÓA CỨNG NEO ZOOM (CHỐNG TRÔI TRANG CHO TRUYỆN >3000 ẢNH)
+        int targetPageIndex = FindPageIndexAtPoint(touchInLb, out double pageTopInLb, out double pageHeight, out double pageLeftInLb, out double pageWidth);
+        if (targetPageIndex < 0)
+        {
+            targetPageIndex = Math.Clamp(savedPageIndex, 0, Math.Max(0, vm.Pages.Count - 1));
+        }
+
+        double normY = (pageHeight > 1.0) ? Math.Clamp((touchInLb.Y - pageTopInLb) / pageHeight, 0.0, 1.0) : 0.5;
+        double normX = (pageWidth > 1.0) ? Math.Clamp((touchInLb.X - pageLeftInLb) / pageWidth, 0.0, 1.0) : 0.5;
+
         _isDoubleTapZooming = true;
         _isProgrammaticScroll = true;
         _suppressScrollChangedUntilTick = Environment.TickCount64 + 400;
@@ -4601,23 +4667,41 @@ public partial class ComicReaderControl : UserControl
         if (vm.IsScrollMode && !vm.IsHorizontalScrollMode)
         {
             // Chế độ Cuộn dọc (Vertical Scroll):
+            // Tính toán tổng chiều cao tích lũy các trang trước đó sau khi zoom để neo chính xác 100% không trôi trang
+            double topOfTargetPageY = 0;
+            for (int i = 0; i < targetPageIndex && i < vm.Pages.Count; i++)
+            {
+                var p = vm.Pages[i];
+                topOfTargetPageY += p.DisplayHeight + p.PageMargin.Top + p.PageMargin.Bottom;
+            }
+
+            var targetItem = (targetPageIndex >= 0 && targetPageIndex < vm.Pages.Count) ? vm.Pages[targetPageIndex] : null;
+            double targetItemH = targetItem?.DisplayHeight ?? 1350;
+            double targetItemW = targetItem?.DisplayWidth ?? 900;
+
             double targetOffsetY;
             double targetOffsetX;
 
             if (newZoom > 1.05)
             {
                 // Neo chính xác tuyệt đối theo tâm điểm double-tap của người dùng:
-                targetOffsetY = Math.Max(0, (oldOffset.Y + touchInLb.Y) * ratio - touchInLb.Y);
-                targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
+                targetOffsetY = Math.Max(0, topOfTargetPageY + (normY * targetItemH) - touchInLb.Y);
+                if (targetItemW > (scrollViewer?.Viewport.Width ?? 800))
+                {
+                    double docTouchX = normX * targetItemW;
+                    targetOffsetX = Math.Max(0, docTouchX - touchInLb.X);
+                }
+                else
+                {
+                    targetOffsetX = 0;
+                }
             }
             else
             {
                 // Khi Zoom Out về 100%: căn giữa khít màn hình
                 targetOffsetX = 0;
-                targetOffsetY = Math.Max(0, (oldOffset.Y + touchInLb.Y) * ratio - touchInLb.Y);
+                targetOffsetY = Math.Max(0, topOfTargetPageY + (normY * targetItemH) - touchInLb.Y);
             }
-
-            int targetPageIndex = savedPageIndex;
 
             Dispatcher.UIThread.Post(() =>
             {
@@ -4638,21 +4722,30 @@ public partial class ComicReaderControl : UserControl
         else if (vm.IsScrollMode && vm.IsHorizontalScrollMode)
         {
             // Chế độ Cuộn ngang (Horizontal Scroll):
+            double accX = 0;
+            for (int i = 0; i < targetPageIndex && i < vm.Pages.Count; i++)
+            {
+                var p = vm.Pages[i];
+                accX += p.DisplayWidth + p.PageMargin.Left + p.PageMargin.Right;
+            }
+
+            var targetItem = (targetPageIndex >= 0 && targetPageIndex < vm.Pages.Count) ? vm.Pages[targetPageIndex] : null;
+            double targetItemW = targetItem?.DisplayWidth ?? 900;
+            double targetItemH = targetItem?.DisplayHeight ?? 1350;
+
             double targetOffsetX;
             double targetOffsetY;
 
             if (newZoom > 1.05)
             {
-                targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
-                targetOffsetY = Math.Max(0, (oldOffset.Y + touchInLb.Y) * ratio - touchInLb.Y);
+                targetOffsetX = Math.Max(0, accX + (normX * targetItemW) - touchInLb.X);
+                targetOffsetY = Math.Max(0, (normY * targetItemH) - touchInLb.Y);
             }
             else
             {
-                targetOffsetX = Math.Max(0, (oldOffset.X + touchInLb.X) * ratio - touchInLb.X);
+                targetOffsetX = Math.Max(0, accX + (normX * targetItemW) - touchInLb.X);
                 targetOffsetY = 0;
             }
-
-            int targetPageIndex = savedPageIndex;
 
             Dispatcher.UIThread.Post(() =>
             {
@@ -4696,7 +4789,7 @@ public partial class ComicReaderControl : UserControl
                     sv.Offset = new Vector(Math.Clamp(targetX, 0, maxX), Math.Clamp(targetY, 0, maxY));
                 }
 
-                vm.CurrentPageIndex = savedPageIndex;
+                vm.CurrentPageIndex = targetPageIndex;
                 _isDoubleTapZooming = false;
                 _isProgrammaticScroll = false;
                 _suppressScrollChangedUntilTick = Environment.TickCount64 + 250;

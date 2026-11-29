@@ -67,6 +67,8 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
     private Action<long, long, double>? _onPositionChanged;
     private Action<bool>? _onPlayPauseChanged;
     private Action<int, int>? _onDimensionsResolved;
+    public Action? OnPlaybackEnded { get; set; }
+    private bool _hasHandledEnded = false;
 
     public string CurrentVideoPath => _currentVideoPath;
     public bool IsPlaying => _isPlaying;
@@ -147,6 +149,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
             _isPaused = false;
             _lastSeekMs = -1;
             _lastSeekTicks = 0;
+            _hasHandledEnded = false;
             _audioTracks.Clear();
             _subtitleTracks.Clear();
             _currentAudioTrackId = 1;
@@ -349,7 +352,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                     {
                                                         _currentPositionMs = curMs;
 
-                                                        // KIỂM TRA LẶP ĐOẠN A - B CHO LIBMPV
+                                                        // KIỂM TRA LẶP ĐOẠN A - B CHO LIBMPV HOẶC KẾT THÚC VIDEO
                                                         if (_looperPointAMs.HasValue && _looperPointBMs.HasValue && _looperPointBMs.Value > _looperPointAMs.Value)
                                                         {
                                                             long loopA = _looperPointAMs.Value;
@@ -359,6 +362,24 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                                 SeekToMs(loopA);
                                                                 curMs = loopA;
                                                             }
+                                                        }
+                                                        else if (mpv.IsEofReached || (curMs >= _durationMs - 350 && _durationMs > 1000))
+                                                        {
+                                                            if (!_hasHandledEnded)
+                                                            {
+                                                                _hasHandledEnded = true;
+                                                                Dispatcher.UIThread.Post(() =>
+                                                                {
+                                                                    if (!cts.IsCancellationRequested)
+                                                                    {
+                                                                        OnPlaybackEnded?.Invoke();
+                                                                    }
+                                                                });
+                                                            }
+                                                        }
+                                                        else if (curMs < _durationMs - 1200)
+                                                        {
+                                                            _hasHandledEnded = false;
                                                         }
 
                                                         string curTimeStr = VideoMetadataParser.FormatDuration(curMs);
@@ -901,6 +922,25 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                         }
                                     }, DispatcherPriority.Background);
                                 }
+
+                                if (curMs >= _durationMs - 350 && _durationMs > 1000)
+                                {
+                                    if (!_hasHandledEnded)
+                                    {
+                                        _hasHandledEnded = true;
+                                        Dispatcher.UIThread.Post(() =>
+                                        {
+                                            if (!cts.IsCancellationRequested)
+                                            {
+                                                OnPlaybackEnded?.Invoke();
+                                            }
+                                        });
+                                    }
+                                }
+                                else if (curMs < _durationMs - 1200)
+                                {
+                                    _hasHandledEnded = false;
+                                }
                             }
 
                             await Task.Delay(25, cts.Token);
@@ -971,6 +1011,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
         _currentPositionMs = targetMs;
         _lastSeekMs = targetMs;
         _lastSeekTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        _hasHandledEnded = false;
 
         try { _mpvPlayer?.Seek(targetMs); } catch { }
         try { _audioPlayer?.Seek(targetMs / 1000.0); } catch { }

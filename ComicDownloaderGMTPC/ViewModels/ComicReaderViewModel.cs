@@ -1779,31 +1779,33 @@ public partial class ComicReaderViewModel : ViewModelBase
         int pageCount = Pages.Count;
 
         if (pageCount > 150)
-
         {
-
             // Tối ưu hóa Virtualized Recalculate cho danh sách hàng ngàn / hàng chục ngàn ảnh:
-
-            // Chỉ tính toán chi tiết cho cửa sổ các trang đang hiển thị và lân cận xung quanh CurrentPageIndex,
-
-            // tránh đóng băng giao diện UI khi truyện có 20.000 - 50.000 trang!
-
-            int startIdx = Math.Max(0, CurrentPageIndex - 60);
-
-            int endIdx = Math.Min(pageCount, CurrentPageIndex + 80);
-
+            // 1. Tính toán chi tiết ngay lập tức cho cửa sổ các trang đang hiển thị và lân cận xung quanh CurrentPageIndex (±100 trang)
+            int startIdx = Math.Max(0, CurrentPageIndex - 100);
+            int endIdx = Math.Min(pageCount, CurrentPageIndex + 120);
             for (int i = startIdx; i < endIdx; i++)
-
             {
-
                 Pages[i].RecalculateDimensions(FitMode, singlePageVw, vh, ZoomLevel);
-
             }
-
             if (CurrentPage != null) CurrentPage.RecalculateDimensions(FitMode, singlePageVw, vh, ZoomLevel);
-
             if (SecondaryPage != null) SecondaryPage.RecalculateDimensions(FitMode, singlePageVw, vh, ZoomLevel);
 
+            // 2. Cập nhật các trang ở xa theo độ ưu tiên Background để UI không bị giật lag mà toàn bộ tài liệu vẫn đồng bộ kích thước chuẩn xác
+            var fitModeSnap = FitMode;
+            var zoomSnap = ZoomLevel;
+            var snapPages = Pages.ToList();
+            Dispatcher.UIThread.Post(() =>
+            {
+                for (int i = 0; i < startIdx; i++)
+                {
+                    snapPages[i].RecalculateDimensions(fitModeSnap, singlePageVw, vh, zoomSnap);
+                }
+                for (int i = endIdx; i < snapPages.Count; i++)
+                {
+                    snapPages[i].RecalculateDimensions(fitModeSnap, singlePageVw, vh, zoomSnap);
+                }
+            }, DispatcherPriority.Background);
         }
 
         else

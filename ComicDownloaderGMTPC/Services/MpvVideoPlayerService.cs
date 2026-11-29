@@ -244,6 +244,23 @@ public sealed class MpvVideoPlayerService : IDisposable
         }
     }
 
+    public bool IsEofReached
+    {
+        get
+        {
+            if (_disposed) return false;
+            try
+            {
+                string? eof = _mpv.GetPropertyString("eof-reached");
+                return string.Equals(eof, "yes", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
     private MpvVideoPlayerService(MpvContext mpv, int width, int height, long durationMs)
     {
         _mpv = mpv;
@@ -304,7 +321,7 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("demuxer-max-back-bytes", "16MiB");
 
             SafeSetOption("keep-open", "yes");
-            SafeSetOption("loop-file", "inf");
+            SafeSetOption("loop-file", "no");
 
             // Khởi tạo Render Context "sw" an toàn:
             bool renderContextOk = false;

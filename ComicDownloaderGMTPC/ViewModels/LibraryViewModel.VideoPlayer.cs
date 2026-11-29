@@ -207,6 +207,7 @@ public partial class LibraryViewModel
         // Cài đặt các action callback cho Shared Video Player
         VideoPlayer.RequestPreviousVideo = () => PlayPreviousVideo();
         VideoPlayer.RequestNextVideo = () => PlayNextVideo();
+        VideoPlayer.RequestAutoNextVideo = () => PlayAutoNextVideo();
         VideoPlayer.RequestClose = () => CloseInlineVideoPlayer();
         VideoPlayer.RequestFullScreenChanged = isFs =>
         {
@@ -300,6 +301,37 @@ public partial class LibraryViewModel
         int idx = videoList.FindIndex(p => string.Equals(p, PlayingVideoPath, StringComparison.OrdinalIgnoreCase));
         int nextIdx = (idx >= 0 && idx < videoList.Count - 1) ? idx + 1 : 0;
         _ = PlayInlineVideoAsync(videoList[nextIdx]);
+    }
+
+    /// <summary>
+    /// Tự động chuyển video khi phát hết (Tuân thủ 3 chế độ: Tắt loop -> dừng ở cuối; Loop All -> vòng về đầu; Loop 1 -> lặp lại)
+    /// </summary>
+    public void PlayAutoNextVideo()
+    {
+        var videoList = GetCurrentDirectoryVideos();
+        if (videoList.Count == 0 || string.IsNullOrWhiteSpace(PlayingVideoPath)) return;
+
+        int idx = videoList.FindIndex(p => string.Equals(p, PlayingVideoPath, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0) idx = 0;
+
+        if (VideoPlayer.LoopMode == 0) // Tắt loop: đến video cuối danh sách thì dừng
+        {
+            if (idx < videoList.Count - 1)
+            {
+                _ = PlayInlineVideoAsync(videoList[idx + 1]);
+            }
+            else
+            {
+                // Đã đến video cuối cùng của danh sách -> Dừng phát
+                SharedVideoPlaybackEngine.Instance.Pause();
+                VideoPlayer.IsVideoPlaying = false;
+            }
+        }
+        else if (VideoPlayer.LoopMode == 2) // Loop all: đến video cuối danh sách thì về xem lại video đầu danh sách
+        {
+            int nextIdx = (idx < videoList.Count - 1) ? idx + 1 : 0;
+            _ = PlayInlineVideoAsync(videoList[nextIdx]);
+        }
     }
 
     [RelayCommand]

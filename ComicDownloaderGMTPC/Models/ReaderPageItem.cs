@@ -81,6 +81,14 @@ public partial class ReaderPageItem : ObservableObject
 
     public void RecalculateDimensions(ImageFitMode fitMode, double viewportWidth, double viewportHeight, double zoomLevel)
     {
+        if (_lastFitMode == fitMode &&
+            Math.Abs(_lastVw - viewportWidth) < 0.5 &&
+            Math.Abs(_lastVh - viewportHeight) < 0.5 &&
+            Math.Abs(_lastZoom - zoomLevel) < 0.001)
+        {
+            return;
+        }
+
         _lastFitMode = fitMode;
         _lastVw = viewportWidth;
         _lastVh = viewportHeight;
@@ -92,41 +100,49 @@ public partial class ReaderPageItem : ObservableObject
         int aw = _aspectWidth > 0 ? _aspectWidth : 900;
         int ah = _aspectHeight > 0 ? _aspectHeight : 1350;
 
+        double targetW = DisplayWidth;
+        double targetH = DisplayHeight;
+        Stretch targetStretch = ImageStretch;
+
         switch (fitMode)
         {
             case ImageFitMode.FitWidth:
-                DisplayWidth = Math.Round(vw * effectiveZoom);
-                DisplayHeight = Math.Max(1, Math.Round(DisplayWidth * ah / aw));
-                ImageStretch = Stretch.Uniform;
+                targetW = Math.Round(vw * effectiveZoom);
+                targetH = Math.Max(1, Math.Round(targetW * ah / aw));
+                targetStretch = Stretch.Uniform;
                 break;
 
             case ImageFitMode.FitHeight:
-                DisplayHeight = Math.Round(vh * effectiveZoom);
-                DisplayWidth = Math.Max(1, Math.Round(DisplayHeight * aw / ah));
-                ImageStretch = Stretch.Uniform;
+                targetH = Math.Round(vh * effectiveZoom);
+                targetW = Math.Max(1, Math.Round(targetH * aw / ah));
+                targetStretch = Stretch.Uniform;
                 break;
 
             case ImageFitMode.FitScreen:
                 double scaleW = vw / aw;
                 double scaleH = vh / ah;
                 double scale = Math.Min(scaleW, scaleH) * effectiveZoom;
-                DisplayWidth = Math.Round(aw * scale);
-                DisplayHeight = Math.Round(ah * scale);
-                ImageStretch = Stretch.Uniform;
+                targetW = Math.Round(aw * scale);
+                targetH = Math.Round(ah * scale);
+                targetStretch = Stretch.Uniform;
                 break;
 
             case ImageFitMode.StretchFull:
-                DisplayWidth = Math.Round(vw * effectiveZoom);
-                DisplayHeight = Math.Round(vh * effectiveZoom);
-                ImageStretch = Stretch.Fill;
+                targetW = Math.Round(vw * effectiveZoom);
+                targetH = Math.Round(vh * effectiveZoom);
+                targetStretch = Stretch.Fill;
                 break;
 
             case ImageFitMode.Original:
-                DisplayWidth = Math.Round(aw * effectiveZoom);
-                DisplayHeight = Math.Round(ah * effectiveZoom);
-                ImageStretch = Stretch.Uniform;
+                targetW = Math.Round(aw * effectiveZoom);
+                targetH = Math.Round(ah * effectiveZoom);
+                targetStretch = Stretch.Uniform;
                 break;
         }
+
+        if (Math.Abs(DisplayWidth - targetW) > 0.5) DisplayWidth = targetW;
+        if (Math.Abs(DisplayHeight - targetH) > 0.5) DisplayHeight = targetH;
+        if (ImageStretch != targetStretch) ImageStretch = targetStretch;
     }
 
     public void SetKnownDimensions(int width, int height)

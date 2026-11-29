@@ -1399,13 +1399,10 @@ public sealed class ComicReaderService
             int releasedCount = 0;
 
             // Tối ưu hóa UI Thread khi có hàng chục ngàn trang:
-
-            // Chỉ kiểm tra và unload các trang nằm trong vùng lân cận ngoài biên giữ lại,
-
+            // Chỉ kiểm tra và unload các trang nằm trong vùng lân cận ngoài biên giữ lại (±30 trang),
             // không duyệt tuyến tính 50.000 trang trên UI thread gây đơ giật!
-
-            int scanBehindStart = 0;
-            int scanAheadEnd = total;
+            int scanBehindStart = Math.Max(0, minKeep - 30);
+            int scanAheadEnd = Math.Min(total, maxKeep + 30);
 
 
 

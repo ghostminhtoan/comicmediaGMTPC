@@ -81,6 +81,29 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         {
             Dispatcher.UIThread.Post(() => UpdateTracksFromEngine(aTracks, sTracks));
         };
+
+        SharedVideoPlaybackEngine.Instance.OnPlaybackEnded += () =>
+        {
+            Dispatcher.UIThread.Post(HandlePlaybackEnded);
+        };
+    }
+
+    private void HandlePlaybackEnded()
+    {
+        if (LoopMode == 1) // Loop 1: chỉ loop video đang xem
+        {
+            SharedVideoPlaybackEngine.Instance.SeekToMs(0);
+            SharedVideoPlaybackEngine.Instance.Resume();
+            IsVideoPlaying = true;
+        }
+        else if (LoopMode == 2) // Loop all: đến video cuối danh sách thì về xem lại video đầu danh sách
+        {
+            RequestAutoNextVideo?.Invoke();
+        }
+        else // LoopMode == 0 (Tắt loop): đến video cuối danh sách thì dừng
+        {
+            RequestAutoNextVideo?.Invoke();
+        }
     }
 
     private void UpdateTracksFromEngine(IReadOnlyList<VideoTrackInfo> aTracks, IReadOnlyList<VideoTrackInfo> sTracks)
@@ -495,6 +518,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
 
     public Action? RequestPreviousVideo { get; set; }
     public Action? RequestNextVideo { get; set; }
+    public Action? RequestAutoNextVideo { get; set; }
     public Action? RequestClose { get; set; }
     public Action<bool>? RequestFullScreenChanged { get; set; }
 
