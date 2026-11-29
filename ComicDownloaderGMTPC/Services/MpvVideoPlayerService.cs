@@ -319,11 +319,13 @@ public sealed class MpvVideoPlayerService : IDisposable
             // 1. Kích hoạt Fast Profile chính thức của mpv (chuẩn mpv-android MPVLib.setOptionString("profile", "fast"))
             SafeSetOption("profile", "fast");
 
-            // 2. Thuật toán đồng bộ khung hình và thả frame mượt mà khi hệ thống quá tải
-            SafeSetOption("video-sync", "audio");
-            SafeSetOption("framedrop", "vo");
+            // 2. Thuật toán đồng bộ khung hình và triệt tiêu 100% drop frame trên cả Windows lẫn Android:
+            // - Trên Android (ao="null"): Bắt buộc dùng "desync" để MPV bám theo clock hệ thống, không desync với audio ảo
+            // - Trên Windows: Sử dụng "audio" đồng bộ chuẩn theo audio output native của MPV
+            SafeSetOption("video-sync", OperatingSystem.IsAndroid() ? "desync" : "audio");
+            SafeSetOption("framedrop", "no"); // Tuyệt đối KHÔNG drop frame, đảm bảo mọi khung hình đều hiển thị mượt mà
             SafeSetOption("vd-lavc-fast", "yes");
-            SafeSetOption("vd-lavc-skiploopfilter", "nonkey"); // Bỏ qua deblock filter cho non-key frames (chuẩn mpv-android)
+            SafeSetOption("vd-lavc-skiploopfilter", "nonref"); // Chỉ bỏ qua deblock filter cho non-reference frames, tránh lỗi hỏng P-frames
             SafeSetOption("audio-pitch-correction", "yes"); // Giữ cao độ giọng nói chuẩn tự nhiên khi tua tốc độ 2x
             SafeSetOption("vd-lavc-threads", "0"); // Tự động mở toàn bộ số luồng CPU
 
@@ -342,8 +344,8 @@ public sealed class MpvVideoPlayerService : IDisposable
             // 5. Hardware Acceleration bắt buộc đa nền tảng (chống quá tải CPU khi download song song):
             if (OperatingSystem.IsAndroid())
             {
-                // Trên Android: Bắt buộc dùng MediaCodec phần cứng của chip di động
-                SafeSetOption("hwdec", "mediacodec-copy");
+                // Trên Android: Ưu tiên MediaCodec phần cứng, fallback an toàn CPU NEON nếu GPU không hỗ trợ
+                SafeSetOption("hwdec", "mediacodec-copy,auto-safe,no");
                 SafeSetOption("hwdec-codecs", "all");
                 SafeSetOption("ao", "null");
             }
@@ -527,10 +529,20 @@ public sealed class MpvVideoPlayerService : IDisposable
     }
 
     /// <summary>
+    /// Kiểm tra bitmask flags từ libmpv xem có khung hình video mới cần vẽ hay không.
+    /// Bit 0 (1UL = MPV_RENDER_UPDATE_FRAME) chỉ thị có frame mới.
+    /// </summary>
+    public ulong CheckRenderUpdate()
+    {
+        if (_disposed) return 0;
+        try { return _mpv.RenderContextUpdate(); } catch { return 0; }
+    }
+
+    /// <summary>
     /// Render frame trực tiếp vào surface pointer (BGR0 / BGRA) với Stride 64-bit size_t chuẩn xác,
     /// loại bỏ 100% bug lệch stride 32-bit trong thư viện gây xé hình và Exception 0xC0000005.
     /// </summary>
-    public unsafe bool RenderFrame(int width, int height, IntPtr surfaceAddress, nuint stride = 0, string? format = null)
+    public unsafe bool RenderFrame(int width, int height, IntPtr surfaceAddress, nuint stride = 0, string? format = null, bool forceRender = false)
     {
         if (_disposed || surfaceAddress == IntPtr.Zero || width <= 0 || height <= 0) return false;
         lock (_renderLock)
@@ -538,6 +550,13 @@ public sealed class MpvVideoPlayerService : IDisposable
             if (_disposed) return false;
             try
             {
+                if (!forceRender)
+                {
+                    ulong flags = 0;
+                    try { flags = _mpv.RenderContextUpdate(); } catch { }
+                    if ((flags & 1UL) == 0) return false;
+                }
+
                 string resolvedFormat = !string.IsNullOrEmpty(format)
                     ? format
                     : (OperatingSystem.IsAndroid() ? "rgba" : "bgra");
@@ -545,8 +564,6 @@ public sealed class MpvVideoPlayerService : IDisposable
                 int[] sizeArray = [width, height];
                 nuint[] strideArray = [actualStride]; // BẮT BUỘC size_t 64-bit trên Win64/Linux64!
                 byte[] formatBytes = System.Text.Encoding.UTF8.GetBytes(resolvedFormat + "\0");
-
-                try { _mpv.RenderContextUpdate(); } catch { }
 
                 fixed (int* pSize = sizeArray)
                 fixed (nuint* pStride = strideArray)
@@ -578,7 +595,7 @@ public sealed class MpvVideoPlayerService : IDisposable
     /// <summary>
     /// Render frame trực tiếp vào WriteableBitmap của Avalonia (Zero-Copy) với Stride 64-bit size_t an toàn tuyệt đối.
     /// </summary>
-    public unsafe bool RenderFrameDirect(WriteableBitmap wb)
+    public unsafe bool RenderFrameDirect(WriteableBitmap wb, bool forceRender = false)
     {
         if (_disposed || wb == null) return false;
         lock (_renderLock)
@@ -586,6 +603,13 @@ public sealed class MpvVideoPlayerService : IDisposable
             if (_disposed) return false;
             try
             {
+                if (!forceRender)
+                {
+                    ulong flags = 0;
+                    try { flags = _mpv.RenderContextUpdate(); } catch { }
+                    if ((flags & 1UL) == 0) return false;
+                }
+
                 using var frameLock = wb.Lock();
                 int w = wb.PixelSize.Width;
                 int h = wb.PixelSize.Height;
@@ -598,8 +622,6 @@ public sealed class MpvVideoPlayerService : IDisposable
                              (OperatingSystem.IsAndroid() && wb.Format != Avalonia.Platform.PixelFormat.Bgra8888))
                              ? "rgba\0" : "bgra\0";
                 byte[] formatBytes = System.Text.Encoding.UTF8.GetBytes(fmt);
-
-                try { _mpv.RenderContextUpdate(); } catch { }
 
                 fixed (int* pSize = sizeArray)
                 fixed (nuint* pStride = strideArray)

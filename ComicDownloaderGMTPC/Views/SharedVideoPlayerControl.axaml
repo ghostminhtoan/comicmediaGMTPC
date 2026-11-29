@@ -27,7 +27,7 @@
                 <Image Source="{Binding VideoFrameBitmap}"
                        Stretch="{Binding VideoStretchMode}"
                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                       RenderOptions.BitmapInterpolationMode="HighQuality">
+                       RenderOptions.BitmapInterpolationMode="MediumQuality">
                     <Image.RenderTransform>
                         <TransformGroup>
                             <ScaleTransform ScaleX="{Binding VideoZoomScale}" ScaleY="{Binding VideoZoomScale}" />

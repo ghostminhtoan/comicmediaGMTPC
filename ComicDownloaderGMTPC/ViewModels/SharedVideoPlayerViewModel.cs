@@ -1130,7 +1130,14 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             {
                 if (IsPlayerVisible)
                 {
-                    VideoFrameBitmap = bmp;
+                    if (ReferenceEquals(VideoFrameBitmap, bmp))
+                    {
+                        OnPropertyChanged(nameof(VideoFrameBitmap));
+                    }
+                    else
+                    {
+                        VideoFrameBitmap = bmp;
+                    }
                 }
             },
             onPositionChanged: (curMs, durationMs, pct) =>
