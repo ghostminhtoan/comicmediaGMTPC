@@ -3521,7 +3521,10 @@ public partial class MainViewModel
             IsDualSortPreviewVideo = true;
             IsDualSortVideoSeekable = true;
 
-            // 3. Cài đặt các Action callback cho DualSortVideoPlayer
+            // 3. Cài đặt các Action callback cho DualSortVideoPlayer (mở từ Thư viện/Lịch sử/Explorer: Dùng playlist thư mục nội bộ)
+            DualSortVideoPlayer.RequestPreviousVideo = null;
+            DualSortVideoPlayer.RequestNextVideo = null;
+            DualSortVideoPlayer.RequestAutoNextVideo = null;
             DualSortVideoPlayer.RequestClose = () => CloseDualSortPreview();
             DualSortVideoPlayer.RequestFullScreenChanged = isFs =>
             {

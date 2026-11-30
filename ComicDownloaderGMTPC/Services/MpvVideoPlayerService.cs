@@ -570,12 +570,14 @@ public sealed class MpvVideoPlayerService : IDisposable
             // Trên Android: Mở khóa trọn vẹn tối thiểu 8 luồng CPU (hoặc toàn bộ nhân phần cứng) cho giải mã video, loại bỏ nghẽn 6 CPU
             SafeSetOption("vd-lavc-threads", OperatingSystem.IsAndroid() ? Math.Max(8, Environment.ProcessorCount).ToString() : "0");
 
-            // 3. Scaling siêu nhẹ + libswscale fast SIMD path cho sw render API (Full HD & 2K)
+            // 3. Scaling siêu nhẹ + libswscale fast SIMD path cho sw render API (chuẩn PotPlayer 0 GPU lag)
             SafeSetOption("scale", "bilinear");
             SafeSetOption("cscale", "bilinear");
             SafeSetOption("dscale", "bilinear");
             SafeSetOption("sws-scaler", "fast-bilinear");
             SafeSetOption("sws-fast", "yes");
+            SafeSetOption("sws-allow-zimg", "no"); // Ép libswscale SIMD native, loại bỏ zimg shader ngốn GPU
+            SafeSetOption("interpolation", "no"); // Tắt nội suy shader tránh ngốn GPU 3D
 
             // 4. Mở rộng bộ đệm demuxer & extra hardware decode surfaces tránh nghẽn khung hình B-frame 2K/4K:
             if (OperatingSystem.IsAndroid())
@@ -586,12 +588,12 @@ public sealed class MpvVideoPlayerService : IDisposable
             }
             else
             {
-                // Trên Windows & Linux: Thoải mái tận dụng RAM để tối ưu hóa hiệu năng cực đại chuẩn PotPlayer
-                SafeSetOption("demuxer-max-bytes", "256MiB");
-                SafeSetOption("demuxer-max-back-bytes", "64MiB");
-                SafeSetOption("demuxer-readahead-secs", "20");
+                // Trên Windows & Linux: Tối ưu bộ đệm demuxer 128MB cực đại chuẩn PotPlayer (chống đói frame trên HDD cơ)
+                SafeSetOption("demuxer-max-bytes", "128MiB");
+                SafeSetOption("demuxer-max-back-bytes", "32MiB");
+                SafeSetOption("demuxer-readahead-secs", "10");
                 SafeSetOption("demuxer-seekable-cache", "yes");
-                SafeSetOption("demuxer-hysteresis-secs", "3");
+                SafeSetOption("demuxer-hysteresis-secs", "2");
             }
             SafeSetOption("demuxer-lavf-analyzeduration", "5");
             SafeSetOption("demuxer-lavf-probesize", "33554432");
@@ -636,7 +638,7 @@ public sealed class MpvVideoPlayerService : IDisposable
             }
             else if (resolvedDecoder == "HW")
             {
-                // [HW - Hardware Safe]: Giải mã phần cứng tiêu chuẩn an toàn
+                // [HW - Hardware Safe]: Giải mã phần cứng tiêu chuẩn an toàn (Ưu tiên auto-safe)
                 if (OperatingSystem.IsAndroid())
                 {
                     SafeSetOption("hwdec", "mediacodec-copy,mediacodec,auto-safe,no");
@@ -644,12 +646,12 @@ public sealed class MpvVideoPlayerService : IDisposable
                 }
                 else if (OperatingSystem.IsWindows())
                 {
-                    SafeSetOption("hwdec", "d3d11va-copy,dxva2-copy,auto-safe,no");
+                    SafeSetOption("hwdec", "auto-safe,d3d11va-copy,dxva2-copy,no");
                     SafeSetOption("hwdec-codecs", "all");
                 }
                 else // Linux
                 {
-                    SafeSetOption("hwdec", "vaapi-copy,nvdec-copy,auto-safe,no");
+                    SafeSetOption("hwdec", "auto-safe,vaapi-copy,nvdec-copy,no");
                     SafeSetOption("hwdec-codecs", "all");
                 }
             }

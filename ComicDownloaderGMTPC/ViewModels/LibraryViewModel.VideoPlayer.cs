@@ -187,6 +187,9 @@ public partial class LibraryViewModel
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
 
+        // Hủy bỏ ngay các tác vụ tải ảnh bìa ngầm đang tranh chấp tài nguyên đĩa và CPU
+        _directoryThumbnailCts?.Cancel();
+
         // ƯU TIÊN 1: Chuyển tiếp 100% sang Popup Video Player dùng chung của MainView (chuẩn Dual Sort)
         // 0 lag, không bị ScrollViewer hay TabControl nuốt mất thanh điều khiển, không bị màn hình đen
         if (RequestPlayVideoInGlobalPopup != null)

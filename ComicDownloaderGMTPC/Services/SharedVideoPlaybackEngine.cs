@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -442,7 +443,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                     long lastSyncCheckTick = 0;
                                     long lastPosCheckTick = 0;
                                     long lastEofCheckTick = 0;
-                                    long lastRenderTick = 0;
+                                    long lastRenderTimestamp = 0;
                                     WaitHandle[]? waitHandles = frameReadyEvent != null
                                         ? [frameReadyEvent, cts.Token.WaitHandle]
                                         : null;
@@ -490,11 +491,18 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
                                                 if (hasNewFrame)
                                                 {
-                                                    long nowTick = Environment.TickCount64;
-                                                    // Khóa nhịp VSync Frame Pacing chuẩn PotPlayer (~60-70 FPS) khi tua tốc độ cao (2x, 3x)
-                                                    // Triệt tiêu 100% tình trạng render 120-180 fps gây nghẽn RAM bus 2.65 GB/s và gượng ép:
+                                                    long nowTimestamp = Stopwatch.GetTimestamp();
+                                                    double elapsedSinceLastRenderMs = lastRenderTimestamp > 0
+                                                        ? (double)(nowTimestamp - lastRenderTimestamp) * 1000.0 / Stopwatch.Frequency
+                                                        : 999.0;
+
+                                                    // Khóa nhịp Frame Pacing chuẩn PotPlayer độ chính xác cao nano-giây (Stopwatch):
+                                                    // - Ở 1x: Đảm bảo tối đa 60 FPS (~15.0ms) nếu nguồn video có framerate quá cao, tránh vẽ dư thừa gây tải GPU
+                                                    // - Ở 2x, 3x: Bắt buộc giữ đúng tần số hiển thị 60 FPS (~16.0ms), loại bỏ hoàn toàn tình trạng render 120-180 fps
+                                                    //   gây nghẽn bus RAM và gượng ép, đảm bảo video luôn chuyển động mượt mà tự nhiên như PotPlayer!
                                                     double playSpeed = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
-                                                    bool shouldPaceFrame = playSpeed > 1.0 && (nowTick - lastRenderTick < 14);
+                                                    double minFrameIntervalMs = playSpeed > 1.0 ? 16.0 : 15.0;
+                                                    bool shouldPaceFrame = elapsedSinceLastRenderMs < minFrameIntervalMs;
 
                                                     if (!shouldPaceFrame)
                                                     {
@@ -514,7 +522,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                         var targetWb = buffers[writeIdx];
                                                         if (targetWb != null && mpv.RenderFrameDirect(targetWb, forceRender: true))
                                                         {
-                                                            lastRenderTick = nowTick;
+                                                            lastRenderTimestamp = nowTimestamp;
                                                             _currentFrameBitmap = targetWb;
                                                             Interlocked.Exchange(ref pendingIdx, writeIdx);
                                                             ScheduleUiFrame();
@@ -541,9 +549,9 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                                         curMs = loopA;
                                                                     }
                                                                 }
-                                                                else if (nowTick - lastEofCheckTick >= 250 || (_durationMs > 1000 && curMs >= _durationMs - 1000))
+                                                                else if (nowTickPos - lastEofCheckTick >= 250 || (_durationMs > 1000 && curMs >= _durationMs - 1000))
                                                                 {
-                                                                    lastEofCheckTick = nowTick;
+                                                                    lastEofCheckTick = nowTickPos;
                                                                     if (mpv.IsEofReached || (curMs >= _durationMs - 350 && _durationMs > 1000))
                                                                     {
                                                                         if (!_hasHandledEnded)

@@ -618,24 +618,29 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         }
         else if (LoopMode == 2) // Loop all: đến video cuối danh sách thì về xem lại video đầu danh sách
         {
-            if (Playlist.Count > 0)
+            if (RequestAutoNextVideo != null)
+            {
+                RequestAutoNextVideo.Invoke();
+            }
+            else if (Playlist.Count > 0)
             {
                 PlayNextVideo();
-            }
-            else
-            {
-                RequestAutoNextVideo?.Invoke();
             }
         }
         else // LoopMode == 0 (Tắt loop): đến video cuối danh sách thì dừng
         {
-            if (Playlist.Count > 0 && CurrentPlaylistIndex >= 0 && CurrentPlaylistIndex < Playlist.Count - 1)
+            if (RequestAutoNextVideo != null)
+            {
+                RequestAutoNextVideo.Invoke();
+            }
+            else if (Playlist.Count > 0 && CurrentPlaylistIndex >= 0 && CurrentPlaylistIndex < Playlist.Count - 1)
             {
                 PlayNextVideo();
             }
             else
             {
-                RequestAutoNextVideo?.Invoke();
+                SharedVideoPlaybackEngine.Instance.Pause();
+                IsVideoPlaying = false;
             }
         }
     }
@@ -1625,6 +1630,12 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     [RelayCommand]
     public void PlayPreviousVideo()
     {
+        if (RequestPreviousVideo != null)
+        {
+            RequestPreviousVideo.Invoke();
+            return;
+        }
+
         if (Playlist.Count > 1)
         {
             int curIdx = -1;
@@ -1642,12 +1653,17 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             _ = PlayVideoAsync(target.FilePath, target.DisplayTitle);
             return;
         }
-        RequestPreviousVideo?.Invoke();
     }
 
     [RelayCommand]
     public void PlayNextVideo()
     {
+        if (RequestNextVideo != null)
+        {
+            RequestNextVideo.Invoke();
+            return;
+        }
+
         if (Playlist.Count > 1)
         {
             int curIdx = -1;
@@ -1665,7 +1681,6 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             _ = PlayVideoAsync(target.FilePath, target.DisplayTitle);
             return;
         }
-        RequestNextVideo?.Invoke();
     }
 
     [RelayCommand]

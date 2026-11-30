@@ -1120,7 +1120,7 @@ public partial class LibraryViewModel : ViewModelBase
 
     public async Task LoadVideoHistoryItemsAsync()
     {
-        await Task.Run(() =>
+        await Task.Run(async () =>
         {
             var rawList = VideoHistoryStore.Instance.GetAll();
             var models = rawList.Select(x => new VideoHistoryItemModel
@@ -1141,9 +1141,16 @@ public partial class LibraryViewModel : ViewModelBase
                 }
             });
 
-            // Nạp poster bất đồng bộ cho từng mục
+            // Nạp poster bất đồng bộ cho từng mục (nhường I/O đĩa và CPU khi video đang phát để 0 stutter)
             foreach (var item in models)
             {
+                if (SharedVideoPlaybackEngine.Instance.IsPlaying)
+                {
+                    while (SharedVideoPlaybackEngine.Instance.IsPlaying)
+                    {
+                        await Task.Delay(500);
+                    }
+                }
                 if (File.Exists(item.FilePath))
                 {
                     try
@@ -1154,7 +1161,7 @@ public partial class LibraryViewModel : ViewModelBase
                             Dispatcher.UIThread.Post(() =>
                             {
                                 item.Poster = poster;
-                            });
+                            }, DispatcherPriority.Background);
                         }
                     }
                     catch { }
@@ -1862,12 +1869,20 @@ public partial class LibraryViewModel : ViewModelBase
                     {
                         if (thumbCt.IsCancellationRequested || ct.IsCancellationRequested) break;
                         if (item.HasCover) continue;
+                        if (SharedVideoPlaybackEngine.Instance.IsPlaying)
+                        {
+                            // Nhường 100% băng thông I/O đĩa cơ HDD và CPU cho Video Player để 0 giật lag (zero-stutter)
+                            while (SharedVideoPlaybackEngine.Instance.IsPlaying && !thumbCt.IsCancellationRequested && !ct.IsCancellationRequested)
+                            {
+                                await Task.Delay(500, thumbCt);
+                            }
+                        }
                         try
                         {
                             var bmp = _scanner.DecodeCoverThumbnailForPath(item.FullPath, 220);
                             if (bmp != null && !thumbCt.IsCancellationRequested && !ct.IsCancellationRequested)
                             {
-                                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => item.Cover = bmp);
+                                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => item.Cover = bmp, Avalonia.Threading.DispatcherPriority.Background);
                             }
                         }
                         catch { }
