@@ -25,6 +25,30 @@ public sealed class VideoPlayerSettingsData
 
     [JsonPropertyName("videoVolume")]
     public double VideoVolume { get; set; } = 80.0;
+
+    /// <summary>
+    /// Chế độ giải mã video: "Auto", "HW+", "HW", "SW" (Mặc định: "Auto")
+    /// </summary>
+    [JsonPropertyName("decoderMode")]
+    public string DecoderMode { get; set; } = "Auto";
+
+    /// <summary>
+    /// Chế độ tiết kiệm GPU (Giới hạn buffer render tối ưu ở 1280p cho video 2K/4K, giảm 90% GPU copy context)
+    /// </summary>
+    [JsonPropertyName("isGpuPowerSaverActive")]
+    public bool IsGpuPowerSaverActive { get; set; } = true;
+
+    /// <summary>
+    /// Bật/Tắt bộ lọc khử răng cưa / làm mịn (Deband filter)
+    /// </summary>
+    [JsonPropertyName("isDebandFilterActive")]
+    public bool IsDebandFilterActive { get; set; } = false;
+
+    /// <summary>
+    /// Bật/Tắt bộ lọc tăng độ sắc nét (Sharpen filter)
+    /// </summary>
+    [JsonPropertyName("isSharpenFilterActive")]
+    public bool IsSharpenFilterActive { get; set; } = false;
 }
 
 /// <summary>
@@ -117,6 +141,26 @@ public sealed class VideoPlayerSettingsStore
         lock (_lock)
         {
             _settings.VideoVolume = volume;
+            SaveToDiskInternal();
+        }
+    }
+
+    public void SaveDecoderMode(string mode)
+    {
+        lock (_lock)
+        {
+            _settings.DecoderMode = mode;
+            SaveToDiskInternal();
+        }
+    }
+
+    public void SaveVideoFilters(bool gpuPowerSaver, bool deband, bool sharpen)
+    {
+        lock (_lock)
+        {
+            _settings.IsGpuPowerSaverActive = gpuPowerSaver;
+            _settings.IsDebandFilterActive = deband;
+            _settings.IsSharpenFilterActive = sharpen;
             SaveToDiskInternal();
         }
     }

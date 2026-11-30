@@ -108,10 +108,21 @@
 
                     <!-- Cụm nút mép phải: Decoder Badge HW+, Nút Ba Chấm Dọc ⋮ & Nút Đóng ✕ (WrapPanel linh hoạt) -->
                     <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                        <!-- HW+ Badge -->
-                        <Border Background="#30000000" CornerRadius="4" Padding="5,2" VerticalAlignment="Center" Margin="2,0">
-                            <TextBlock Text="HW+" FontSize="10.5" FontWeight="Bold" Foreground="#E2E8F0" />
-                        </Border>
+                        <!-- Nút Chuyển đổi Bộ giải mã HW+ / HW / SW (Linh hoạt, tự động nhớ & Fallback an toàn) -->
+                        <Button Command="{Binding CycleDecoderModeCommand}"
+                                Background="#35000000" BorderBrush="#38BDF8" BorderThickness="1"
+                                CornerRadius="6" Padding="6,2" VerticalAlignment="Center" Margin="2,0"
+                                ToolTip.Tip="{Binding DecoderModeTooltip}">
+                            <TextBlock Text="{Binding DecoderModeText}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding DecoderModeForeground}" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="Bottom">
+                                    <MenuItem Header="Tự động (Auto)" Command="{Binding SetDecoderModeCommand}" CommandParameter="Auto" />
+                                    <MenuItem Header="HW+ (Tăng tốc phần cứng nâng cao)" Command="{Binding SetDecoderModeCommand}" CommandParameter="HW+" />
+                                    <MenuItem Header="HW (Giải mã phần cứng chuẩn)" Command="{Binding SetDecoderModeCommand}" CommandParameter="HW" />
+                                    <MenuItem Header="SW (Giải mã phần mềm CPU - Tiết kiệm GPU)" Command="{Binding SetDecoderModeCommand}" CommandParameter="SW" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
 
                         <!-- Nút Ba Chấm Dọc ⋮ (Mở menu tính năng mở rộng: Audio, Subtitle, Playlist, Dấu trang, A-B, v.v.) -->
                         <Button Command="{Binding ToggleMoreMenuPopupCommand}"
@@ -690,6 +701,57 @@
                                 <TextBlock Text="🔍" FontSize="17" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Button>
                             <TextBlock Text="Thu phóng" FontSize="10" Foreground="#38BDF8" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <!-- 11. Bộ lọc hình ảnh & Tiết kiệm GPU 🎨 -->
+                        <StackPanel Spacing="3" HorizontalAlignment="Center" Width="76" Margin="4,5">
+                            <Button Background="#40334155" BorderBrush="#06B6D4" BorderThickness="1"
+                                    Width="42" Height="42" CornerRadius="21" HorizontalAlignment="Center" Padding="0"
+                                    ToolTip.Tip="Bộ lọc hình ảnh &amp; Hiệu năng GPU">
+                                <TextBlock Text="🎨" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Button.Flyout>
+                                    <Flyout Placement="Bottom">
+                                        <Border Background="#F00F172A" BorderBrush="#06B6D4" BorderThickness="1.5"
+                                                CornerRadius="10" Padding="10" MinWidth="260" MaxWidth="360"
+                                                BoxShadow="0 8 24 4 #A0000000">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="🎨 BỘ LỌC &amp; HIỆU NĂNG HÌNH ẢNH" FontSize="11" FontWeight="Bold" Foreground="#06B6D4" Margin="2,0,2,4" />
+
+                                                <!-- Tiết kiệm GPU cho video 2K/4K -->
+                                                <Button Command="{Binding ToggleGpuPowerSaverCommand}"
+                                                        Background="#25334155" BorderThickness="0" CornerRadius="6"
+                                                        HorizontalAlignment="Stretch" Padding="8,6">
+                                                    <Grid ColumnDefinitions="Auto, *">
+                                                        <TextBlock Grid.Column="0" Text="{Binding GpuPowerSaverIcon}" FontSize="13" Width="22" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding GpuPowerSaverText}" FontSize="12" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Button>
+
+                                                <!-- Khử nhiễu làm mịn Deband -->
+                                                <Button Command="{Binding ToggleDebandFilterCommand}"
+                                                        Background="#25334155" BorderThickness="0" CornerRadius="6"
+                                                        HorizontalAlignment="Stretch" Padding="8,6">
+                                                    <Grid ColumnDefinitions="Auto, *">
+                                                        <TextBlock Grid.Column="0" Text="{Binding DebandFilterIcon}" FontSize="13" Width="22" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding DebandFilterText}" FontSize="12" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Button>
+
+                                                <!-- Tăng độ sắc nét Sharpen -->
+                                                <Button Command="{Binding ToggleSharpenFilterCommand}"
+                                                        Background="#25334155" BorderThickness="0" CornerRadius="6"
+                                                        HorizontalAlignment="Stretch" Padding="8,6">
+                                                    <Grid ColumnDefinitions="Auto, *">
+                                                        <TextBlock Grid.Column="0" Text="{Binding SharpenFilterIcon}" FontSize="13" Width="22" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding SharpenFilterText}" FontSize="12" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <TextBlock Text="Bộ lọc" FontSize="10" Foreground="#06B6D4" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </WrapPanel>
                 </ScrollViewer>

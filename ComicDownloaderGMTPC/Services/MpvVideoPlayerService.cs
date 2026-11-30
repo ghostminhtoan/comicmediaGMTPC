@@ -21,11 +21,123 @@ public sealed class MpvVideoPlayerService : IDisposable
     private static bool? _isSupportedCached;
     private static readonly object _initLock = new();
 
+    [DllImport("d3d11.dll", CallingConvention = CallingConvention.StdCall)]
+    private static extern int D3D11CreateDevice(
+        IntPtr pAdapter,
+        int driverType,
+        IntPtr Software,
+        uint Flags,
+        IntPtr pFeatureLevels,
+        uint FeatureLevels,
+        uint SDKVersion,
+        out IntPtr ppDevice,
+        out int pFeatureLevel,
+        out IntPtr ppImmediateContext);
+
+    private static bool? _hasHardwareGpuCached;
+
+    /// <summary>
+    /// Kiểm tra hệ thống có GPU vật lý và Driver tăng tốc phần cứng hợp lệ hay không.
+    /// Giúp tự động chọn HW khi có GPU và tự động Fallback về SW khi máy chưa có driver GPU (hoặc sau khi cài lại Win).
+    /// </summary>
+    public static bool HasHardwareGpuAvailable()
+    {
+        if (_hasHardwareGpuCached.HasValue) return _hasHardwareGpuCached.Value;
+
+        if (OperatingSystem.IsAndroid())
+        {
+            _hasHardwareGpuCached = true;
+            return true;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                // D3D_DRIVER_TYPE_HARDWARE = 1, D3D11_SDK_VERSION = 7
+                int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, out IntPtr dev, out _, out IntPtr ctx);
+                if (hr == 0 && dev != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (ctx != IntPtr.Zero) Marshal.Release(ctx);
+                        Marshal.Release(dev);
+                    }
+                    catch { }
+                    _hasHardwareGpuCached = true;
+                    return true;
+                }
+            }
+            catch { }
+
+            _hasHardwareGpuCached = false;
+            return false;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                if (Directory.Exists("/dev/dri"))
+                {
+                    var renderNodes = Directory.GetFiles("/dev/dri", "renderD*");
+                    if (renderNodes.Length > 0)
+                    {
+                        _hasHardwareGpuCached = true;
+                        return true;
+                    }
+                }
+            }
+            catch { }
+            _hasHardwareGpuCached = false;
+            return false;
+        }
+
+        _hasHardwareGpuCached = false;
+        return false;
+    }
+
+    /// <summary>
+    /// Giải quyết chế độ giải mã thực tế dựa trên cấu hình người dùng và năng lực phần cứng.
+    /// Tự động Fallback an toàn về SW nếu cấu hình HW/HW+ nhưng hệ thống thiếu driver GPU.
+    /// </summary>
+    public static string ResolveEffectiveDecoderMode(string preferredMode, out bool wasFallback)
+    {
+        wasFallback = false;
+        string mode = (preferredMode ?? "Auto").Trim();
+        bool hasGpu = HasHardwareGpuAvailable();
+
+        if (mode.Equals("SW", StringComparison.OrdinalIgnoreCase))
+        {
+            return "SW";
+        }
+
+        if (mode.Equals("HW+", StringComparison.OrdinalIgnoreCase))
+        {
+            if (hasGpu) return "HW+";
+            wasFallback = true;
+            return "SW";
+        }
+
+        if (mode.Equals("HW", StringComparison.OrdinalIgnoreCase))
+        {
+            if (hasGpu) return "HW";
+            wasFallback = true;
+            return "SW";
+        }
+
+        // Chế độ Auto: Nếu có GPU phần cứng thì dùng HW (an toàn, nhẹ), không thì dùng SW
+        return hasGpu ? "HW" : "SW";
+    }
+
     private readonly MpvContext _mpv;
     private bool _disposed;
     private int _videoWidth;
     private int _videoHeight;
     private long _durationMs;
+    private readonly string _effectiveDecoderMode = "HW";
+
+    public string EffectiveDecoderMode => _effectiveDecoderMode;
 
     /// <summary>
     /// Kiểm tra môi trường hiện tại có hỗ trợ native libmpv không.
@@ -389,18 +501,26 @@ public sealed class MpvVideoPlayerService : IDisposable
         }
     }
 
-    private MpvVideoPlayerService(MpvContext mpv, int width, int height, long durationMs)
+    private MpvVideoPlayerService(MpvContext mpv, int width, int height, long durationMs, string effectiveDecoderMode)
     {
         _mpv = mpv;
         _videoWidth = width;
         _videoHeight = height;
         _durationMs = durationMs;
+        _effectiveDecoderMode = effectiveDecoderMode;
     }
 
     /// <summary>
-    /// Khởi tạo MpvVideoPlayerService cho một file video cụ thể.
+    /// Khởi tạo MpvVideoPlayerService cho một file video cụ thể với chế độ giải mã và bộ lọc linh hoạt.
+    /// Hỗ trợ SW, HW, HW+, tiết kiệm GPU thông minh và bộ lọc Deband/Sharpen.
     /// </summary>
-    public static MpvVideoPlayerService? Create(string videoPath, Action? onFrameReady = null)
+    public static MpvVideoPlayerService? Create(
+        string videoPath,
+        Action? onFrameReady = null,
+        string decoderMode = "Auto",
+        bool gpuPowerSaver = true,
+        bool deband = false,
+        bool sharpen = false)
     {
         if (!IsSupported || string.IsNullOrWhiteSpace(videoPath) || !VideoThumbnailService.IsValidVideoPath(videoPath))
             return null;
@@ -423,53 +543,107 @@ public sealed class MpvVideoPlayerService : IDisposable
             }
 
             // =========================================================================
-            // CẤU HÌNH HIỆU NĂNG TỐI ĐA CHUẨN MPV-ANDROID (Triệt tiêu 100% lag, khựng, speedup)
-            // Tối ưu hóa cực đỉnh cho video 2K/4K @ 90fps - 120fps & tua nhanh 2x (lên tới 180-240fps)
+            // CẤU HÌNH HIỆU NĂNG VÀ BỘ GIẢI MÃ LINH HOẠT THEO YÊU CẦU NGƯỜI DÙNG
             // =========================================================================
 
-            // 1. Kích hoạt Fast Profile chính thức của mpv (chuẩn mpv-android MPVLib.setOptionString("profile", "fast"))
+            string resolvedDecoder = ResolveEffectiveDecoderMode(decoderMode, out bool wasFallback);
+            System.Diagnostics.Debug.WriteLine($"[MPV Init]: Video={Path.GetFileName(videoPath)}, ReqDecoder={decoderMode}, Resolved={resolvedDecoder}, Fallback={wasFallback}");
+
+            // 1. Kích hoạt Fast Profile chính thức của mpv
             SafeSetOption("profile", "fast");
 
-            // 2. Thuật toán đồng bộ khung hình và triệt tiêu 100% drop frame trên cả Windows lẫn Android:
-            // - Trên Android (ao="null"): Bắt buộc dùng "desync" để MPV bám theo clock hệ thống, không desync với audio ảo
-            // - Trên Windows: Sử dụng "audio" đồng bộ chuẩn theo audio output native của MPV
+            // 2. Thuật toán đồng bộ khung hình:
             SafeSetOption("video-sync", OperatingSystem.IsAndroid() ? "desync" : "audio");
-            SafeSetOption("framedrop", "no"); // Tuyệt đối KHÔNG drop frame, đảm bảo mọi khung hình đều hiển thị mượt mà
+            SafeSetOption("framedrop", "no"); // Giữ nguyên mượt mà không drop frame
             SafeSetOption("vd-lavc-fast", "yes");
-            SafeSetOption("vd-lavc-skiploopfilter", "nonref"); // Chỉ bỏ qua deblock filter cho non-reference frames, tránh lỗi hỏng P-frames
-            SafeSetOption("audio-pitch-correction", "yes"); // Giữ cao độ giọng nói chuẩn tự nhiên khi tua tốc độ 2x
+            SafeSetOption("vd-lavc-skiploopfilter", "nonref"); // Chỉ bỏ qua deblock non-ref
+            SafeSetOption("audio-pitch-correction", "yes");
             SafeSetOption("vd-lavc-threads", "0"); // Tự động mở toàn bộ số luồng CPU
 
-            // 3. Thuật toán scaling nhẹ nhất (bilinear) cho CPU/GPU, loại bỏ nghẽn băng thông RAM khi render 2K
+            // 3. Scaling siêu nhẹ Bilinear (không tốn shader GPU phức tạp)
             SafeSetOption("scale", "bilinear");
             SafeSetOption("cscale", "bilinear");
             SafeSetOption("dscale", "bilinear");
 
-            // 4. Mở rộng bộ đệm demuxer chống cạn buffer và khựng hình (underrun) với video 2K/4K bitrate cao
+            // 4. Mở rộng bộ đệm demuxer
             SafeSetOption("demuxer-max-bytes", OperatingSystem.IsAndroid() ? "64MiB" : "128MiB");
             SafeSetOption("demuxer-max-back-bytes", "32MiB");
             SafeSetOption("demuxer-readahead-secs", "5");
             SafeSetOption("demuxer-lavf-analyzeduration", "5");
             SafeSetOption("demuxer-lavf-probesize", "33554432");
 
-            // 5. Hardware Acceleration bắt buộc đa nền tảng (chống quá tải CPU khi download song song):
-            if (OperatingSystem.IsAndroid())
+            // 5. CẤU HÌNH BỘ GIẢI MÃ PHẦN CỨNG / PHẦN MỀM THEO RESOLVED DECODER:
+            if (resolvedDecoder == "SW")
             {
-                // Trên Android: Ưu tiên MediaCodec phần cứng, fallback an toàn CPU NEON nếu GPU không hỗ trợ
-                SafeSetOption("hwdec", "mediacodec-copy,auto-safe,no");
-                SafeSetOption("hwdec-codecs", "all");
-                SafeSetOption("ao", "null");
+                // [SW - Software Decoding]: 100% giải mã bằng CPU đa nhân (FFmpeg),
+                // Triệt tiêu 100% tình trạng GPU quá tải copy context VRAM, mượt mà như PotPlayer S/W!
+                SafeSetOption("hwdec", "no");
+                if (OperatingSystem.IsAndroid())
+                {
+                    SafeSetOption("ao", "null");
+                }
+                else
+                {
+                    SafeSetOption("audio-device", "auto");
+                    SafeSetOption("ao", "wasapi,null");
+                    SafeSetOption("audio-fallback-to-null", "yes");
+                }
+            }
+            else if (resolvedDecoder == "HW")
+            {
+                // [HW - Hardware Safe]: Giải mã phần cứng tiêu chuẩn an toàn
+                if (OperatingSystem.IsAndroid())
+                {
+                    SafeSetOption("hwdec", "mediacodec,auto-safe,no");
+                    SafeSetOption("hwdec-codecs", "all");
+                    SafeSetOption("ao", "null");
+                }
+                else
+                {
+                    SafeSetOption("hwdec", "auto-safe,d3d11va-copy,dxva2-copy,no");
+                    SafeSetOption("hwdec-codecs", "all");
+                    SafeSetOption("audio-device", "auto");
+                    SafeSetOption("ao", "wasapi,null");
+                    SafeSetOption("audio-fallback-to-null", "yes");
+                }
+            }
+            else // "HW+"
+            {
+                // [HW+ - Hardware Plus]: Tăng tốc phần cứng tối đa qua Copy Context
+                if (OperatingSystem.IsAndroid())
+                {
+                    SafeSetOption("hwdec", "mediacodec-copy,auto-copy,auto");
+                    SafeSetOption("hwdec-codecs", "all");
+                    SafeSetOption("ao", "null");
+                }
+                else
+                {
+                    SafeSetOption("hwdec", "d3d11va-copy,dxva2-copy,auto-copy,auto");
+                    SafeSetOption("hwdec-codecs", "all");
+                    SafeSetOption("audio-device", "auto");
+                    SafeSetOption("ao", "wasapi,null");
+                    SafeSetOption("audio-fallback-to-null", "yes");
+                }
+            }
+
+            // 6. BỘ LỌC HÌNH ẢNH (DEBAND / SHARPEN):
+            if (deband)
+            {
+                SafeSetOption("deband", "yes");
+                SafeSetOption("deband-iterations", "2");
             }
             else
             {
-                // Trên Windows: Ưu tiên Hardware Acceleration an toàn (D3D11VA/DXVA2),
-                // tự động fallback siêu tốc sang CPU Software Decode nếu GPU/Driver không tương thích,
-                // loại bỏ hoàn toàn tình trạng timeout GPU gây đứng hình hàng giây.
-                SafeSetOption("hwdec", "auto-safe,d3d11va-copy,dxva2-copy,auto-copy,no");
-                SafeSetOption("hwdec-codecs", "all");
-                SafeSetOption("audio-device", "auto");
-                SafeSetOption("ao", "wasapi,null");
-                SafeSetOption("audio-fallback-to-null", "yes");
+                SafeSetOption("deband", "no");
+            }
+
+            if (sharpen)
+            {
+                SafeSetOption("vf", "unsharp=luma_msize_x=3:luma_msize_y=3:luma_amount=0.6");
+            }
+            else
+            {
+                SafeSetOption("vf", "");
             }
 
             // Tắt direct rendering nguy hiểm tránh xung đột pointer SW buffer
@@ -481,8 +655,6 @@ public sealed class MpvVideoPlayerService : IDisposable
             bool renderContextOk = false;
             if (OperatingSystem.IsAndroid())
             {
-                // Trên Android: Tự tạo RenderContext "sw" trực tiếp mà KHÔNG gọi RenderContextSetUpdateCallback
-                // để ngăn chặn 100% rủi ro pthread native của libmpv gọi ngược vào delegate C# Mono (loại bỏ triệt để SIGSEGV)
                 renderContextOk = InitAndroidSoftwareRenderingSafe(mpv);
                 if (!renderContextOk)
                 {
@@ -552,7 +724,7 @@ public sealed class MpvVideoPlayerService : IDisposable
             if (width <= 0) width = 720;
             if (height <= 0) height = 1280;
 
-            return new MpvVideoPlayerService(mpv, width, height, durationMs);
+            return new MpvVideoPlayerService(mpv, width, height, durationMs, resolvedDecoder);
         }
         catch
         {

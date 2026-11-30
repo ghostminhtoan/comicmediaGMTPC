@@ -254,7 +254,14 @@ public partial class LibraryViewModel
             });
         }
 
-        // 3. Khởi động phát qua Single Source SharedVideoPlayerViewModel
+        // 3. Đồng bộ danh sách phát từ thư mục hiện tại vào VideoPlayer
+        var dirVideos = GetCurrentDirectoryVideos();
+        if (dirVideos.Count > 0)
+        {
+            VideoPlayer.SetPlaylist(dirVideos, videoPath);
+        }
+
+        // 4. Khởi động phát qua Single Source SharedVideoPlayerViewModel
         await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle, startPositionMs);
     }
 
@@ -288,6 +295,7 @@ public partial class LibraryViewModel
         if (videoList.Count == 0 || string.IsNullOrWhiteSpace(PlayingVideoPath)) return;
 
         int idx = videoList.FindIndex(p => string.Equals(p, PlayingVideoPath, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0) idx = 0;
         int prevIdx = idx > 0 ? idx - 1 : videoList.Count - 1;
         _ = PlayInlineVideoAsync(videoList[prevIdx]);
     }
@@ -299,6 +307,7 @@ public partial class LibraryViewModel
         if (videoList.Count == 0 || string.IsNullOrWhiteSpace(PlayingVideoPath)) return;
 
         int idx = videoList.FindIndex(p => string.Equals(p, PlayingVideoPath, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0) idx = 0;
         int nextIdx = (idx >= 0 && idx < videoList.Count - 1) ? idx + 1 : 0;
         _ = PlayInlineVideoAsync(videoList[nextIdx]);
     }

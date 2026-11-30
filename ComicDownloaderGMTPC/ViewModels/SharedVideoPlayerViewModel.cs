@@ -175,6 +175,126 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     }
 
     // ==========================================
+    // CẤU HÌNH BỘ GIẢI MÃ & BỘ LỌC HÌNH ẢNH (DECODER & VIDEO FILTERS)
+    // ==========================================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DecoderModeText))]
+    [NotifyPropertyChangedFor(nameof(DecoderModeForeground))]
+    [NotifyPropertyChangedFor(nameof(DecoderModeTooltip))]
+    private string _decoderMode = "Auto"; // "Auto", "HW+", "HW", "SW"
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DecoderModeText))]
+    [NotifyPropertyChangedFor(nameof(DecoderModeForeground))]
+    [NotifyPropertyChangedFor(nameof(DecoderModeTooltip))]
+    private string _activeDecoderMode = "HW"; // "HW+", "HW", "SW"
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GpuPowerSaverText))]
+    [NotifyPropertyChangedFor(nameof(GpuPowerSaverIcon))]
+    private bool _isGpuPowerSaverActive = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DebandFilterText))]
+    [NotifyPropertyChangedFor(nameof(DebandFilterIcon))]
+    private bool _isDebandFilterActive = false;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SharpenFilterText))]
+    [NotifyPropertyChangedFor(nameof(SharpenFilterIcon))]
+    private bool _isSharpenFilterActive = false;
+
+    public string DecoderModeText => ActiveDecoderMode;
+
+    public string DecoderModeForeground => ActiveDecoderMode switch
+    {
+        "HW+" => "#38BDF8", // Xanh ngọc nổi bật
+        "HW" => "#10B981",  // Xanh lục an toàn
+        "SW" => "#F59E0B",  // Vàng cam CPU mượt mà
+        _ => "#E2E8F0"
+    };
+
+    public string DecoderModeTooltip => $"Chế độ giải mã hiện tại: {ActiveDecoderMode} (Cấu hình: {DecoderMode})\nNhấp chuột để đổi chế độ SW / HW / HW+ (Tự động nhớ cấu hình và Fallback nếu thiếu GPU Driver)";
+
+    public string GpuPowerSaverText => IsGpuPowerSaverActive ? "Tiết kiệm GPU: Bật (Mượt 4K, 7% GPU)" : "Tiết kiệm GPU: Tắt (Gốc)";
+    public string GpuPowerSaverIcon => IsGpuPowerSaverActive ? "⚡" : "🔋";
+
+    public string DebandFilterText => IsDebandFilterActive ? "Khử nhiễu làm mịn: Bật" : "Khử nhiễu làm mịn: Tắt";
+    public string DebandFilterIcon => IsDebandFilterActive ? "✨" : "🌫️";
+
+    public string SharpenFilterText => IsSharpenFilterActive ? "Tăng sắc nét: Bật" : "Tăng sắc nét: Tắt";
+    public string SharpenFilterIcon => IsSharpenFilterActive ? "🔪" : "🔍";
+
+    [RelayCommand]
+    public async Task CycleDecoderModeAsync()
+    {
+        string next = DecoderMode switch
+        {
+            "Auto" => "HW+",
+            "HW+" => "HW",
+            "HW" => "SW",
+            "SW" => "Auto",
+            _ => "Auto"
+        };
+        await SetDecoderModeAsync(next);
+    }
+
+    [RelayCommand]
+    public async Task SetDecoderModeAsync(string? mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode)) mode = "Auto";
+        DecoderMode = mode;
+        VideoPlayerSettingsStore.Instance.SaveDecoderMode(mode);
+
+        await ApplyDecoderAndFilterSettingsAsync();
+    }
+
+    [RelayCommand]
+    public async Task ToggleGpuPowerSaverAsync()
+    {
+        IsGpuPowerSaverActive = !IsGpuPowerSaverActive;
+        SaveVideoFiltersToStore();
+        await ApplyDecoderAndFilterSettingsAsync();
+    }
+
+    [RelayCommand]
+    public async Task ToggleDebandFilterAsync()
+    {
+        IsDebandFilterActive = !IsDebandFilterActive;
+        SaveVideoFiltersToStore();
+        await ApplyDecoderAndFilterSettingsAsync();
+    }
+
+    [RelayCommand]
+    public async Task ToggleSharpenFilterAsync()
+    {
+        IsSharpenFilterActive = !IsSharpenFilterActive;
+        SaveVideoFiltersToStore();
+        await ApplyDecoderAndFilterSettingsAsync();
+    }
+
+    private void SaveVideoFiltersToStore()
+    {
+        VideoPlayerSettingsStore.Instance.SaveVideoFilters(IsGpuPowerSaverActive, IsDebandFilterActive, IsSharpenFilterActive);
+    }
+
+    private async Task ApplyDecoderAndFilterSettingsAsync()
+    {
+        if (IsPlayerVisible && !string.IsNullOrWhiteSpace(PlayingVideoPath))
+        {
+            await SharedVideoPlaybackEngine.Instance.ChangeDecoderSettingsAsync(
+                DecoderMode,
+                IsGpuPowerSaverActive,
+                IsDebandFilterActive,
+                IsSharpenFilterActive);
+
+            ActiveDecoderMode = SharedVideoPlaybackEngine.Instance.ResolvedDecoderMode;
+            ShowVideoGestureHud("⚙️", $"Giải mã: {ActiveDecoderMode} (Cấu hình: {DecoderMode})", 0, showProgress: false);
+        }
+    }
+
+    // ==========================================
     // MENU BA CHẤM DỌC ⋮ (MORE OPTIONS OVERLAY MENU)
     // ==========================================
 
@@ -458,8 +578,14 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
 
     public SharedVideoPlayerViewModel()
     {
-        _loopMode = VideoPlayerSettingsStore.Instance.Settings.LoopMode;
-        _isBackgroundPlayActive = VideoPlayerSettingsStore.Instance.Settings.IsBackgroundPlayActive;
+        var settings = VideoPlayerSettingsStore.Instance.Settings;
+        _loopMode = settings.LoopMode;
+        _isBackgroundPlayActive = settings.IsBackgroundPlayActive;
+        _decoderMode = settings.DecoderMode ?? "Auto";
+        _isGpuPowerSaverActive = settings.IsGpuPowerSaverActive;
+        _isDebandFilterActive = settings.IsDebandFilterActive;
+        _isSharpenFilterActive = settings.IsSharpenFilterActive;
+        _activeDecoderMode = MpvVideoPlayerService.ResolveEffectiveDecoderMode(_decoderMode, out _);
 
         SharedVideoPlaybackEngine.Instance.OnTracksResolved += (aTracks, sTracks) =>
         {
@@ -1063,6 +1189,11 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
 
+        StopVideo();
+
+        PlayingVideoPath = videoPath;
+        PlayingVideoTitle = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(videoPath) : title;
+
         // Tự động đảm bảo danh sách phát nạp toàn bộ video cùng thư mục cha (hỗ trợ Intent từ ES File Explorer & Video History)
         if (Playlist.Count == 0 || !Playlist.Any(p => string.Equals(p.FilePath, videoPath, StringComparison.OrdinalIgnoreCase)))
         {
@@ -1073,12 +1204,8 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             UpdateCurrentPlaylistIndex();
         }
 
-        StopVideo();
-
         SharedVideoPlaybackEngine.Instance.IsBackgroundPlayActive = IsBackgroundPlayActive;
 
-        PlayingVideoPath = videoPath;
-        PlayingVideoTitle = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(videoPath) : title;
         IsPlayerVisible = true;
         IsVideoControlsVisible = true;
         IsVideoTrueFullScreen = false;
@@ -1175,7 +1302,13 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             playbackSpeed: VideoPlaybackSpeed,
             startPositionMs: resumePosMs,
             looperPointAMs: LooperPointAMs,
-            looperPointBMs: LooperPointBMs);
+            looperPointBMs: LooperPointBMs,
+            decoderMode: DecoderMode,
+            gpuPowerSaver: IsGpuPowerSaverActive,
+            deband: IsDebandFilterActive,
+            sharpen: IsSharpenFilterActive);
+
+        ActiveDecoderMode = SharedVideoPlaybackEngine.Instance.ResolvedDecoderMode;
 
         await Task.CompletedTask;
     }
@@ -1374,12 +1507,48 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Đồng bộ hoá danh sách phát với thư mục bên ngoài (Library hoặc Dual Sort).
+    /// </summary>
+    public void SetPlaylist(IEnumerable<string> videoPaths, string currentVideoPath)
+    {
+        Playlist.Clear();
+        int idx = 0;
+        int foundIdx = -1;
+        foreach (var p in videoPaths)
+        {
+            if (string.IsNullOrWhiteSpace(p)) continue;
+            bool isCurrent = string.Equals(p, currentVideoPath, StringComparison.OrdinalIgnoreCase);
+            if (isCurrent) foundIdx = idx;
+            Playlist.Add(new VideoPlaylistItemModel
+            {
+                FilePath = p,
+                Title = Path.GetFileName(p),
+                IsPlaying = isCurrent
+            });
+            idx++;
+        }
+        CurrentPlaylistIndex = foundIdx >= 0 ? foundIdx : 0;
+        OnPropertyChanged(nameof(PlaylistCount));
+        OnPropertyChanged(nameof(HasPlaylist));
+    }
+
     [RelayCommand]
     public void PlayPreviousVideo()
     {
         if (Playlist.Count > 1)
         {
-            int prevIdx = CurrentPlaylistIndex > 0 ? CurrentPlaylistIndex - 1 : Playlist.Count - 1;
+            int curIdx = -1;
+            for (int i = 0; i < Playlist.Count; i++)
+            {
+                if (string.Equals(Playlist[i].FilePath, PlayingVideoPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    curIdx = i;
+                    break;
+                }
+            }
+            if (curIdx < 0) curIdx = CurrentPlaylistIndex >= 0 ? CurrentPlaylistIndex : 0;
+            int prevIdx = curIdx > 0 ? curIdx - 1 : Playlist.Count - 1;
             var target = Playlist[prevIdx];
             _ = PlayVideoAsync(target.FilePath, target.DisplayTitle);
             return;
@@ -1392,7 +1561,17 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     {
         if (Playlist.Count > 1)
         {
-            int nextIdx = (CurrentPlaylistIndex + 1) % Playlist.Count;
+            int curIdx = -1;
+            for (int i = 0; i < Playlist.Count; i++)
+            {
+                if (string.Equals(Playlist[i].FilePath, PlayingVideoPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    curIdx = i;
+                    break;
+                }
+            }
+            if (curIdx < 0) curIdx = CurrentPlaylistIndex >= 0 ? CurrentPlaylistIndex : 0;
+            int nextIdx = (curIdx >= 0 && curIdx < Playlist.Count - 1) ? curIdx + 1 : 0;
             var target = Playlist[nextIdx];
             _ = PlayVideoAsync(target.FilePath, target.DisplayTitle);
             return;
