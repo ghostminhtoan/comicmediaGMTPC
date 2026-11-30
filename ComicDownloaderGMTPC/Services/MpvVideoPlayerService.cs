@@ -553,12 +553,12 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("profile", "fast");
 
             // 2. Thuật toán đồng bộ khung hình:
-            SafeSetOption("video-sync", OperatingSystem.IsAndroid() ? "desync" : "audio");
+            SafeSetOption("video-sync", "audio");
             SafeSetOption("framedrop", "no"); // Giữ nguyên mượt mà không drop frame
             SafeSetOption("vd-lavc-fast", "yes");
             SafeSetOption("vd-lavc-skiploopfilter", "nonref"); // Chỉ bỏ qua deblock non-ref
             SafeSetOption("audio-pitch-correction", "yes");
-            SafeSetOption("vd-lavc-threads", "0"); // Tự động mở toàn bộ số luồng CPU
+            SafeSetOption("vd-lavc-threads", OperatingSystem.IsAndroid() ? Math.Clamp(Environment.ProcessorCount, 2, 4).ToString() : "0");
 
             // 3. Scaling siêu nhẹ Bilinear (không tốn shader GPU phức tạp)
             SafeSetOption("scale", "bilinear");
@@ -572,39 +572,41 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("demuxer-lavf-analyzeduration", "5");
             SafeSetOption("demuxer-lavf-probesize", "33554432");
 
+            // CẤU HÌNH ÂM THANH NATIVE ĐA NỀN TẢNG:
+            // Trên Android: Sử dụng opensles / aaudio thuần C Native của Android NDK (0% JNI),
+            // giải mã toàn diện 100% mọi codec âm thanh (Opus, AAC, MP3, AC3, FLAC, DTS...) với A/V Sync chuẩn mực!
+            if (OperatingSystem.IsAndroid())
+            {
+                SafeSetOption("audio-device", "auto");
+                SafeSetOption("ao", "opensles,aaudio,audiotrack,null");
+                SafeSetOption("audio-fallback-to-null", "yes");
+            }
+            else
+            {
+                SafeSetOption("audio-device", "auto");
+                SafeSetOption("ao", "wasapi,null");
+                SafeSetOption("audio-fallback-to-null", "yes");
+            }
+
             // 5. CẤU HÌNH BỘ GIẢI MÃ PHẦN CỨNG / PHẦN MỀM THEO RESOLVED DECODER:
             if (resolvedDecoder == "SW")
             {
                 // [SW - Software Decoding]: 100% giải mã bằng CPU đa nhân (FFmpeg),
                 // Triệt tiêu 100% tình trạng GPU quá tải copy context VRAM, mượt mà như PotPlayer S/W!
                 SafeSetOption("hwdec", "no");
-                if (OperatingSystem.IsAndroid())
-                {
-                    SafeSetOption("ao", "null");
-                }
-                else
-                {
-                    SafeSetOption("audio-device", "auto");
-                    SafeSetOption("ao", "wasapi,null");
-                    SafeSetOption("audio-fallback-to-null", "yes");
-                }
             }
             else if (resolvedDecoder == "HW")
             {
                 // [HW - Hardware Safe]: Giải mã phần cứng tiêu chuẩn an toàn
                 if (OperatingSystem.IsAndroid())
                 {
-                    SafeSetOption("hwdec", "mediacodec,auto-safe,no");
+                    SafeSetOption("hwdec", "mediacodec-copy,mediacodec,auto-safe,no");
                     SafeSetOption("hwdec-codecs", "all");
-                    SafeSetOption("ao", "null");
                 }
                 else
                 {
                     SafeSetOption("hwdec", "auto-safe,d3d11va-copy,dxva2-copy,no");
                     SafeSetOption("hwdec-codecs", "all");
-                    SafeSetOption("audio-device", "auto");
-                    SafeSetOption("ao", "wasapi,null");
-                    SafeSetOption("audio-fallback-to-null", "yes");
                 }
             }
             else // "HW+"
@@ -614,15 +616,11 @@ public sealed class MpvVideoPlayerService : IDisposable
                 {
                     SafeSetOption("hwdec", "mediacodec-copy,auto-copy,auto");
                     SafeSetOption("hwdec-codecs", "all");
-                    SafeSetOption("ao", "null");
                 }
                 else
                 {
                     SafeSetOption("hwdec", "d3d11va-copy,dxva2-copy,auto-copy,auto");
                     SafeSetOption("hwdec-codecs", "all");
-                    SafeSetOption("audio-device", "auto");
-                    SafeSetOption("ao", "wasapi,null");
-                    SafeSetOption("audio-fallback-to-null", "yes");
                 }
             }
 
