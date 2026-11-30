@@ -700,7 +700,14 @@ public static class VideoMetadataParser
                 long ms = diff / 90; // 90 kHz clock -> ms
                 if (ms > 0 && ms < 86400000) // dưới 24 giờ
                 {
-                    return ms;
+                    // Kiểm tra tính hợp lệ của bitrate: nếu thời lượng tính ra làm bitrate < 350 kbps
+                    // (chứng tỏ timestamp bị ngắt quãng discontinuity/reset timecode do stream capture OBS),
+                    // trả về 0 để engine MPV phân tích demuxer chuẩn xác!
+                    double bitrateBps = (double)fileLen * 8.0 / (ms / 1000.0);
+                    if (bitrateBps >= 350_000 && bitrateBps <= 500_000_000)
+                    {
+                        return ms;
+                    }
                 }
             }
         }

@@ -296,6 +296,12 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                     if (mpv != null)
                     {
                         _resolvedDecoderMode = mpv.EffectiveDecoderMode;
+                        long mpvDur = mpv.DurationMs;
+                        if (mpvDur > 0 && (_durationMs <= 0 || Math.Abs(mpvDur - _durationMs) > 3000))
+                        {
+                            _durationMs = mpvDur;
+                        }
+
                         int vW = mpv.VideoWidth > 0 ? mpv.VideoWidth : 1280;
                         int vH = mpv.VideoHeight > 0 ? mpv.VideoHeight : 720;
                         _videoWidth = vW;
@@ -535,9 +541,16 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                     {
                                                         lastPosCheckTick = nowTickPos;
                                                         long curMs = mpv.CurrentPositionMs;
-                                                            if (curMs >= 0)
+                                                        if (curMs >= 0)
+                                                        {
+                                                            _currentPositionMs = curMs;
+
+                                                            // Đồng bộ thời lượng chuẩn xác từ MPV demuxer container (loại bỏ PCR ảo của MPEG-TS):
+                                                            long liveDur = mpv.DurationMs;
+                                                            if (liveDur > 0 && Math.Abs(liveDur - _durationMs) > 2000)
                                                             {
-                                                                _currentPositionMs = curMs;
+                                                                _durationMs = liveDur;
+                                                            }
 
                                                                 if (hasLooper)
                                                                 {

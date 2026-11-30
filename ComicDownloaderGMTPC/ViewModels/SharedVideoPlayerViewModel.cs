@@ -1352,6 +1352,12 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             },
             onPositionChanged: (curMs, durationMs, pct) =>
             {
+                if (durationMs > 0 && Math.Abs(durationMs - VideoDurationMs) > 1000)
+                {
+                    VideoDurationMs = durationMs;
+                    VideoDurationText = VideoMetadataParser.FormatDuration(durationMs);
+                }
+
                 if (!_isInternalSeekUpdating && !IsScrubbingDragging)
                 {
                     _isInternalSeekUpdating = true;

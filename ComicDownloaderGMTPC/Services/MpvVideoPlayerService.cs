@@ -561,12 +561,16 @@ public sealed class MpvVideoPlayerService : IDisposable
             // 1. Kích hoạt Fast Profile chính thức của mpv
             SafeSetOption("profile", "fast");
 
-            // 2. Thuật toán đồng bộ khung hình & tối ưu 1080p/2K:
+            // 2. Thuật toán đồng bộ khung hình & tối ưu 1080p/2K/4K:
             SafeSetOption("video-sync", "audio");
             SafeSetOption("framedrop", "vo"); // Chỉ drop hiển thị frame trễ tại VO, tuyệt đối không gây slow-motion
             SafeSetOption("vd-lavc-fast", "yes");
             SafeSetOption("vd-lavc-skiploopfilter", "nonref"); // Chỉ bỏ qua deblock non-ref
             SafeSetOption("audio-pitch-correction", "yes");
+            // Mở khóa ép tua tự do cho các stream MPEG-TS (.ts), live capture OBS không có bảng index:
+            SafeSetOption("force-seekable", "yes");
+            SafeSetOption("demuxer-lavf-o", "fflags=+genpts");
+            SafeSetOption("hr-seek", "default");
             // Trên Android: Mở khóa trọn vẹn tối thiểu 8 luồng CPU (hoặc toàn bộ nhân phần cứng) cho giải mã video, loại bỏ nghẽn 6 CPU
             SafeSetOption("vd-lavc-threads", OperatingSystem.IsAndroid() ? Math.Max(8, Environment.ProcessorCount).ToString() : "0");
 
