@@ -2809,6 +2809,9 @@ public partial class MainViewModel : ViewModelBase
             }
         };
 
+        // Chuyển tiếp yêu cầu phát video từ Thư viện (Directory, Lịch sử, Dấu trang) sang Popup Video Player chuẩn Dual Sort
+        LibraryVm.RequestPlayVideoInGlobalPopup = (vPath, vTitle, vPos) => PlayVideoInPopupAsync(vPath, vTitle, vPos);
+
         // Tạm dừng các tác vụ nền không cần thiết (như kiểm tra Clipboard liên tục) khi người dùng mở Trình Đọc Truyện để hạ nhiệt máy
         ComicReaderService.Instance.ReaderActiveStateChanged += (isActive) =>
         {

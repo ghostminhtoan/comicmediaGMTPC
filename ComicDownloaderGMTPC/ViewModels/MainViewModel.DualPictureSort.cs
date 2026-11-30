@@ -3496,4 +3496,76 @@ public partial class MainViewModel
 
         return candidate;
     }
+
+    /// <summary>
+    /// Phát video trực tiếp trong Popup Video Player dùng chung (Single Source of Truth, chuẩn Dual Sort)
+    /// Dùng cho cả Dual Sort, Thư viện (Directory), Lịch sử video và Mở tệp từ Explorer bên ngoài.
+    /// Giúp hiển thị popup trực quan, không bị nghẽn trong TabControl hay ScrollViewer, 0 lag, 0 lỗi màn hình đen.
+    /// </summary>
+    public async Task PlayVideoInPopupAsync(string videoPath, string? title = null, long startPositionMs = -1)
+    {
+        if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            // 1. Đóng trình đọc truyện nếu đang mở
+            if (LibraryVm.InlineReaderVm != null)
+            {
+                try { LibraryVm.InlineReaderVm.Cleanup(); } catch { }
+                LibraryVm.InlineReaderVm = null;
+                LibraryVm.IsInlineReaderVisible = false;
+            }
+
+            // 2. Kích hoạt Popup Preview
+            IsDualSortPreviewVisible = true;
+            IsDualSortPreviewVideo = true;
+            IsDualSortVideoSeekable = true;
+
+            // 3. Cài đặt các Action callback cho DualSortVideoPlayer
+            DualSortVideoPlayer.RequestClose = () => CloseDualSortPreview();
+            DualSortVideoPlayer.RequestFullScreenChanged = isFs =>
+            {
+                IsDualSortTrueFullScreen = isFs;
+                IsDualSortPreviewMaximized = isFs;
+                OnPropertyChanged(nameof(DualSortPreviewMaximizeIcon));
+                OnPropertyChanged(nameof(DualSortPreviewMaximizeTooltip));
+
+                if (OperatingSystem.IsAndroid())
+                {
+                    try
+                    {
+                        AndroidScreenControlService.SetImmersiveFullScreen?.Invoke(isFs);
+                        DualSortVideoPlayer.ApplyOrientationBasedOnResolution(isFs);
+                    }
+                    catch { }
+                }
+                else if (Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow != null)
+                {
+                    desktop.MainWindow.WindowState = isFs ? Avalonia.Controls.WindowState.FullScreen : Avalonia.Controls.WindowState.Normal;
+                }
+            };
+
+            // 4. Đồng bộ danh sách phát từ thư mục hiện tại của video nếu có
+            try
+            {
+                string? dir = Path.GetDirectoryName(videoPath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    var siblingVideos = Directory.GetFiles(dir)
+                        .Where(LibraryScannerService.IsVideoFile)
+                        .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+
+                    if (siblingVideos.Count > 0)
+                    {
+                        DualSortVideoPlayer.SetPlaylist(siblingVideos, videoPath);
+                    }
+                }
+            }
+            catch { }
+        });
+
+        // 5. Khởi động phát video qua DualSortVideoPlayer
+        await DualSortVideoPlayer.PlayVideoAsync(videoPath, title, startPositionMs);
+    }
 }

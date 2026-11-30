@@ -1698,7 +1698,7 @@ public class MainActivity : AvaloniaMainActivity
                                     if (mainVm != null)
                                     {
                                         mainVm.SelectedRootTabIndex = 3; // Chuyển sang Tab Thư viện (Index 3: Thư viện)
-                                        _ = mainVm.LibraryVm.PlayInlineVideoAsync(resolvedPath, Path.GetFileName(resolvedPath));
+                                        _ = mainVm.PlayVideoInPopupAsync(resolvedPath, Path.GetFileName(resolvedPath));
                                     }
                                 });
                             }

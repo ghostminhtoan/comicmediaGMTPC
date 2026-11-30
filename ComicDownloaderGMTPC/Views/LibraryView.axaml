@@ -1358,10 +1358,10 @@
         </Border>
 
         <!-- ========================================================================= -->
-        <!-- 2.5 LỚP PHỦ PHÁT VIDEO NỘI TUYẾN TRONG THƯ VIỆN (INLINE VIDEO PLAYER)       -->
-        <!-- Sử dụng trực tiếp SharedVideoPlayerControl - Single Source of Truth cho UI  -->
+        <!-- 2.5 LỚP PHỦ PHÁT VIDEO NỘI TUYẾN TRONG THƯ VIỆN ĐÃ ĐƯỢC ĐỒNG BỘ 100% SANG   -->
+        <!-- POPUP VIDEO PLAYER DÙNG CHUNG CỦA MAINVIEW (CHUẨN DUAL SORT, 0 LAG, 0 ĐEN) -->
         <!-- ========================================================================= -->
-        <Border IsVisible="{Binding IsInlineVideoPlayerVisible}"
+        <Border IsVisible="False"
                 Background="#000000"
                 ZIndex="3800"
                 HorizontalAlignment="Stretch"

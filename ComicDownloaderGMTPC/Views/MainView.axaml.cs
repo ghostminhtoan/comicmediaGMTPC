@@ -503,7 +503,9 @@ public partial class MainView : UserControl
         if (e.PropertyName == nameof(MainViewModel.IsDualSortPreviewMaximized) ||
             e.PropertyName == nameof(MainViewModel.DualSortPreviewBitmap) ||
             e.PropertyName == nameof(MainViewModel.DualSortPreviewItem) ||
-            e.PropertyName == nameof(MainViewModel.IsDualSortVideoSeekable))
+            e.PropertyName == nameof(MainViewModel.IsDualSortVideoSeekable) ||
+            e.PropertyName == nameof(MainViewModel.IsDualSortPreviewVisible) ||
+            e.PropertyName == nameof(MainViewModel.IsDualSortPreviewVideo))
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {

@@ -27,6 +27,11 @@ public partial class LibraryViewModel
     /// </summary>
     public SharedVideoPlayerViewModel VideoPlayer { get; } = new() { IsTrueFullScreenButtonVisible = true };
 
+    /// <summary>
+    /// Chuyển tiếp yêu cầu phát video sang Popup Video Player dùng chung của MainView (chuẩn Dual Sort)
+    /// </summary>
+    public Func<string, string?, long, Task>? RequestPlayVideoInGlobalPopup { get; set; }
+
     [ObservableProperty]
     private bool _isInlineVideoPlayerVisible = false;
 
@@ -181,6 +186,14 @@ public partial class LibraryViewModel
     public async Task PlayInlineVideoAsync(string videoPath, string? title = null, long startPositionMs = -1)
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
+
+        // ƯU TIÊN 1: Chuyển tiếp 100% sang Popup Video Player dùng chung của MainView (chuẩn Dual Sort)
+        // 0 lag, không bị ScrollViewer hay TabControl nuốt mất thanh điều khiển, không bị màn hình đen
+        if (RequestPlayVideoInGlobalPopup != null)
+        {
+            await RequestPlayVideoInGlobalPopup(videoPath, title, startPositionMs);
+            return;
+        }
 
         // 1. Đóng trình đọc truyện nếu đang mở
         if (InlineReaderVm != null)

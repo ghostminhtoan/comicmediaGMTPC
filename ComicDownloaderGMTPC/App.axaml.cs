@@ -166,7 +166,7 @@ public partial class App : Application
                 {
                     string cleanPath = candidate.Trim('\"', '\'');
 
-                    // 2.1. Nếu là tệp Video (.mkv, .mp4, .ts, .webm, .avi, .mov...): mở trực tiếp trên MainWindow chuẩn (chuẩn Dual Sort)
+                    // 2.1. Nếu là tệp Video (.mkv, .mp4, .ts, .webm, .avi, .mov...): mở trực tiếp qua Popup Video Player chuẩn Dual Sort
                     if (LibraryScannerService.IsVideoFile(cleanPath) && File.Exists(cleanPath))
                     {
                         var mainVm = new MainViewModel();
@@ -180,8 +180,11 @@ public partial class App : Application
                         mainVm.SelectedRootTabIndex = 3; // Chuyển sang Tab Thư viện (Index 3: Thư viện)
                         _ = Task.Run(async () =>
                         {
-                            await Task.Delay(100);
-                            await mainVm.LibraryVm.PlayInlineVideoAsync(cleanPath, Path.GetFileName(cleanPath));
+                            await Task.Delay(150);
+                            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+                            {
+                                await mainVm.PlayVideoInPopupAsync(cleanPath, Path.GetFileName(cleanPath));
+                            });
                         });
                         base.OnFrameworkInitializationCompleted();
                         return;
