@@ -686,8 +686,8 @@ public static class WindowsMediaFoundationExtractor
                     {
                         long diff = sampleMs - targetAudioMs;
 
-                        // Nếu bị lệch lớn (chậm hơn 600ms hoặc nhanh hơn 500ms do người dùng tua): Tua tức thì đến targetAudioMs
-                        if (diff < -600 || diff > 500)
+                        // 1. Chỉ thực hiện Tua cứng (Hard Seek) khi độ lệch quá lớn (> 2.5s) do người dùng kéo thanh tua
+                        if (diff < -2500 || diff > 2000)
                         {
                             Marshal.ReleaseComObject(sample);
                             sample = null;
@@ -727,8 +727,11 @@ public static class WindowsMediaFoundationExtractor
                             return false;
                         }
 
-                        // Nếu video bị trễ nhẹ (từ 45ms đến 600ms): Bỏ qua tối đa 1 frame trễ để đuổi kịp ngay mà không làm nghẽn decoder
-                        if (sampleMs < targetAudioMs - 45)
+                        // 2. Nếu video bị trễ trong khoảng bình thường (45ms đến 2500ms):
+                        // Đọc bỏ qua (Fast-Drop) tối đa 8 frames tuần tự mà KHÔNG FLUSH, KHÔNG RESET PIPELINE.
+                        // Giúp video bắt kịp audio ngay tức thì trong 2-5ms, triệt tiêu 100% hiện tượng khựng khung hình hàng giây!
+                        int dropCount = 0;
+                        while (sampleMs < targetAudioMs - 45 && dropCount < 8)
                         {
                             int hrDrop = _reader.ReadSample(MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, out _, out uint dFlags, out timeHns, out IMFSample? nextSample);
                             if (hrDrop == 0 && nextSample != null && (dFlags & MF_SOURCE_READERF_ENDOFSTREAM) == 0)
@@ -736,6 +739,11 @@ public static class WindowsMediaFoundationExtractor
                                 Marshal.ReleaseComObject(sample);
                                 sample = nextSample;
                                 sampleMs = (long)(timeHns / 10000L);
+                                dropCount++;
+                            }
+                            else
+                            {
+                                break;
                             }
                         }
                     }

@@ -68,6 +68,7 @@ public sealed class MpvVideoPlayerService : IDisposable
 
                 if (OperatingSystem.IsWindows())
                 {
+                    RegisterDllResolverIfNeeded();
                     string? dir = ResolveNativeLibraryDirectory();
                     if (!string.IsNullOrEmpty(dir))
                     {
@@ -76,10 +77,12 @@ public sealed class MpvVideoPlayerService : IDisposable
                             MpvApi.RootPath = dir;
                             using var dummy = new MpvContext();
                             _isSupportedCached = true;
+                            System.Diagnostics.Debug.WriteLine($"[MPV] Native libmpv initialized successfully from: {dir}");
                             return true;
                         }
-                        catch
+                        catch (Exception ex)
                         {
+                            System.Diagnostics.Debug.WriteLine($"[MPV Windows Init Error]: {ex.Message}");
                             _isSupportedCached = false;
                             return false;
                         }
@@ -110,23 +113,96 @@ public sealed class MpvVideoPlayerService : IDisposable
         }
     }
 
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool SetDllDirectory(string? lpPathName);
+
     private static string? ResolveNativeLibraryDirectory()
     {
         if (!OperatingSystem.IsWindows()) return null;
 
-        string baseDir = AppContext.BaseDirectory;
-        if (File.Exists(Path.Combine(baseDir, "libmpv-2.dll"))) return baseDir;
+        var candidateDirs = new List<string>();
 
-        var parent = Directory.GetParent(baseDir);
-        if (parent != null)
+        // 1. Thư mục BaseDirectory của App
+        string baseDir = AppContext.BaseDirectory;
+        if (!string.IsNullOrEmpty(baseDir))
         {
-            if (File.Exists(Path.Combine(parent.FullName, "libmpv-2.dll"))) return parent.FullName;
-            var grandParent = parent.Parent;
-            if (grandParent != null && File.Exists(Path.Combine(grandParent.FullName, "libmpv-2.dll"))) return grandParent.FullName;
+            candidateDirs.Add(baseDir);
+            candidateDirs.Add(Path.Combine(baseDir, ".portable", "bin", "net avalonia"));
+            candidateDirs.Add(Path.Combine(baseDir, "bin", "net avalonia"));
+            candidateDirs.Add(Path.Combine(baseDir, "runtimes", "win-x64", "native"));
         }
 
-        string nugetPath = @"C:\Users\Admin\.nuget\packages\endpne.libmpv.windows\0.41.0\build\x64";
-        if (Directory.Exists(nugetPath) && File.Exists(Path.Combine(nugetPath, "libmpv-2.dll"))) return nugetPath;
+        // 2. Thư mục từ Launcher Environment Variables
+        string? rootEnv = Environment.GetEnvironmentVariable("COMIC_DOWNLOADER_ROOT");
+        if (!string.IsNullOrEmpty(rootEnv))
+        {
+            candidateDirs.Add(rootEnv);
+            candidateDirs.Add(Path.Combine(rootEnv, ".portable", "bin", "net avalonia"));
+            candidateDirs.Add(Path.Combine(rootEnv, "bin", "net avalonia"));
+        }
+
+        string? dotnetRootEnv = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        if (!string.IsNullOrEmpty(dotnetRootEnv))
+        {
+            candidateDirs.Add(dotnetRootEnv);
+        }
+
+        // 3. Thư mục hiện tại (Working Directory)
+        try
+        {
+            string curDir = Directory.GetCurrentDirectory();
+            if (!string.IsNullOrEmpty(curDir))
+            {
+                candidateDirs.Add(curDir);
+                candidateDirs.Add(Path.Combine(curDir, ".portable", "bin", "net avalonia"));
+                candidateDirs.Add(Path.Combine(curDir, "bin", "net avalonia"));
+            }
+        }
+        catch { }
+
+        // 4. Các thư mục cha và ông của BaseDirectory
+        try
+        {
+            var parent = Directory.GetParent(baseDir);
+            if (parent != null)
+            {
+                candidateDirs.Add(parent.FullName);
+                candidateDirs.Add(Path.Combine(parent.FullName, ".portable", "bin", "net avalonia"));
+                candidateDirs.Add(Path.Combine(parent.FullName, "bin", "net avalonia"));
+
+                var grandParent = parent.Parent;
+                if (grandParent != null)
+                {
+                    candidateDirs.Add(grandParent.FullName);
+                    candidateDirs.Add(Path.Combine(grandParent.FullName, ".portable", "bin", "net avalonia"));
+                    candidateDirs.Add(Path.Combine(grandParent.FullName, "bin", "net avalonia"));
+                }
+            }
+        }
+        catch { }
+
+        // 5. Thư mục NuGet cache cục bộ của máy dev
+        candidateDirs.Add(@"C:\Users\Admin\.nuget\packages\endpne.libmpv.windows\0.41.0\build\x64");
+
+        string[] dllNames = ["libmpv-2.dll", "mpv-2.dll", "libmpv.dll", "mpv.dll"];
+        foreach (var dir in candidateDirs)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            try
+            {
+                if (!Directory.Exists(dir)) continue;
+
+                foreach (var dll in dllNames)
+                {
+                    string fullPath = Path.Combine(dir, dll);
+                    if (File.Exists(fullPath))
+                    {
+                        return dir;
+                    }
+                }
+            }
+            catch { }
+        }
 
         return null;
     }
@@ -138,6 +214,20 @@ public sealed class MpvVideoPlayerService : IDisposable
         _dllResolverRegistered = true;
         try
         {
+            if (OperatingSystem.IsWindows())
+            {
+                string? dir = ResolveNativeLibraryDirectory();
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    try
+                    {
+                        MpvApi.RootPath = dir;
+                        SetDllDirectory(dir);
+                    }
+                    catch { }
+                }
+            }
+
             if (OperatingSystem.IsAndroid())
             {
                 try
@@ -170,8 +260,29 @@ public sealed class MpvVideoPlayerService : IDisposable
                     libraryName.Equals("libmpv", StringComparison.OrdinalIgnoreCase) ||
                     libraryName.Equals("libmpv.2", StringComparison.OrdinalIgnoreCase) ||
                     libraryName.Equals("libmpv.so.2", StringComparison.OrdinalIgnoreCase) ||
-                    libraryName.Equals("libmpv-2", StringComparison.OrdinalIgnoreCase))
+                    libraryName.Equals("libmpv-2", StringComparison.OrdinalIgnoreCase) ||
+                    libraryName.Equals("mpv-2", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (OperatingSystem.IsWindows())
+                    {
+                        string? dir = ResolveNativeLibraryDirectory();
+                        if (!string.IsNullOrEmpty(dir))
+                        {
+                            string[] fileNames = ["libmpv-2.dll", "mpv-2.dll", "libmpv.dll", "mpv.dll"];
+                            foreach (var fn in fileNames)
+                            {
+                                string targetPath = Path.Combine(dir, fn);
+                                if (File.Exists(targetPath) && NativeLibrary.TryLoad(targetPath, out IntPtr handleWin))
+                                    return handleWin;
+                            }
+                        }
+
+                        if (NativeLibrary.TryLoad("libmpv-2.dll", assembly, searchPath, out IntPtr hDirect))
+                            return hDirect;
+                        if (NativeLibrary.TryLoad("mpv-2.dll", assembly, searchPath, out hDirect))
+                            return hDirect;
+                    }
+
                     if (OperatingSystem.IsAndroid() || OperatingSystem.IsLinux())
                     {
                         if (OperatingSystem.IsAndroid())
@@ -351,10 +462,14 @@ public sealed class MpvVideoPlayerService : IDisposable
             }
             else
             {
-                // Trên Windows: Bắt buộc GPU DXVA2 / Direct3D11 Video Acceleration phần cứng
-                SafeSetOption("hwdec", "d3d11va-copy,dxva2-copy,auto-copy,auto");
+                // Trên Windows: Ưu tiên Hardware Acceleration an toàn (D3D11VA/DXVA2),
+                // tự động fallback siêu tốc sang CPU Software Decode nếu GPU/Driver không tương thích,
+                // loại bỏ hoàn toàn tình trạng timeout GPU gây đứng hình hàng giây.
+                SafeSetOption("hwdec", "auto-safe,d3d11va-copy,dxva2-copy,auto-copy,no");
                 SafeSetOption("hwdec-codecs", "all");
                 SafeSetOption("audio-device", "auto");
+                SafeSetOption("ao", "wasapi,null");
+                SafeSetOption("audio-fallback-to-null", "yes");
             }
 
             // Tắt direct rendering nguy hiểm tránh xung đột pointer SW buffer
