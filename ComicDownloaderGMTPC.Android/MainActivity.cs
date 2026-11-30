@@ -1674,14 +1674,42 @@ public class MainActivity : AvaloniaMainActivity
 
             if (isVideo)
             {
-                var videoIntent = new Intent(this, typeof(VideoPlayerActivity));
-                videoIntent.SetAction(intent.Action);
-                if (intent.Data != null) videoIntent.SetDataAndType(intent.Data, intent.Type);
-                if (intent.Extras != null) videoIntent.PutExtras(intent.Extras);
-                videoIntent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTop);
-                StartActivity(videoIntent);
-                Finish();
-                return;
+                var uri = intent.Data;
+                if (uri == null && action == Intent.ActionSend)
+                {
+#pragma warning disable CA1422
+                    uri = intent.GetParcelableExtra(Intent.ExtraStream) as global::Android.Net.Uri;
+#pragma warning restore CA1422
+                }
+
+                if (uri != null)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            AndroidStorageHelper.WakeUpStorage(this);
+                            string? resolvedPath = await AndroidStorageHelper.ResolveUriToFilePathAsync(this, uri);
+                            if (!string.IsNullOrWhiteSpace(resolvedPath) && File.Exists(resolvedPath))
+                            {
+                                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+                                {
+                                    var mainVm = App.TryGetSharedMainViewModel();
+                                    if (mainVm != null)
+                                    {
+                                        mainVm.SelectedRootTabIndex = 1; // Chuyển sang Tab Thư viện
+                                        _ = mainVm.LibraryVm.PlayInlineVideoAsync(resolvedPath, Path.GetFileName(resolvedPath));
+                                    }
+                                });
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            global::Android.Util.Log.Error("ComicGMTPC_Video", $"Lỗi mở video intent trực tiếp trong MainActivity: {ex.Message}");
+                        }
+                    });
+                    return;
+                }
             }
 
             var readerIntent = new Intent(this, typeof(ComicReaderActivity));

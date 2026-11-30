@@ -166,17 +166,23 @@ public partial class App : Application
                 {
                     string cleanPath = candidate.Trim('\"', '\'');
 
-                    // 2.1. Nếu là tệp Video (.mkv, .mp4, .ts, .webm, .avi, .mov...): mở ngay VideoPlayerWindow
+                    // 2.1. Nếu là tệp Video (.mkv, .mp4, .ts, .webm, .avi, .mov...): mở trực tiếp trên MainWindow chuẩn (chuẩn Dual Sort)
                     if (LibraryScannerService.IsVideoFile(cleanPath) && File.Exists(cleanPath))
                     {
-                        var libVm = new LibraryViewModel();
-                        var videoWin = new VideoPlayerWindow
+                        var mainVm = new MainViewModel();
+                        var mainWin = new MainWindow
                         {
-                            DataContext = libVm
+                            DataContext = mainVm
                         };
-                        desktop.MainWindow = videoWin;
-                        videoWin.Show();
-                        _ = libVm.VideoPlayer.PlayVideoAsync(cleanPath, Path.GetFileName(cleanPath));
+                        desktop.MainWindow = mainWin;
+                        mainWin.Show();
+
+                        mainVm.SelectedRootTabIndex = 1; // Chuyển sang Tab Thư viện
+                        _ = Task.Run(async () =>
+                        {
+                            await Task.Delay(100);
+                            await mainVm.LibraryVm.PlayInlineVideoAsync(cleanPath, Path.GetFileName(cleanPath));
+                        });
                         base.OnFrameworkInitializationCompleted();
                         return;
                     }

@@ -201,10 +201,10 @@ public partial class LibraryViewModel
         IsVideoGestureHudVisible = false;
         LastVideoOpenedTick = Environment.TickCount64;
 
-        bool isDesktop = Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
-        IsInlineVideoPlayerVisible = !isDesktop;
+        // CHUẨN DUAL SORT: Bật lớp phủ Inline Video Player trên chính MainWindow / MainActivity (0 lag, 0 context switch)
+        IsInlineVideoPlayerVisible = true;
 
-        // Cài đặt các action callback cho Shared Video Player
+        // Cài đặt các action callback cho Shared Video Player chuẩn Dual Sort
         VideoPlayer.RequestPreviousVideo = () => PlayPreviousVideo();
         VideoPlayer.RequestNextVideo = () => PlayNextVideo();
         VideoPlayer.RequestAutoNextVideo = () => PlayAutoNextVideo();
@@ -212,47 +212,19 @@ public partial class LibraryViewModel
         VideoPlayer.RequestFullScreenChanged = isFs =>
         {
             IsVideoTrueFullScreen = isFs;
+            if (OperatingSystem.IsAndroid())
+            {
+                try
+                {
+                    AndroidScreenControlService.SetImmersiveFullScreen?.Invoke(isFs);
+                }
+                catch { }
+            }
+            else if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow != null)
+            {
+                desktop.MainWindow.WindowState = isFs ? Avalonia.Controls.WindowState.FullScreen : Avalonia.Controls.WindowState.Normal;
+            }
         };
-
-        // 2.5 Trên Android: Xem video có Cửa sổ / Activity riêng biệt (VideoPlayerActivity - Tách thẻ trong Recents)
-        if (OperatingSystem.IsAndroid() && SharedVideoPlayerService.AndroidLaunchSeparateVideoPlayerTask != null)
-        {
-            IsInlineVideoPlayerVisible = false;
-            SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = VideoPlayer;
-            SharedVideoPlayerService.Instance.ActiveExternalPlayerClosedCallback = () =>
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    CloseInlineVideoPlayerInternal();
-                });
-            };
-
-            SharedVideoPlayerService.AndroidLaunchSeparateVideoPlayerTask.Invoke(VideoPlayer, videoPath, PlayingVideoTitle);
-            await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle, startPositionMs);
-            return;
-        }
-
-        // Trên Desktop (Windows, Linux): Xem video có cửa sổ riêng biệt VideoPlayerWindow theo yêu cầu của người dùng
-        if (isDesktop && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                var existingWin = desktop.Windows.OfType<VideoPlayerWindow>().FirstOrDefault(w => w.IsVisible);
-                if (existingWin != null)
-                {
-                    existingWin.Activate();
-                    existingWin.Focus();
-                }
-                else
-                {
-                    var videoWin = new VideoPlayerWindow
-                    {
-                        DataContext = this
-                    };
-                    videoWin.Show();
-                }
-            });
-        }
 
         // 3. Đồng bộ danh sách phát từ thư mục hiện tại vào VideoPlayer
         var dirVideos = GetCurrentDirectoryVideos();
@@ -261,8 +233,13 @@ public partial class LibraryViewModel
             VideoPlayer.SetPlaylist(dirVideos, videoPath);
         }
 
-        // 4. Khởi động phát qua Single Source SharedVideoPlayerViewModel
-        await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle, startPositionMs);
+        // 4. Khởi động phát video qua Background Task (chuẩn Dual Sort) để 0ms độ trễ và không nghẽn luồng UI
+        _ = Task.Run(async () =>
+        {
+            await VideoPlayer.PlayVideoAsync(videoPath, PlayingVideoTitle, startPositionMs);
+        });
+
+        await Task.CompletedTask;
     }
 
     [RelayCommand]
@@ -286,6 +263,24 @@ public partial class LibraryViewModel
         IsVideoTrueFullScreen = false;
         PlayingVideoPath = string.Empty;
         PlayingVideoTitle = string.Empty;
+
+        // Phục hồi trạng thái cửa sổ bình thường nếu đang Toàn màn hình (chuẩn Dual Sort)
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow != null)
+        {
+            if (desktop.MainWindow.WindowState == Avalonia.Controls.WindowState.FullScreen)
+            {
+                desktop.MainWindow.WindowState = Avalonia.Controls.WindowState.Normal;
+            }
+        }
+        else if (OperatingSystem.IsAndroid())
+        {
+            try
+            {
+                AndroidScreenControlService.SetImmersiveFullScreen?.Invoke(false);
+                AndroidScreenControlService.SetOrientationMode?.Invoke(0);
+            }
+            catch { }
+        }
     }
 
     [RelayCommand]

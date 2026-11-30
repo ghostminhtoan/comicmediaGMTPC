@@ -1194,10 +1194,13 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         PlayingVideoPath = videoPath;
         PlayingVideoTitle = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(videoPath) : title;
 
-        // Tự động đảm bảo danh sách phát nạp toàn bộ video cùng thư mục cha (hỗ trợ Intent từ ES File Explorer & Video History)
+        // Tự động đảm bảo danh sách phát nạp toàn bộ video cùng thư mục cha trong nền để không nghẽn luồng khởi động
         if (Playlist.Count == 0 || !Playlist.Any(p => string.Equals(p.FilePath, videoPath, StringComparison.OrdinalIgnoreCase)))
         {
-            EnsurePlaylistForVideo(videoPath);
+            _ = Task.Run(() =>
+            {
+                Dispatcher.UIThread.Post(() => EnsurePlaylistForVideo(videoPath));
+            });
         }
         else
         {
@@ -1236,19 +1239,11 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         VideoSeekTimeText = durMs > 0 ? $"{VideoCurrentTimeText} / {durText}" : "00:00";
         _lastSavedHistoryMs = resumePosMs;
 
-        // Lưu lịch sử xem
-        VideoHistoryStore.Instance.AddOrUpdate(videoPath, PlayingVideoTitle, resumePosMs, durMs);
-
-        // Nạp poster ban đầu
-        try
+        // Lưu lịch sử xem trong nền
+        _ = Task.Run(() =>
         {
-            var poster = VideoThumbnailService.GetVideoThumbnail(videoPath, 640, 640, out _, out _);
-            if (poster != null)
-            {
-                VideoFrameBitmap = poster;
-            }
-        }
-        catch { }
+            VideoHistoryStore.Instance.AddOrUpdate(videoPath, PlayingVideoTitle, resumePosMs, durMs);
+        });
 
         // Khởi động phát qua Single Source Engine (SharedVideoPlaybackEngine)
         _ = SharedVideoPlaybackEngine.Instance.StartPlaybackAsync(

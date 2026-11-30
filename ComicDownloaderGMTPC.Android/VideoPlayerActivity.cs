@@ -379,52 +379,20 @@ public class VideoPlayerActivity : AvaloniaActivity
 
     private void OpenIncomingVideoDirectly(Intent intent)
     {
-        string? action = intent.Action;
-        global::Android.Net.Uri? uri = intent.Data;
-#pragma warning disable CA1422
-        if (uri == null && action == Intent.ActionSend)
+        try
         {
-            uri = intent.GetParcelableExtra(Intent.ExtraStream) as global::Android.Net.Uri;
+            var mainIntent = new Intent(this, typeof(MainActivity));
+            mainIntent.SetAction(intent.Action);
+            if (intent.Data != null) mainIntent.SetDataAndType(intent.Data, intent.Type);
+            if (intent.Extras != null) mainIntent.PutExtras(intent.Extras);
+            mainIntent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTop | ActivityFlags.SingleTop);
+            StartActivity(mainIntent);
+            Finish();
         }
-#pragma warning restore CA1422
-
-        if (uri == null)
+        catch (Exception ex)
         {
-            Toast.MakeText(this, "Không tìm thấy dữ liệu tệp video.", ToastLength.Short)?.Show();
-            return;
+            global::Android.Util.Log.Error("ComicGMTPC_Video", $"Lỗi chuyển tiếp video intent sang MainActivity: {ex.Message}");
         }
-
-        var activeVm = new SharedVideoPlayerViewModel();
-        SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel = activeVm;
-        AttachViewModel(activeVm);
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                AndroidStorageHelper.WakeUpStorage(this);
-                string? resolvedFilePath = await AndroidStorageHelper.ResolveUriToFilePathAsync(this, uri);
-
-                if (string.IsNullOrWhiteSpace(resolvedFilePath) || !File.Exists(resolvedFilePath))
-                {
-                    await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-                    {
-                        Toast.MakeText(this, "Không thể đọc tệp video.", ToastLength.Short)?.Show();
-                    });
-                    return;
-                }
-
-                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
-                {
-                    activeVm.EnsurePlaylistForVideo(resolvedFilePath);
-                    await activeVm.PlayVideoAsync(resolvedFilePath, Path.GetFileName(resolvedFilePath));
-                });
-            }
-            catch (Exception ex)
-            {
-                global::Android.Util.Log.Error("ComicGMTPC_Video", $"Lỗi mở video intent: {ex.Message}");
-            }
-        });
     }
 
     private void AttachViewModel(SharedVideoPlayerViewModel? vm)
