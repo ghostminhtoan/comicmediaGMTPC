@@ -50,11 +50,21 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     private bool _isVideoControlsVisible = true;
 
     /// <summary>
-    /// Hiển thị nút True Full Screen (Chỉ hiển thị khi phát trong Dual Picture Sort để mở rộng video,
-    /// ẩn đi trong Thư viện và khi mở từ File Explorer ngoài vì đã là màn hình riêng).
+    /// Hiển thị nút True Full Screen (Toàn màn hình thực sự - Ẩn toàn bộ thanh tiêu đề và thanh điều hướng).
+    /// Bật true mặc định để người dùng luôn có nút toàn màn hình ở mọi chế độ phát (Thư viện, Ngoài explorer, Lọc ảnh).
     /// </summary>
     [ObservableProperty]
-    private bool _isTrueFullScreenButtonVisible = false;
+    private bool _isTrueFullScreenButtonVisible = true;
+
+    /// <summary>
+    /// Độ phân giải gốc của video (Chiều rộng và Chiều cao pixel).
+    /// Dùng để nhận diện tỷ lệ khung hình và tự động xoay màn hình Ngang / Dọc khi bật Toàn màn hình.
+    /// </summary>
+    [ObservableProperty]
+    private int _videoPixelWidth = 0;
+
+    [ObservableProperty]
+    private int _videoPixelHeight = 0;
 
     /// <summary>
     /// Callback đồng bộ trạng thái ẩn/hiện Controls sang Android Native Activity
@@ -828,6 +838,50 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         ShowVideoGestureHud("🔄", next, 0, showProgress: false);
     }
 
+    /// <summary>
+    /// Tự động điều chỉnh hướng màn hình (Ngang hoặc Dọc) dựa theo tỷ lệ độ phân giải của video
+    /// Khi bật Toàn màn hình (True Full Screen):
+    /// - Video ngang (width >= height hoặc chưa xác định): Tự động xoay sang Ngang (SensorLandscape - mode 1)
+    /// - Video dọc (height > width: Shorts, TikTok, Reels): Tự động xoay sang Dọc (SensorPortrait - mode 2)
+    /// Khi tắt Toàn màn hình: Tự động trả về cảm biến tự động hệ thống (Sensor/Auto - mode 0).
+    /// </summary>
+    public void ApplyOrientationBasedOnResolution(bool isFullScreen)
+    {
+        if (!OperatingSystem.IsAndroid()) return;
+
+        try
+        {
+            if (isFullScreen)
+            {
+                int w = VideoPixelWidth > 0 ? VideoPixelWidth : SharedVideoPlaybackEngine.Instance.OriginalWidth;
+                int h = VideoPixelHeight > 0 ? VideoPixelHeight : SharedVideoPlaybackEngine.Instance.OriginalHeight;
+                if (w <= 0 || h <= 0)
+                {
+                    if (VideoFrameBitmap != null)
+                    {
+                        w = VideoFrameBitmap.PixelSize.Width;
+                        h = VideoFrameBitmap.PixelSize.Height;
+                    }
+                }
+
+                // Nếu width >= height hoặc chưa có kích thước: Video Ngang (mode 1)
+                // Nếu height > width: Video Dọc (mode 2)
+                bool isLandscape = w <= 0 || h <= 0 || w >= h;
+                int mode = isLandscape ? 1 : 2;
+                CurrentOrientationText = isLandscape ? "📲 Ngang" : "📱 Dọc";
+                SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(mode);
+                AndroidScreenControlService.SetOrientationMode?.Invoke(mode);
+            }
+            else
+            {
+                CurrentOrientationText = "🔄 Auto";
+                SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(0);
+                AndroidScreenControlService.SetOrientationMode?.Invoke(0);
+            }
+        }
+        catch { }
+    }
+
     // ==========================================
     // TUA NHANH 2.0X KHI GIỮ MÀN HÌNH (LONG-PRESS 2X)
     // ==========================================
@@ -1219,6 +1273,22 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         IsScreenLocked = false;
         LastVideoOpenedTick = Environment.TickCount64;
 
+        OnPropertyChanged(nameof(IsVideoControlsVisible));
+        OnPropertyChanged(nameof(IsVideoTopControlsVisible));
+        OnPropertyChanged(nameof(IsControlsAvailable));
+        ResetVideoAutoHideTimer();
+
+        // Đọc trước kích thước video (Width & Height) để nhận diện tỷ lệ khung hình chuẩn xác
+        try
+        {
+            if (VideoMetadataParser.GetVideoDimensions(videoPath, out int parsedW, out int parsedH) && parsedW > 0 && parsedH > 0)
+            {
+                VideoPixelWidth = parsedW;
+                VideoPixelHeight = parsedH;
+            }
+        }
+        catch { }
+
         long durMs = VideoThumbnailService.GetVideoDurationMs(videoPath);
         string durText = VideoMetadataParser.FormatDuration(durMs);
         VideoDurationMs = durMs;
@@ -1252,6 +1322,11 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             {
                 if (IsPlayerVisible)
                 {
+                    if (VideoPixelWidth <= 0 || VideoPixelHeight <= 0)
+                    {
+                        VideoPixelWidth = bmp.PixelSize.Width;
+                        VideoPixelHeight = bmp.PixelSize.Height;
+                    }
                     if (ReferenceEquals(VideoFrameBitmap, bmp))
                     {
                         OnPropertyChanged(nameof(VideoFrameBitmap));
@@ -1260,6 +1335,14 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
                     {
                         VideoFrameBitmap = bmp;
                     }
+                }
+            },
+            onDimensionsResolved: (w, h) =>
+            {
+                if (w > 0 && h > 0)
+                {
+                    VideoPixelWidth = w;
+                    VideoPixelHeight = h;
                 }
             },
             onPositionChanged: (curMs, durationMs, pct) =>
@@ -1466,6 +1549,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         OnPropertyChanged(nameof(VideoTrueFullScreenTooltip));
         OnPropertyChanged(nameof(IsVideoTopControlsVisible));
 
+        ApplyOrientationBasedOnResolution(IsVideoTrueFullScreen);
         RequestFullScreenChanged?.Invoke(IsVideoTrueFullScreen);
 
         if (IsVideoTrueFullScreen)
@@ -1486,6 +1570,16 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
             }
             catch { }
         }
+    }
+
+    /// <summary>
+    /// Kích hoạt cập nhật giao diện các thanh điều khiển (Top Bar & Bottom Bar Toolbar)
+    /// </summary>
+    public void RefreshControlsVisibility()
+    {
+        OnPropertyChanged(nameof(IsVideoControlsVisible));
+        OnPropertyChanged(nameof(IsVideoTopControlsVisible));
+        OnPropertyChanged(nameof(IsControlsAvailable));
     }
 
     [RelayCommand]

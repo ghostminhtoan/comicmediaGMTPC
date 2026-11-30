@@ -2975,15 +2975,7 @@ public partial class MainViewModel
                                 try
                                 {
                                     AndroidScreenControlService.SetImmersiveFullScreen?.Invoke(isFs);
-                                    if (isFs)
-                                    {
-                                        bool isLandscape = item.Width <= 0 || item.Height <= 0 || item.Width >= item.Height;
-                                        AndroidScreenControlService.SetOrientationMode?.Invoke(isLandscape ? 1 : 2);
-                                    }
-                                    else
-                                    {
-                                        AndroidScreenControlService.SetOrientationMode?.Invoke(0);
-                                    }
+                                    DualSortVideoPlayer.ApplyOrientationBasedOnResolution(isFs);
                                 }
                                 catch { }
                             }

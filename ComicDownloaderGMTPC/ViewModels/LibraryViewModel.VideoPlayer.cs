@@ -25,7 +25,7 @@ public partial class LibraryViewModel
     /// <summary>
     /// ViewModel Trình phát Video dùng chung (Single Source of Truth cho Video UI Context)
     /// </summary>
-    public SharedVideoPlayerViewModel VideoPlayer { get; } = new();
+    public SharedVideoPlayerViewModel VideoPlayer { get; } = new() { IsTrueFullScreenButtonVisible = true };
 
     [ObservableProperty]
     private bool _isInlineVideoPlayerVisible = false;
@@ -204,6 +204,14 @@ public partial class LibraryViewModel
         // CHUẨN DUAL SORT: Bật lớp phủ Inline Video Player trên chính MainWindow / MainActivity (0 lag, 0 context switch)
         IsInlineVideoPlayerVisible = true;
 
+        // Đảm bảo các thuộc tính điều khiển của VideoPlayer luôn được kích hoạt đầy đủ và toolbar hiện ngay từ đầu
+        VideoPlayer.IsTrueFullScreenButtonVisible = true;
+        VideoPlayer.IsPlayerVisible = true;
+        VideoPlayer.IsVideoControlsVisible = true;
+        VideoPlayer.IsScreenLocked = false;
+        VideoPlayer.RefreshControlsVisibility();
+        VideoPlayer.ResetVideoAutoHideTimer();
+
         // Cài đặt các action callback cho Shared Video Player chuẩn Dual Sort
         VideoPlayer.RequestPreviousVideo = () => PlayPreviousVideo();
         VideoPlayer.RequestNextVideo = () => PlayNextVideo();
@@ -212,6 +220,7 @@ public partial class LibraryViewModel
         VideoPlayer.RequestFullScreenChanged = isFs =>
         {
             IsVideoTrueFullScreen = isFs;
+            VideoPlayer.ApplyOrientationBasedOnResolution(isFs);
             if (OperatingSystem.IsAndroid())
             {
                 try
@@ -278,6 +287,7 @@ public partial class LibraryViewModel
             {
                 AndroidScreenControlService.SetImmersiveFullScreen?.Invoke(false);
                 AndroidScreenControlService.SetOrientationMode?.Invoke(0);
+                SharedVideoPlayerService.AndroidSetOrientationMode?.Invoke(0);
             }
             catch { }
         }

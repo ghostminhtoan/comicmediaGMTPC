@@ -177,7 +177,7 @@ public partial class App : Application
                         desktop.MainWindow = mainWin;
                         mainWin.Show();
 
-                        mainVm.SelectedRootTabIndex = 1; // Chuyển sang Tab Thư viện
+                        mainVm.SelectedRootTabIndex = 3; // Chuyển sang Tab Thư viện (Index 3: Thư viện)
                         _ = Task.Run(async () =>
                         {
                             await Task.Delay(100);
