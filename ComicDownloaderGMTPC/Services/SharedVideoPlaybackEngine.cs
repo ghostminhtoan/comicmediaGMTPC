@@ -304,10 +304,10 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
                         onDimensionsResolved?.Invoke(_origWidth, _origHeight);
 
-                        // Điều chỉnh kích thước buffer thông minh cho Full HD & 2K:
+                        // Điều chỉnh kích thước buffer thông minh cho Full HD, 2K và 4K:
                         // - Android: 1280 khi tiết kiệm GPU, 1920 Full HD khi tắt tiết kiệm
                         // - Desktop (Windows/Linux): 1280 khi đang tải truyện song song; 1920 (Full HD 1:1) khi bật tiết kiệm GPU;
-                        //   2560 (2K Native 1440p) khi tắt tiết kiệm GPU.
+                        //   3840 (4K Native 2160p) khi tắt tiết kiệm GPU để bung trọn vẹn sức mạnh phần cứng như PotPlayer.
                         int maxDim;
                         if (OperatingSystem.IsAndroid())
                         {
@@ -326,7 +326,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                             }
                             else
                             {
-                                maxDim = 2560;
+                                maxDim = 3840; // 4K Native UHD
                             }
                         }
                         int bufW = vW;
@@ -442,6 +442,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                     long lastSyncCheckTick = 0;
                                     long lastPosCheckTick = 0;
                                     long lastEofCheckTick = 0;
+                                    long lastRenderTick = 0;
                                     WaitHandle[]? waitHandles = frameReadyEvent != null
                                         ? [frameReadyEvent, cts.Token.WaitHandle]
                                         : null;
@@ -489,32 +490,43 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
                                                 if (hasNewFrame)
                                                 {
-                                                    // Chọn buffer hoàn toàn rảnh (không phải UI đang vẽ, không phải pending)
-                                                    int held = Volatile.Read(ref uiHeldIdx);
-                                                    int pend = Volatile.Read(ref pendingIdx);
-                                                    for (int k = 0; k < 3; k++)
+                                                    long nowTick = Environment.TickCount64;
+                                                    // Khóa nhịp VSync Frame Pacing chuẩn PotPlayer (~60-70 FPS) khi tua tốc độ cao (2x, 3x)
+                                                    // Triệt tiêu 100% tình trạng render 120-180 fps gây nghẽn RAM bus 2.65 GB/s và gượng ép:
+                                                    double playSpeed = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
+                                                    bool shouldPaceFrame = playSpeed > 1.0 && (nowTick - lastRenderTick < 14);
+
+                                                    if (!shouldPaceFrame)
                                                     {
-                                                        int candidate = (writeIdx + k) % 3;
-                                                        if (candidate != held && candidate != pend)
+                                                        // Chọn buffer hoàn toàn rảnh (không phải UI đang vẽ, không phải pending)
+                                                        int held = Volatile.Read(ref uiHeldIdx);
+                                                        int pend = Volatile.Read(ref pendingIdx);
+                                                        for (int k = 0; k < 3; k++)
                                                         {
-                                                            writeIdx = candidate;
-                                                            break;
+                                                            int candidate = (writeIdx + k) % 3;
+                                                            if (candidate != held && candidate != pend)
+                                                            {
+                                                                writeIdx = candidate;
+                                                                break;
+                                                            }
+                                                        }
+
+                                                        var targetWb = buffers[writeIdx];
+                                                        if (targetWb != null && mpv.RenderFrameDirect(targetWb, forceRender: true))
+                                                        {
+                                                            lastRenderTick = nowTick;
+                                                            _currentFrameBitmap = targetWb;
+                                                            Interlocked.Exchange(ref pendingIdx, writeIdx);
+                                                            ScheduleUiFrame();
                                                         }
                                                     }
 
-                                                    var targetWb = buffers[writeIdx];
-                                                    if (targetWb != null && mpv.RenderFrameDirect(targetWb, forceRender: true))
+                                                    long nowTickPos = Environment.TickCount64;
+                                                    bool hasLooper = _looperPointAMs.HasValue && _looperPointBMs.HasValue && _looperPointBMs.Value > _looperPointAMs.Value;
+                                                    if (hasLooper || (nowTickPos - lastPosCheckTick >= 150))
                                                     {
-                                                        _currentFrameBitmap = targetWb;
-                                                        Interlocked.Exchange(ref pendingIdx, writeIdx);
-                                                        ScheduleUiFrame();
-
-                                                        long nowTick = Environment.TickCount64;
-                                                        bool hasLooper = _looperPointAMs.HasValue && _looperPointBMs.HasValue && _looperPointBMs.Value > _looperPointAMs.Value;
-                                                        if (hasLooper || (nowTick - lastPosCheckTick >= 150))
-                                                        {
-                                                            lastPosCheckTick = nowTick;
-                                                            long curMs = mpv.CurrentPositionMs;
+                                                        lastPosCheckTick = nowTickPos;
+                                                        long curMs = mpv.CurrentPositionMs;
                                                             if (curMs >= 0)
                                                             {
                                                                 _currentPositionMs = curMs;
@@ -567,7 +579,6 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                                 }
                                                             }
                                                         }
-                                                    }
 
                                                     // ĐỒNG BỘ A/V SYNC DÀNH CHO NATIVE AUDIO FALLBACK (CHỈ KHI DÙNG MEDIAPLAYER NGOÀI)
                                                     if (_audioPlayer != null && _isPlaying && !_isPaused)

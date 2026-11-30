@@ -577,10 +577,22 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("sws-scaler", "fast-bilinear");
             SafeSetOption("sws-fast", "yes");
 
-            // 4. Mở rộng bộ đệm demuxer & extra hardware decode surfaces tránh nghẽn khung hình B-frame 2K
-            SafeSetOption("demuxer-max-bytes", OperatingSystem.IsAndroid() ? "64MiB" : "128MiB");
-            SafeSetOption("demuxer-max-back-bytes", "32MiB");
-            SafeSetOption("demuxer-readahead-secs", "10");
+            // 4. Mở rộng bộ đệm demuxer & extra hardware decode surfaces tránh nghẽn khung hình B-frame 2K/4K:
+            if (OperatingSystem.IsAndroid())
+            {
+                SafeSetOption("demuxer-max-bytes", "64MiB");
+                SafeSetOption("demuxer-max-back-bytes", "32MiB");
+                SafeSetOption("demuxer-readahead-secs", "10");
+            }
+            else
+            {
+                // Trên Windows & Linux: Thoải mái tận dụng RAM để tối ưu hóa hiệu năng cực đại chuẩn PotPlayer
+                SafeSetOption("demuxer-max-bytes", "256MiB");
+                SafeSetOption("demuxer-max-back-bytes", "64MiB");
+                SafeSetOption("demuxer-readahead-secs", "20");
+                SafeSetOption("demuxer-seekable-cache", "yes");
+                SafeSetOption("demuxer-hysteresis-secs", "3");
+            }
             SafeSetOption("demuxer-lavf-analyzeduration", "5");
             SafeSetOption("demuxer-lavf-probesize", "33554432");
             if (resolvedDecoder != "SW")
@@ -597,10 +609,21 @@ public sealed class MpvVideoPlayerService : IDisposable
                 SafeSetOption("ao", "opensles,aaudio,audiotrack,null");
                 SafeSetOption("audio-fallback-to-null", "yes");
             }
-            else
+            else if (OperatingSystem.IsWindows())
             {
+                // Chuẩn WASAPI Audio Renderer của PotPlayer với buffer 400ms chống vấp xé tiếng khi tua nhanh
                 SafeSetOption("audio-device", "auto");
                 SafeSetOption("ao", "wasapi,null");
+                SafeSetOption("wasapi-exclusive", "no");
+                SafeSetOption("audio-buffer", "0.4");
+                SafeSetOption("audio-fallback-to-null", "yes");
+            }
+            else // Linux
+            {
+                // Chuẩn PulseAudio / PipeWire / ALSA trên Linux
+                SafeSetOption("audio-device", "auto");
+                SafeSetOption("ao", "pulse,pipewire,alsa,null");
+                SafeSetOption("audio-buffer", "0.4");
                 SafeSetOption("audio-fallback-to-null", "yes");
             }
 
@@ -619,9 +642,14 @@ public sealed class MpvVideoPlayerService : IDisposable
                     SafeSetOption("hwdec", "mediacodec-copy,mediacodec,auto-safe,no");
                     SafeSetOption("hwdec-codecs", "all");
                 }
-                else
+                else if (OperatingSystem.IsWindows())
                 {
-                    SafeSetOption("hwdec", "auto-safe,d3d11va-copy,dxva2-copy,no");
+                    SafeSetOption("hwdec", "d3d11va-copy,dxva2-copy,auto-safe,no");
+                    SafeSetOption("hwdec-codecs", "all");
+                }
+                else // Linux
+                {
+                    SafeSetOption("hwdec", "vaapi-copy,nvdec-copy,auto-safe,no");
                     SafeSetOption("hwdec-codecs", "all");
                 }
             }
@@ -633,9 +661,14 @@ public sealed class MpvVideoPlayerService : IDisposable
                     SafeSetOption("hwdec", "mediacodec-copy,auto-copy,auto");
                     SafeSetOption("hwdec-codecs", "all");
                 }
-                else
+                else if (OperatingSystem.IsWindows())
                 {
                     SafeSetOption("hwdec", "d3d11va-copy,dxva2-copy,auto-copy,auto");
+                    SafeSetOption("hwdec-codecs", "all");
+                }
+                else // Linux
+                {
+                    SafeSetOption("hwdec", "vaapi-copy,nvdec-copy,auto-copy,auto");
                     SafeSetOption("hwdec-codecs", "all");
                 }
             }
