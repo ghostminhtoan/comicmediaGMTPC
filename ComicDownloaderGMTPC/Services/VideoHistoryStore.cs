@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ComicDownloaderGMTPC.Services;
 
@@ -114,7 +116,19 @@ public sealed class VideoHistoryStore
                 string path = GetVideoHistoryFilePath();
                 var options = new JsonSerializerOptions { WriteIndented = true };
                 string json = JsonSerializer.Serialize(_items, options);
-                File.WriteAllText(path, json);
+                string tmpPath = $"{path}.tmp_{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    File.WriteAllText(tmpPath, json);
+                    File.Move(tmpPath, path, overwrite: true);
+                }
+                finally
+                {
+                    if (File.Exists(tmpPath))
+                    {
+                        try { File.Delete(tmpPath); } catch { }
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -129,7 +143,25 @@ public sealed class VideoHistoryStore
         catch { }
     }
 
-    public void AddOrUpdate(string filePath, string? title, long positionMs, long durationMs)
+    private int _backgroundSaveQueued = 0;
+
+    private void ScheduleBackgroundSave()
+    {
+        if (Interlocked.CompareExchange(ref _backgroundSaveQueued, 1, 0) == 0)
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    Interlocked.Exchange(ref _backgroundSaveQueued, 0);
+                    SaveToDisk();
+                }
+                catch { }
+            });
+        }
+    }
+
+    public void AddOrUpdate(string filePath, string? title, long positionMs, long durationMs, bool flushSync = false)
     {
         if (string.IsNullOrWhiteSpace(filePath)) return;
 
@@ -170,7 +202,14 @@ public sealed class VideoHistoryStore
             }
         }
 
-        SaveToDisk();
+        if (flushSync)
+        {
+            SaveToDisk();
+        }
+        else
+        {
+            ScheduleBackgroundSave();
+        }
     }
 
     public List<VideoHistoryItemSnapshot> GetAll()

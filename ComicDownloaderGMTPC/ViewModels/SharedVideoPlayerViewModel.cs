@@ -1321,7 +1321,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
 
         if (!string.IsNullOrWhiteSpace(PlayingVideoPath))
         {
-            VideoHistoryStore.Instance.AddOrUpdate(PlayingVideoPath, PlayingVideoTitle, VideoCurrentPlaybackMs, VideoDurationMs);
+            VideoHistoryStore.Instance.AddOrUpdate(PlayingVideoPath, PlayingVideoTitle, VideoCurrentPlaybackMs, VideoDurationMs, flushSync: true);
         }
 
         // Tự động giải phóng hướng màn hình về cảm biến hệ thống khi tắt video

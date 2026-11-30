@@ -131,7 +131,13 @@ public sealed class MpvVideoPlayerService : IDisposable
     }
 
     private readonly MpvContext _mpv;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private readonly object _renderLock = new();
+    private readonly int[] _swSizeArr = new int[2];
+    private readonly nuint[] _swStrideArr = new nuint[1];
+    private readonly MpvRenderParam[] _swRenderParams = new MpvRenderParam[5];
+    private static readonly byte[] _fmtBgraBytes = "bgra\0"u8.ToArray();
+    private static readonly byte[] _fmtRgbaBytes = "rgba\0"u8.ToArray();
     private int _videoWidth;
     private int _videoHeight;
     private long _durationMs;
@@ -552,25 +558,31 @@ public sealed class MpvVideoPlayerService : IDisposable
             // 1. Kích hoạt Fast Profile chính thức của mpv
             SafeSetOption("profile", "fast");
 
-            // 2. Thuật toán đồng bộ khung hình:
+            // 2. Thuật toán đồng bộ khung hình & tối ưu 1080p/2K:
             SafeSetOption("video-sync", "audio");
-            SafeSetOption("framedrop", "no"); // Giữ nguyên mượt mà không drop frame
+            SafeSetOption("framedrop", "vo"); // Chỉ drop hiển thị frame trễ tại VO, tuyệt đối không gây slow-motion
             SafeSetOption("vd-lavc-fast", "yes");
             SafeSetOption("vd-lavc-skiploopfilter", "nonref"); // Chỉ bỏ qua deblock non-ref
             SafeSetOption("audio-pitch-correction", "yes");
-            SafeSetOption("vd-lavc-threads", OperatingSystem.IsAndroid() ? Math.Clamp(Environment.ProcessorCount, 2, 4).ToString() : "0");
+            SafeSetOption("vd-lavc-threads", OperatingSystem.IsAndroid() ? Math.Clamp(Environment.ProcessorCount, 2, 6).ToString() : "0");
 
-            // 3. Scaling siêu nhẹ Bilinear (không tốn shader GPU phức tạp)
+            // 3. Scaling siêu nhẹ + libswscale fast SIMD path cho sw render API (Full HD & 2K)
             SafeSetOption("scale", "bilinear");
             SafeSetOption("cscale", "bilinear");
             SafeSetOption("dscale", "bilinear");
+            SafeSetOption("sws-scaler", "fast-bilinear");
+            SafeSetOption("sws-fast", "yes");
 
-            // 4. Mở rộng bộ đệm demuxer
+            // 4. Mở rộng bộ đệm demuxer & extra hardware decode surfaces tránh nghẽn khung hình B-frame 2K
             SafeSetOption("demuxer-max-bytes", OperatingSystem.IsAndroid() ? "64MiB" : "128MiB");
             SafeSetOption("demuxer-max-back-bytes", "32MiB");
-            SafeSetOption("demuxer-readahead-secs", "5");
+            SafeSetOption("demuxer-readahead-secs", "10");
             SafeSetOption("demuxer-lavf-analyzeduration", "5");
             SafeSetOption("demuxer-lavf-probesize", "33554432");
+            if (resolvedDecoder != "SW")
+            {
+                SafeSetOption("hwdec-extra-frames", "6");
+            }
 
             // CẤU HÌNH ÂM THANH NATIVE ĐA NỀN TẢNG:
             // Trên Android: Sử dụng opensles / aaudio thuần C Native của Android NDK (0% JNI),
@@ -650,6 +662,7 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("loop-file", "no");
 
             // Khởi tạo Render Context "sw" an toàn:
+            Action? activeFrameReady = onFrameReady;
             bool renderContextOk = false;
             if (OperatingSystem.IsAndroid())
             {
@@ -662,18 +675,18 @@ public sealed class MpvVideoPlayerService : IDisposable
             }
             else
             {
-                mpv.StartSoftwareRendering(() => onFrameReady?.Invoke());
+                mpv.StartSoftwareRendering(() => activeFrameReady?.Invoke());
                 renderContextOk = true;
             }
 
             mpv.RunCommand(null, new object[] { "loadfile", videoPath });
 
-            // Đợi đọc metadata video (tối đa 1.5 giây)
+            // Đợi đọc metadata video (tối đa 1.5 giây, check mỗi 15ms để mở video tức thì)
             int width = 0, height = 0;
             long durationMs = 0;
-            for (int i = 0; i < 30; i++)
+            for (int i = 0; i < 100; i++)
             {
-                Thread.Sleep(50);
+                Thread.Sleep(15);
                 try
                 {
                     var wStr = mpv.GetPropertyString("width");
@@ -805,8 +818,6 @@ public sealed class MpvVideoPlayerService : IDisposable
         catch { }
     }
 
-    private static readonly object _renderLock = new();
-
     public void SetMute(bool isMuted)
     {
         if (_disposed) return;
@@ -842,28 +853,40 @@ public sealed class MpvVideoPlayerService : IDisposable
                     if ((flags & 1UL) == 0) return false;
                 }
 
-                string resolvedFormat = !string.IsNullOrEmpty(format)
-                    ? format
-                    : (OperatingSystem.IsAndroid() ? "rgba" : "bgra");
                 nuint actualStride = stride > 0 ? stride : (nuint)(width * 4);
-                int[] sizeArray = [width, height];
-                nuint[] strideArray = [actualStride]; // BẮT BUỘC size_t 64-bit trên Win64/Linux64!
-                byte[] formatBytes = System.Text.Encoding.UTF8.GetBytes(resolvedFormat + "\0");
+                _swSizeArr[0] = width;
+                _swSizeArr[1] = height;
+                _swStrideArr[0] = actualStride; // BẮT BUỘC size_t 64-bit trên Win64/Linux64!
 
-                fixed (int* pSize = sizeArray)
-                fixed (nuint* pStride = strideArray)
+                byte[] formatBytes;
+                if (string.IsNullOrEmpty(format))
+                {
+                    formatBytes = OperatingSystem.IsAndroid() ? _fmtRgbaBytes : _fmtBgraBytes;
+                }
+                else if (string.Equals(format, "bgra", StringComparison.OrdinalIgnoreCase))
+                {
+                    formatBytes = _fmtBgraBytes;
+                }
+                else if (string.Equals(format, "rgba", StringComparison.OrdinalIgnoreCase))
+                {
+                    formatBytes = _fmtRgbaBytes;
+                }
+                else
+                {
+                    formatBytes = System.Text.Encoding.UTF8.GetBytes(format + "\0");
+                }
+
+                fixed (int* pSize = _swSizeArr)
+                fixed (nuint* pStride = _swStrideArr)
                 fixed (byte* pFormat = formatBytes)
                 {
-                    MpvRenderParam[] paramList =
-                    [
-                        new() { Type = MpvRenderParamType.SwSize, Data = pSize },
-                        new() { Type = MpvRenderParamType.SwFormat, Data = pFormat },
-                        new() { Type = MpvRenderParamType.SwStride, Data = pStride },
-                        new() { Type = MpvRenderParamType.SwPointer, Data = (void*)surfaceAddress },
-                        new() { Type = MpvRenderParamType.Invalid, Data = null }
-                    ];
+                    _swRenderParams[0] = new MpvRenderParam { Type = MpvRenderParamType.SwSize, Data = pSize };
+                    _swRenderParams[1] = new MpvRenderParam { Type = MpvRenderParamType.SwFormat, Data = pFormat };
+                    _swRenderParams[2] = new MpvRenderParam { Type = MpvRenderParamType.SwStride, Data = pStride };
+                    _swRenderParams[3] = new MpvRenderParam { Type = MpvRenderParamType.SwPointer, Data = (void*)surfaceAddress };
+                    _swRenderParams[4] = new MpvRenderParam { Type = MpvRenderParamType.Invalid, Data = null };
 
-                    fixed (MpvRenderParam* pParams = paramList)
+                    fixed (MpvRenderParam* pParams = _swRenderParams)
                     {
                         _mpv.RenderContextRender(pParams);
                     }
@@ -878,7 +901,7 @@ public sealed class MpvVideoPlayerService : IDisposable
     }
 
     /// <summary>
-    /// Render frame trực tiếp vào WriteableBitmap của Avalonia (Zero-Copy) với Stride 64-bit size_t an toàn tuyệt đối.
+    /// Render frame trực tiếp vào WriteableBitmap của Avalonia (Zero-Copy, Zero-Allocation) với Stride 64-bit size_t an toàn tuyệt đối.
     /// </summary>
     public unsafe bool RenderFrameDirect(WriteableBitmap wb, bool forceRender = false)
     {
@@ -899,29 +922,25 @@ public sealed class MpvVideoPlayerService : IDisposable
                 int w = wb.PixelSize.Width;
                 int h = wb.PixelSize.Height;
                 if (w <= 0 || h <= 0 || frameLock.Address == IntPtr.Zero) return false;
-                nuint stride = (nuint)frameLock.RowBytes;
 
-                int[] sizeArray = [w, h];
-                nuint[] strideArray = [stride]; // BẮT BUỘC 64-bit size_t!
-                string fmt = (wb.Format == Avalonia.Platform.PixelFormat.Rgba8888 ||
-                             (OperatingSystem.IsAndroid() && wb.Format != Avalonia.Platform.PixelFormat.Bgra8888))
-                             ? "rgba\0" : "bgra\0";
-                byte[] formatBytes = System.Text.Encoding.UTF8.GetBytes(fmt);
+                _swSizeArr[0] = w;
+                _swSizeArr[1] = h;
+                _swStrideArr[0] = (nuint)frameLock.RowBytes; // BẮT BUỘC 64-bit size_t!
+                byte[] formatBytes = (wb.Format == Avalonia.Platform.PixelFormat.Rgba8888 ||
+                                     (OperatingSystem.IsAndroid() && wb.Format != Avalonia.Platform.PixelFormat.Bgra8888))
+                                     ? _fmtRgbaBytes : _fmtBgraBytes;
 
-                fixed (int* pSize = sizeArray)
-                fixed (nuint* pStride = strideArray)
+                fixed (int* pSize = _swSizeArr)
+                fixed (nuint* pStride = _swStrideArr)
                 fixed (byte* pFormat = formatBytes)
                 {
-                    MpvRenderParam[] paramList =
-                    [
-                        new() { Type = MpvRenderParamType.SwSize, Data = pSize },
-                        new() { Type = MpvRenderParamType.SwFormat, Data = pFormat },
-                        new() { Type = MpvRenderParamType.SwStride, Data = pStride },
-                        new() { Type = MpvRenderParamType.SwPointer, Data = (void*)frameLock.Address },
-                        new() { Type = MpvRenderParamType.Invalid, Data = null }
-                    ];
+                    _swRenderParams[0] = new MpvRenderParam { Type = MpvRenderParamType.SwSize, Data = pSize };
+                    _swRenderParams[1] = new MpvRenderParam { Type = MpvRenderParamType.SwFormat, Data = pFormat };
+                    _swRenderParams[2] = new MpvRenderParam { Type = MpvRenderParamType.SwStride, Data = pStride };
+                    _swRenderParams[3] = new MpvRenderParam { Type = MpvRenderParamType.SwPointer, Data = (void*)frameLock.Address };
+                    _swRenderParams[4] = new MpvRenderParam { Type = MpvRenderParamType.Invalid, Data = null };
 
-                    fixed (MpvRenderParam* pParams = paramList)
+                    fixed (MpvRenderParam* pParams = _swRenderParams)
                     {
                         _mpv.RenderContextRender(pParams);
                     }
