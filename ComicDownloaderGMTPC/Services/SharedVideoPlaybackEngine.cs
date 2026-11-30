@@ -430,6 +430,9 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
                                 try
                                 {
+                                    // Kích hoạt trọn vẹn 8 CPU affinity cho luồng render video nền trên Android/Linux
+                                    CpuTopologyHelper.SetFullCpuAffinityForVideo();
+
                                     WriteableBitmap?[] buffers = [testWbA, testWbB, testWbC];
                                     int uiHeldIdx = 0; // testWbA đang hiển thị frame đầu tiên
                                     int pendingIdx = -1;

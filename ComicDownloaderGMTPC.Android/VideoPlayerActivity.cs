@@ -119,6 +119,9 @@ public class VideoPlayerActivity : AvaloniaActivity
         base.OnCreate(savedInstanceState);
         CurrentInstance = this;
 
+        // Kích hoạt trọn vẹn 8 CPU affinity cho riêng Activity Video Player trên Android
+        CpuTopologyHelper.SetFullCpuAffinityForVideo();
+
         AndroidStorageHelper.WakeUpStorage(this);
         AndroidStorageHelper.RequestAppStoragePermissions(this);
 
@@ -202,6 +205,7 @@ public class VideoPlayerActivity : AvaloniaActivity
         base.OnResume();
         _isClosingTask = false;
         CurrentInstance = this;
+        CpuTopologyHelper.SetFullCpuAffinityForVideo();
         AndroidStorageHelper.WakeUpStorage(this);
         SharedVideoPlayerService.AndroidSetOrientationMode = ApplyOrientationMode;
 

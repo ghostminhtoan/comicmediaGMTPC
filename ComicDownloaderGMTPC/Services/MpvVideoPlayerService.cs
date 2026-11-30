@@ -540,6 +540,9 @@ public sealed class MpvVideoPlayerService : IDisposable
                 MpvApi.RootPath = dir;
             }
 
+            // Mở khóa trọn vẹn 8 CPU affinity cho riêng video player trên Android/Linux
+            CpuTopologyHelper.SetFullCpuAffinityForVideo();
+
             var mpv = new MpvContext();
             mpv.SetOptionString("vo", "libmpv");
 
@@ -564,7 +567,8 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("vd-lavc-fast", "yes");
             SafeSetOption("vd-lavc-skiploopfilter", "nonref"); // Chỉ bỏ qua deblock non-ref
             SafeSetOption("audio-pitch-correction", "yes");
-            SafeSetOption("vd-lavc-threads", OperatingSystem.IsAndroid() ? Math.Clamp(Environment.ProcessorCount, 2, 6).ToString() : "0");
+            // Trên Android: Mở khóa trọn vẹn tối thiểu 8 luồng CPU (hoặc toàn bộ nhân phần cứng) cho giải mã video, loại bỏ nghẽn 6 CPU
+            SafeSetOption("vd-lavc-threads", OperatingSystem.IsAndroid() ? Math.Max(8, Environment.ProcessorCount).ToString() : "0");
 
             // 3. Scaling siêu nhẹ + libswscale fast SIMD path cho sw render API (Full HD & 2K)
             SafeSetOption("scale", "bilinear");

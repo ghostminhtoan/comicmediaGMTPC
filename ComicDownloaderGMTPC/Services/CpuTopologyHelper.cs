@@ -17,6 +17,43 @@ public static class CpuTopologyHelper
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint GetActiveProcessorCount(ushort groupNumber);
 
+    [DllImport("libc", EntryPoint = "sched_setaffinity", SetLastError = true)]
+    private static extern unsafe int sched_setaffinity(int pid, IntPtr cpusetsize, byte* mask);
+
+    /// <summary>
+    /// Kích hoạt trọn vẹn 8 CPU affinity (hoặc toàn bộ nhân phần cứng) cho riêng Video Player trên Android/Linux,
+    /// giải phóng hoàn toàn giới hạn 6 CPU của app download để video 1080p/2K/4K phát siêu mượt mà không bị nghẽn giật.
+    /// </summary>
+    public static unsafe void SetFullCpuAffinityForVideo()
+    {
+        if (!OperatingSystem.IsAndroid() && !OperatingSystem.IsLinux()) return;
+
+        try
+        {
+            // Mở khóa tối thiểu 8 CPU affinity (hoặc toàn bộ số nhân có sẵn)
+            int cores = Math.Max(8, GetMaxLogicalProcessorCount());
+            int maxCore = Math.Clamp(cores, 8, 1024);
+            byte[] mask = new byte[128]; // 1024 bits cpu_set_t
+            for (int i = 0; i < maxCore; i++)
+            {
+                mask[i / 8] |= (byte)(1 << (i % 8));
+            }
+
+            fixed (byte* pMask = mask)
+            {
+                IntPtr size = (IntPtr)mask.Length;
+                // 1. Áp dụng cho tiến trình hiện tại (ProcessId)
+                try { sched_setaffinity(Environment.ProcessId, size, pMask); } catch { }
+                // 2. Áp dụng cho luồng gọi hiện tại (pid = 0)
+                try { sched_setaffinity(0, size, pMask); } catch { }
+            }
+        }
+        catch
+        {
+            // Bỏ qua an toàn nếu hệ điều hành hoặc cgroup hạn chế quyền
+        }
+    }
+
     /// <summary>
     /// Lấy số luồng CPU logic tối đa mà hệ điều hành và phần cứng hỗ trợ.
     /// </summary>
