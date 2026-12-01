@@ -27,6 +27,18 @@ public static class VideoMetadataParser
             {
                 return ParseMatroskaTracks(videoPath);
             }
+            if (ext == ".mp4" || ext == ".mov" || ext == ".m4v" || ext == ".3gp" || ext == ".m4a")
+            {
+                return ParseMp4Tracks(videoPath);
+            }
+            if (ext == ".ts" || ext == ".m2ts" || ext == ".mts")
+            {
+                return ParseMpegTsTracks(videoPath);
+            }
+            if (IsStandaloneAudioExtension(ext))
+            {
+                return ParseAudioFileTracks(ext);
+            }
         }
         catch { }
 
@@ -588,21 +600,472 @@ public static class VideoMetadataParser
     private static string CleanCodecName(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        // Video (MKV / WebM)
+        if (raw.StartsWith("V_MPEG4/ISO/AVC", StringComparison.OrdinalIgnoreCase)) return "h264";
+        if (raw.StartsWith("V_MPEGH/ISO/HEVC", StringComparison.OrdinalIgnoreCase)) return "hevc";
+        if (raw.StartsWith("V_AV1", StringComparison.OrdinalIgnoreCase)) return "av1";
+        if (raw.StartsWith("V_VP9", StringComparison.OrdinalIgnoreCase)) return "vp9";
+        if (raw.StartsWith("V_VP8", StringComparison.OrdinalIgnoreCase)) return "vp8";
+        if (raw.StartsWith("V_MPEG2", StringComparison.OrdinalIgnoreCase)) return "mpeg2";
+        if (raw.StartsWith("V_MPEG1", StringComparison.OrdinalIgnoreCase)) return "mpeg1";
+        if (raw.StartsWith("V_MPEG4/ISO/ASP", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("V_MPEG4/ISO/SP", StringComparison.OrdinalIgnoreCase)) return "mpeg4";
+        if (raw.StartsWith("V_MS/VFW/FOURCC", StringComparison.OrdinalIgnoreCase)) return "vfw";
+        if (raw.StartsWith("V_PRORES", StringComparison.OrdinalIgnoreCase)) return "prores";
+        if (raw.StartsWith("V_THEORA", StringComparison.OrdinalIgnoreCase)) return "theora";
+        if (raw.StartsWith("V_FFV1", StringComparison.OrdinalIgnoreCase)) return "ffv1";
+
+        // Audio (MKV / WebM)
         if (raw.StartsWith("A_AAC", StringComparison.OrdinalIgnoreCase)) return "aac";
         if (raw.StartsWith("A_AC3", StringComparison.OrdinalIgnoreCase)) return "ac3";
         if (raw.StartsWith("A_EAC3", StringComparison.OrdinalIgnoreCase)) return "eac3";
         if (raw.StartsWith("A_DTS", StringComparison.OrdinalIgnoreCase)) return "dts";
+        if (raw.StartsWith("A_TRUEHD", StringComparison.OrdinalIgnoreCase)) return "truehd";
+        if (raw.StartsWith("A_MLP", StringComparison.OrdinalIgnoreCase)) return "mlp";
         if (raw.StartsWith("A_FLAC", StringComparison.OrdinalIgnoreCase)) return "flac";
         if (raw.StartsWith("A_OPUS", StringComparison.OrdinalIgnoreCase)) return "opus";
         if (raw.StartsWith("A_VORBIS", StringComparison.OrdinalIgnoreCase)) return "vorbis";
         if (raw.StartsWith("A_MP3", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("A_MPEG/L3", StringComparison.OrdinalIgnoreCase)) return "mp3";
+        if (raw.StartsWith("A_MPEG/L2", StringComparison.OrdinalIgnoreCase)) return "mp2";
+        if (raw.StartsWith("A_MPEG/L1", StringComparison.OrdinalIgnoreCase)) return "mp1";
+        if (raw.StartsWith("A_ALAC", StringComparison.OrdinalIgnoreCase)) return "alac";
+        if (raw.StartsWith("A_PCM/", StringComparison.OrdinalIgnoreCase)) return "pcm";
+        if (raw.StartsWith("A_WAVPACK4", StringComparison.OrdinalIgnoreCase)) return "wavpack";
+        if (raw.StartsWith("A_TTA1", StringComparison.OrdinalIgnoreCase)) return "tta";
+        if (raw.StartsWith("A_REAL/", StringComparison.OrdinalIgnoreCase)) return "ra";
+
+        // Subtitle (MKV / WebM)
         if (raw.StartsWith("S_TEXT/ASS", StringComparison.OrdinalIgnoreCase)) return "ass";
         if (raw.StartsWith("S_TEXT/SSA", StringComparison.OrdinalIgnoreCase)) return "ssa";
         if (raw.StartsWith("S_TEXT/UTF8", StringComparison.OrdinalIgnoreCase)) return "srt";
+        if (raw.StartsWith("S_TEXT/WEBVTT", StringComparison.OrdinalIgnoreCase)) return "vtt";
+        if (raw.StartsWith("S_TEXT/USF", StringComparison.OrdinalIgnoreCase)) return "usf";
         if (raw.StartsWith("S_HDMV/PGS", StringComparison.OrdinalIgnoreCase)) return "pgs";
+        if (raw.StartsWith("S_HDMV/TEXTST", StringComparison.OrdinalIgnoreCase)) return "textst";
         if (raw.StartsWith("S_VOBSUB", StringComparison.OrdinalIgnoreCase)) return "vobsub";
+        if (raw.StartsWith("S_DVBSUB", StringComparison.OrdinalIgnoreCase)) return "dvbsub";
         return raw;
     }
+
+    #region MP4 / MOV / M4A Track Parser
+    private static List<VideoTrackInfo> ParseMp4Tracks(string filePath)
+    {
+        var tracks = new List<VideoTrackInfo>();
+        try
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var br = new BinaryReader(fs);
+            long fileLength = fs.Length;
+            int audioIdx = 0;
+            int subIdx = 0;
+
+            while (fs.Position < fileLength - 8)
+            {
+                long boxStart = fs.Position;
+                uint boxSize = ReadBigEndianUInt32(br);
+                byte[] typeBytes = br.ReadBytes(4);
+                if (typeBytes.Length < 4) break;
+                string boxType = Encoding.ASCII.GetString(typeBytes);
+
+                long actualBoxSize = boxSize == 1 ? (long)ReadBigEndianUInt64(br) : (boxSize == 0 ? fileLength - boxStart : boxSize);
+                if (actualBoxSize < 8) break;
+
+                if (boxType == "moov")
+                {
+                    long moovEnd = Math.Min(fileLength, boxStart + actualBoxSize);
+                    while (fs.Position < moovEnd - 8)
+                    {
+                        long subStart = fs.Position;
+                        uint subSize = ReadBigEndianUInt32(br);
+                        byte[] subTypeBytes = br.ReadBytes(4);
+                        if (subTypeBytes.Length < 4) break;
+                        string subType = Encoding.ASCII.GetString(subTypeBytes);
+                        long actualSubSize = subSize == 1 ? (long)ReadBigEndianUInt64(br) : (subSize == 0 ? moovEnd - subStart : subSize);
+                        if (actualSubSize < 8) break;
+
+                        if (subType == "trak")
+                        {
+                            long trakEnd = Math.Min(moovEnd, subStart + actualSubSize);
+                            var info = ParseMp4TrakBox(fs, br, trakEnd);
+                            if (info != null)
+                            {
+                                if (info.Type == "audio")
+                                {
+                                    audioIdx++;
+                                    info.Id = audioIdx;
+                                    info.IsDefault = audioIdx == 1;
+                                    tracks.Add(info);
+                                }
+                                else if (info.Type == "sub")
+                                {
+                                    subIdx++;
+                                    info.Id = subIdx;
+                                    tracks.Add(info);
+                                }
+                            }
+                        }
+
+                        fs.Position = subStart + actualSubSize;
+                    }
+                    break;
+                }
+
+                fs.Position = boxStart + actualBoxSize;
+            }
+        }
+        catch { }
+
+        return tracks;
+    }
+
+    private static VideoTrackInfo? ParseMp4TrakBox(FileStream fs, BinaryReader br, long trakEnd)
+    {
+        string handlerType = string.Empty;
+        string language = string.Empty;
+        string codec = string.Empty;
+        string title = string.Empty;
+
+        while (fs.Position < trakEnd - 8)
+        {
+            long boxStart = fs.Position;
+            uint boxSize = ReadBigEndianUInt32(br);
+            byte[] typeBytes = br.ReadBytes(4);
+            if (typeBytes.Length < 4) break;
+            string boxType = Encoding.ASCII.GetString(typeBytes);
+            long actualSize = boxSize == 1 ? (long)ReadBigEndianUInt64(br) : (boxSize == 0 ? trakEnd - boxStart : boxSize);
+            if (actualSize < 8) break;
+            long boxEnd = Math.Min(trakEnd, boxStart + actualSize);
+
+            if (boxType == "mdia")
+            {
+                while (fs.Position < boxEnd - 8)
+                {
+                    long mStart = fs.Position;
+                    uint mSize = ReadBigEndianUInt32(br);
+                    byte[] mTypeBytes = br.ReadBytes(4);
+                    if (mTypeBytes.Length < 4) break;
+                    string mType = Encoding.ASCII.GetString(mTypeBytes);
+                    long actualMSize = mSize == 1 ? (long)ReadBigEndianUInt64(br) : (mSize == 0 ? boxEnd - mStart : mSize);
+                    if (actualMSize < 8) break;
+                    long mEnd = Math.Min(boxEnd, mStart + actualMSize);
+
+                    if (mType == "mdhd" && mEnd - fs.Position >= 22)
+                    {
+                        byte version = br.ReadByte();
+                        br.ReadBytes(3);
+                        fs.Position += version == 1 ? 28 : 16;
+                        if (fs.Position + 2 <= mEnd)
+                        {
+                            ushort packedLang = (ushort)((br.ReadByte() << 8) | br.ReadByte());
+                            if (packedLang > 0)
+                            {
+                                char c1 = (char)(((packedLang >> 10) & 0x1F) + 0x60);
+                                char c2 = (char)(((packedLang >> 5) & 0x1F) + 0x60);
+                                char c3 = (char)((packedLang & 0x1F) + 0x60);
+                                string decoded = new string(new[] { c1, c2, c3 });
+                                if (decoded != "und" && decoded != "```")
+                                    language = decoded;
+                            }
+                        }
+                    }
+                    else if (mType == "hdlr" && mEnd - fs.Position >= 12)
+                    {
+                        fs.Position += 8; // version(1) + flags(3) + pre_defined(4)
+                        byte[] hdlrBytes = br.ReadBytes(4);
+                        if (hdlrBytes.Length == 4)
+                            handlerType = Encoding.ASCII.GetString(hdlrBytes);
+                        if (fs.Position + 12 < mEnd)
+                        {
+                            fs.Position += 12; // reserved
+                            int nameLen = (int)(mEnd - fs.Position);
+                            if (nameLen > 0 && nameLen <= 128)
+                            {
+                                string hdlrName = Encoding.UTF8.GetString(br.ReadBytes(nameLen)).TrimEnd('\0').Trim();
+                                if (!string.IsNullOrWhiteSpace(hdlrName) && !hdlrName.Contains("Handler", StringComparison.OrdinalIgnoreCase))
+                                    title = hdlrName;
+                            }
+                        }
+                    }
+                    else if (mType == "minf")
+                    {
+                        codec = ExtractMp4CodecFromMinf(fs, br, mEnd);
+                    }
+
+                    fs.Position = mEnd;
+                }
+            }
+
+            fs.Position = boxEnd;
+        }
+
+        string trackType = handlerType switch
+        {
+            "soun" => "audio",
+            "sbtl" or "subt" or "text" or "clcp" => "sub",
+            _ => string.Empty
+        };
+        if (string.IsNullOrEmpty(trackType)) return null;
+
+        return new VideoTrackInfo
+        {
+            Type = trackType,
+            Language = language,
+            Title = title,
+            Codec = CleanMp4FourCc(codec)
+        };
+    }
+
+    private static string ExtractMp4CodecFromMinf(FileStream fs, BinaryReader br, long minfEnd)
+    {
+        while (fs.Position < minfEnd - 8)
+        {
+            long bStart = fs.Position;
+            uint bSize = ReadBigEndianUInt32(br);
+            byte[] bTypeBytes = br.ReadBytes(4);
+            if (bTypeBytes.Length < 4) break;
+            string bType = Encoding.ASCII.GetString(bTypeBytes);
+            long actualBSize = bSize == 1 ? (long)ReadBigEndianUInt64(br) : (bSize == 0 ? minfEnd - bStart : bSize);
+            if (actualBSize < 8) break;
+            long bEnd = Math.Min(minfEnd, bStart + actualBSize);
+
+            if (bType == "stbl")
+            {
+                while (fs.Position < bEnd - 8)
+                {
+                    long sStart = fs.Position;
+                    uint sSize = ReadBigEndianUInt32(br);
+                    byte[] sTypeBytes = br.ReadBytes(4);
+                    if (sTypeBytes.Length < 4) break;
+                    string sType = Encoding.ASCII.GetString(sTypeBytes);
+                    long actualSSize = sSize == 1 ? (long)ReadBigEndianUInt64(br) : (sSize == 0 ? bEnd - sStart : sSize);
+                    if (actualSSize < 8) break;
+                    long sEnd = Math.Min(bEnd, sStart + actualSSize);
+
+                    if (sType == "stsd" && sEnd - fs.Position >= 16)
+                    {
+                        fs.Position += 8; // version(1) + flags(3) + entry_count(4)
+                        fs.Position += 4; // sample_entry_size(4)
+                        byte[] fourCc = br.ReadBytes(4);
+                        if (fourCc.Length == 4)
+                            return Encoding.ASCII.GetString(fourCc);
+                    }
+
+                    fs.Position = sEnd;
+                }
+            }
+
+            fs.Position = bEnd;
+        }
+        return string.Empty;
+    }
+
+    private static string CleanMp4FourCc(string fourCc)
+    {
+        if (string.IsNullOrWhiteSpace(fourCc)) return string.Empty;
+        return fourCc.Trim().ToLowerInvariant() switch
+        {
+            "avc1" or "avc3" => "h264",
+            "hvc1" or "hev1" => "hevc",
+            "av01" => "av1",
+            "vp09" => "vp9",
+            "vp08" => "vp8",
+            "mp4v" => "mpeg4",
+            "mp4a" => "aac",
+            "ac-3" => "ac3",
+            "ec-3" => "eac3",
+            "dtsc" or "dtsh" or "dtsl" or "dtse" => "dts",
+            "mlpa" => "truehd",
+            "opus" => "opus",
+            "flac" => "flac",
+            "alac" => "alac",
+            "sowt" or "twos" or "lpcm" or "ipcm" or "fpcm" => "pcm",
+            "tx3g" or "text" => "mov_text",
+            "wvtt" => "vtt",
+            "stpp" => "ttml",
+            "c608" or "c708" => "cea608",
+            _ => fourCc.Trim().ToLowerInvariant()
+        };
+    }
+    #endregion
+
+    #region MPEG-TS / M2TS Track Parser
+    private static List<VideoTrackInfo> ParseMpegTsTracks(string filePath)
+    {
+        var tracks = new List<VideoTrackInfo>();
+        try
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            int packetSize = 188;
+            byte[] probe = new byte[512];
+            int probeRead = fs.Read(probe, 0, probe.Length);
+            if (probeRead >= 196 && probe[0] != 0x47 && probe[4] == 0x47)
+                packetSize = 192; // M2TS (4-byte timestamp + 188-byte TS packet)
+
+            fs.Position = 0;
+            byte[] buf = new byte[Math.Min(fs.Length, 2 * 1024 * 1024)];
+            int read = fs.Read(buf, 0, buf.Length);
+            int pmtPid = -1;
+            int audioIdx = 0;
+            int subIdx = 0;
+
+            int syncOffset = packetSize == 192 ? 4 : 0;
+            for (int i = 0; i + packetSize <= read; i += packetSize)
+            {
+                if (buf[i + syncOffset] != 0x47) continue;
+                int pid = ((buf[i + syncOffset + 1] & 0x1F) << 8) | buf[i + syncOffset + 2];
+                bool pusi = (buf[i + syncOffset + 1] & 0x40) != 0;
+                int afc = (buf[i + syncOffset + 3] >> 4) & 0x03;
+                if (afc == 0 || afc == 2) continue;
+
+                int payloadOffset = i + syncOffset + 4;
+                if (afc == 3)
+                {
+                    if (payloadOffset >= i + packetSize) continue;
+                    int adaptLen = buf[payloadOffset];
+                    payloadOffset += 1 + adaptLen;
+                }
+                if (payloadOffset >= i + packetSize) continue;
+
+                if (pid == 0 && pusi && pmtPid < 0)
+                {
+                    int ptrField = buf[payloadOffset];
+                    int secStart = payloadOffset + 1 + ptrField;
+                    if (secStart + 12 < i + packetSize && buf[secStart] == 0x00)
+                    {
+                        int secLen = ((buf[secStart + 1] & 0x0F) << 8) | buf[secStart + 2];
+                        int progStart = secStart + 8;
+                        int progEnd = Math.Min(i + packetSize, secStart + 3 + secLen - 4);
+                        for (int p = progStart; p + 4 <= progEnd; p += 4)
+                        {
+                            int progNum = (buf[p] << 8) | buf[p + 1];
+                            int progPid = ((buf[p + 2] & 0x1F) << 8) | buf[p + 3];
+                            if (progNum != 0)
+                            {
+                                pmtPid = progPid;
+                                break;
+                            }
+                        }
+                    }
+                }
+                else if (pmtPid > 0 && pid == pmtPid && pusi)
+                {
+                    int ptrField = buf[payloadOffset];
+                    int secStart = payloadOffset + 1 + ptrField;
+                    if (secStart + 12 < i + packetSize && buf[secStart] == 0x02)
+                    {
+                        int secLen = ((buf[secStart + 1] & 0x0F) << 8) | buf[secStart + 2];
+                        int progInfoLen = ((buf[secStart + 10] & 0x0F) << 8) | buf[secStart + 11];
+                        int esPos = secStart + 12 + progInfoLen;
+                        int esEnd = Math.Min(i + packetSize, secStart + 3 + secLen - 4);
+
+                        while (esPos + 5 <= esEnd)
+                        {
+                            byte streamType = buf[esPos];
+                            int esInfoLen = ((buf[esPos + 3] & 0x0F) << 8) | buf[esPos + 4];
+                            var (trackType, codec) = MapMpegTsStreamType(streamType);
+                            if (trackType == "audio")
+                            {
+                                audioIdx++;
+                                tracks.Add(new VideoTrackInfo
+                                {
+                                    Id = audioIdx,
+                                    Type = "audio",
+                                    Codec = codec,
+                                    IsDefault = audioIdx == 1
+                                });
+                            }
+                            else if (trackType == "sub")
+                            {
+                                subIdx++;
+                                tracks.Add(new VideoTrackInfo
+                                {
+                                    Id = subIdx,
+                                    Type = "sub",
+                                    Codec = codec
+                                });
+                            }
+                            esPos += 5 + esInfoLen;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        catch { }
+
+        return tracks;
+    }
+
+    private static (string Type, string Codec) MapMpegTsStreamType(byte streamType)
+    {
+        return streamType switch
+        {
+            0x01 => ("video", "mpeg1"),
+            0x02 => ("video", "mpeg2"),
+            0x10 => ("video", "mpeg4"),
+            0x1B => ("video", "h264"),
+            0x24 => ("video", "hevc"),
+            0x42 => ("video", "cavs"),
+            0xEA => ("video", "vc1"),
+
+            0x03 or 0x04 => ("audio", "mp3"),
+            0x0F => ("audio", "aac"),
+            0x11 => ("audio", "aac_latm"),
+            0x81 => ("audio", "ac3"),
+            0x82 or 0x85 or 0x86 => ("audio", "dts"),
+            0x83 => ("audio", "truehd"),
+            0x84 or 0x87 => ("audio", "eac3"),
+            0x80 => ("audio", "pcm"),
+
+            0x06 => ("sub", "dvbsub"),
+            0x90 => ("sub", "pgs"),
+            _ => (string.Empty, string.Empty)
+        };
+    }
+    #endregion
+
+    #region Standalone Audio File Parser
+    private static bool IsStandaloneAudioExtension(string ext)
+    {
+        return ext is ".mp3" or ".aac" or ".flac" or ".ogg" or ".oga" or ".opus"
+            or ".wav" or ".wma" or ".alac" or ".aiff" or ".aif" or ".ape"
+            or ".wv" or ".dsf" or ".dff" or ".ac3" or ".dts" or ".mka";
+    }
+
+    private static List<VideoTrackInfo> ParseAudioFileTracks(string ext)
+    {
+        string codec = ext switch
+        {
+            ".mp3" => "mp3",
+            ".aac" => "aac",
+            ".flac" => "flac",
+            ".ogg" or ".oga" => "vorbis",
+            ".opus" => "opus",
+            ".wav" => "pcm",
+            ".wma" => "wma",
+            ".alac" => "alac",
+            ".aiff" or ".aif" => "pcm",
+            ".ape" => "ape",
+            ".wv" => "wavpack",
+            ".dsf" or ".dff" => "dsd",
+            ".ac3" => "ac3",
+            ".dts" => "dts",
+            ".mka" => "mka",
+            _ => ext.TrimStart('.')
+        };
+
+        return new List<VideoTrackInfo>
+        {
+            new VideoTrackInfo
+            {
+                Id = 1,
+                Type = "audio",
+                Codec = codec,
+                IsDefault = true,
+                IsSelected = true
+            }
+        };
+    }
+    #endregion
 
     private static int ParseEbmlVint(byte[] buf, int offset, int maxLen, out int vintBytes)
     {
