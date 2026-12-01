@@ -565,8 +565,18 @@ public sealed class MpvVideoPlayerService : IDisposable
             // 1. Kích hoạt Fast Profile chính thức của mpv
             SafeSetOption("profile", "fast");
 
-            // 2. Thuật toán đồng bộ khung hình & chống drop frame:
-            SafeSetOption("video-sync", "audio");
+            // 2. Thuật toán đồng bộ khung hình & chống stutter/judder cho video 23.976 / 24 / 25 / 29.97 / 30 fps:
+            if (useOpenGl && openGlGetProcAddress != null)
+            {
+                SafeSetOption("video-sync", "display-resample");
+                SafeSetOption("display-fps-override", "60");
+                SafeSetOption("interpolation", "yes");
+                SafeSetOption("tscale", "oversample");
+            }
+            else
+            {
+                SafeSetOption("video-sync", "audio");
+            }
             SafeSetOption("framedrop", "no"); // Không tự động drop frame ở VO để đảm bảo mượt 100% ở tốc độ thường
             SafeSetOption("audio-pitch-correction", "yes");
             // Mở khóa ép tua tự do cho các stream MPEG-TS (.ts), live capture OBS không có bảng index:
@@ -583,7 +593,10 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("sws-scaler", "fast-bilinear");
             SafeSetOption("sws-fast", "yes");
             SafeSetOption("sws-allow-zimg", "no"); // Ép libswscale SIMD native, loại bỏ zimg shader ngốn GPU
-            SafeSetOption("interpolation", "no"); // Tắt nội suy shader tránh ngốn GPU 3D
+            if (!(useOpenGl && openGlGetProcAddress != null))
+            {
+                SafeSetOption("interpolation", "no"); // Chỉ tắt nội suy khi chạy SW render
+            }
 
             // 4. Mở rộng bộ đệm demuxer & extra hardware decode surfaces tránh nghẽn khung hình B-frame 2K/4K:
             if (OperatingSystem.IsAndroid())
