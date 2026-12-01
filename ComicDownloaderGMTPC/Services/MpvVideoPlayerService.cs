@@ -561,11 +561,9 @@ public sealed class MpvVideoPlayerService : IDisposable
             // 1. Kích hoạt Fast Profile chính thức của mpv
             SafeSetOption("profile", "fast");
 
-            // 2. Thuật toán đồng bộ khung hình & tối ưu 1080p/2K/4K:
+            // 2. Thuật toán đồng bộ khung hình & chống drop frame:
             SafeSetOption("video-sync", "audio");
-            SafeSetOption("framedrop", "vo"); // Chỉ drop hiển thị frame trễ tại VO, tuyệt đối không gây slow-motion
-            SafeSetOption("vd-lavc-fast", "yes");
-            SafeSetOption("vd-lavc-skiploopfilter", "nonref"); // Chỉ bỏ qua deblock non-ref
+            SafeSetOption("framedrop", "no"); // Không tự động drop frame ở VO để đảm bảo mượt 100% ở tốc độ thường
             SafeSetOption("audio-pitch-correction", "yes");
             // Mở khóa ép tua tự do cho các stream MPEG-TS (.ts), live capture OBS không có bảng index:
             SafeSetOption("force-seekable", "yes");

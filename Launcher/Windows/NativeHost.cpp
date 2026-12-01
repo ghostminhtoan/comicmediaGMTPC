@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#include <winhttp.h>
 #include <string>
 #include <vector>
 #include <iostream>
@@ -12,25 +13,128 @@ static bool FileExists(const std::wstring& path) {
     return (dwAttrib != INVALID_FILE_ATTRIBUTES && !(dwAttrib & FILE_ATTRIBUTE_DIRECTORY));
 }
 
-static bool RunCommand(const std::wstring& cmd) {
+static bool ExtractZipWithSystemTar(const std::wstring& zipPath, const std::wstring& destDir) {
+    wchar_t sysDir[MAX_PATH] = { 0 };
+    UINT len = GetSystemDirectoryW(sysDir, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return false;
+
+    std::wstring tarExe = std::wstring(sysDir) + L"\\tar.exe";
+    if (!FileExists(tarExe)) return false;
+
+    std::wstring cmdLine = L"\"" + tarExe + L"\" -xf \"" + zipPath + L"\" -C \"" + destDir + L"\"";
+    std::vector<wchar_t> cmdBuf(cmdLine.begin(), cmdLine.end());
+    cmdBuf.push_back(0);
+
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
     ZeroMemory(&si, sizeof(si));
     si.cb = sizeof(si);
     ZeroMemory(&pi, sizeof(pi));
 
-    std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
-    cmdBuf.push_back(0);
-
-    if (CreateProcessW(NULL, cmdBuf.data(), NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
+    if (CreateProcessW(tarExe.c_str(), cmdBuf.data(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
         WaitForSingleObject(pi.hProcess, INFINITE);
-        DWORD exitCode = 0;
+        DWORD exitCode = 1;
         GetExitCodeProcess(pi.hProcess, &exitCode);
         CloseHandle(pi.hProcess);
         CloseHandle(pi.hThread);
         return (exitCode == 0);
     }
     return false;
+}
+
+static bool DownloadFileWinHttp(const std::wstring& url, const std::wstring& destPath) {
+    URL_COMPONENTS urlComp;
+    ZeroMemory(&urlComp, sizeof(urlComp));
+    urlComp.dwStructSize = sizeof(urlComp);
+
+    wchar_t hostName[256] = { 0 };
+    wchar_t urlPath[2048] = { 0 };
+    urlComp.lpszHostName = hostName;
+    urlComp.dwHostNameLength = _countof(hostName);
+    urlComp.lpszUrlPath = urlPath;
+    urlComp.dwUrlPathLength = _countof(urlPath);
+
+    if (!WinHttpCrackUrl(url.c_str(), (DWORD)url.length(), 0, &urlComp)) {
+        return false;
+    }
+
+    HINTERNET hSession = WinHttpOpen(
+        L"ComicDownloaderGMTPC/1.0",
+        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        WINHTTP_NO_PROXY_NAME,
+        WINHTTP_NO_PROXY_BYPASS,
+        0);
+    if (!hSession) return false;
+
+    HINTERNET hConnect = WinHttpConnect(hSession, hostName, urlComp.nPort, 0);
+    if (!hConnect) {
+        WinHttpCloseHandle(hSession);
+        return false;
+    }
+
+    DWORD flags = (urlComp.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+    HINTERNET hRequest = WinHttpOpenRequest(
+        hConnect,
+        L"GET",
+        urlPath,
+        NULL,
+        WINHTTP_NO_REFERER,
+        WINHTTP_DEFAULT_ACCEPT_TYPES,
+        flags);
+    if (!hRequest) {
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        return false;
+    }
+
+    DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(hRequest, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
+
+    bool ok = false;
+    if (WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+        WinHttpReceiveResponse(hRequest, NULL)) {
+
+        DWORD statusCode = 0;
+        DWORD statusSize = sizeof(statusCode);
+        WinHttpQueryHeaders(
+            hRequest,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            WINHTTP_HEADER_NAME_BY_INDEX,
+            &statusCode,
+            &statusSize,
+            WINHTTP_NO_HEADER_INDEX);
+
+        if (statusCode >= 200 && statusCode < 300) {
+            HANDLE hFile = CreateFileW(destPath.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (hFile != INVALID_HANDLE_VALUE) {
+                std::vector<BYTE> buffer(65536);
+                DWORD bytesRead = 0;
+                ULONGLONG totalBytes = 0;
+                bool writeOk = true;
+
+                while (WinHttpReadData(hRequest, buffer.data(), (DWORD)buffer.size(), &bytesRead) && bytesRead > 0) {
+                    DWORD bytesWritten = 0;
+                    if (!WriteFile(hFile, buffer.data(), bytesRead, &bytesWritten, NULL) || bytesWritten != bytesRead) {
+                        writeOk = false;
+                        break;
+                    }
+                    totalBytes += bytesWritten;
+                }
+
+                CloseHandle(hFile);
+                if (writeOk && totalBytes >= 1000000ULL) {
+                    ok = true;
+                } else {
+                    DeleteFileW(destPath.c_str());
+                }
+            }
+        }
+    }
+
+    WinHttpCloseHandle(hRequest);
+    WinHttpCloseHandle(hConnect);
+    WinHttpCloseHandle(hSession);
+    return ok;
 }
 
 static bool DownloadAndExtractRuntime(const std::wstring& appDir, const std::wstring& netAvaloniaDir) {
@@ -50,44 +154,20 @@ static bool DownloadAndExtractRuntime(const std::wstring& appDir, const std::wst
     CreateDirectoryW(tmpDir.c_str(), NULL);
     std::wstring zipPath = tmpDir + L"\\runtime-net10-win-x64.zip";
 
-    // Danh sach URL: Uu tien Release Material (Noi luu tru chinh thuc cua runtime), fallback sang Release Beta
     std::wstring url1 = L"https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/material/runtime-net10-win-x64.zip";
     std::wstring url2 = L"https://github.com/ghostminhtoan/comic.downloader-GMTPC-MultiOS/releases/download/beta/runtime-net10-win-x64.zip";
 
     std::wcout << L"[*] Dang tai: " << url1 << std::endl;
-    std::wstring curlCmd1 = L"curl.exe -f -L --progress-bar -o \"" + zipPath + L"\" \"" + url1 + L"\"";
-    bool ok = RunCommand(curlCmd1) && FileExists(zipPath);
-
-    // Kiem tra neu URL 1 loi hoac file nho bat thuong (< 1MB do loi 404 HTML)
-    WIN32_FILE_ATTRIBUTE_DATA fad;
-    if (ok && GetFileAttributesExW(zipPath.c_str(), GetFileExInfoStandard, &fad)) {
-        if (fad.nFileSizeLow < 1000000) {
-            ok = false;
-            DeleteFileW(zipPath.c_str());
-        }
-    } else {
-        ok = false;
-    }
+    bool ok = DownloadFileWinHttp(url1, zipPath);
 
     if (!ok) {
         std::wcout << L"\n[*] Thu tai lai tu may chu du phong (Release Beta)..." << std::endl;
-        std::wstring curlCmd2 = L"curl.exe -f -L --progress-bar -o \"" + zipPath + L"\" \"" + url2 + L"\"";
-        ok = RunCommand(curlCmd2) && FileExists(zipPath);
-        if (ok && GetFileAttributesExW(zipPath.c_str(), GetFileExInfoStandard, &fad)) {
-            if (fad.nFileSizeLow < 1000000) {
-                ok = false;
-                DeleteFileW(zipPath.c_str());
-            }
-        } else {
-            ok = false;
-        }
+        ok = DownloadFileWinHttp(url2, zipPath);
     }
 
     if (!ok || !FileExists(zipPath)) {
-        std::wcout << L"\n[ERROR] Tai thu vien khong thanh cong! Vui long kiem tra ket noi mang." << std::endl;
-        std::wcout << L"Nhan phim bat ky de thoat..." << std::endl;
-        system("pause >nul");
         FreeConsole();
+        MessageBoxW(NULL, L"Tai bo thu vien Portable khong thanh cong! Vui long kiem tra ket noi mang.", L"Comic Downloader GMTPC", MB_OK | MB_ICONERROR);
         return false;
     }
 
@@ -96,22 +176,18 @@ static bool DownloadAndExtractRuntime(const std::wstring& appDir, const std::wst
     CreateDirectoryW((appDir + L"\\.portable\\bin").c_str(), NULL);
     CreateDirectoryW(netAvaloniaDir.c_str(), NULL);
 
-    std::wstring tarCmd = L"tar.exe -xf \"" + zipPath + L"\" -C \"" + netAvaloniaDir + L"\"";
-    RunCommand(tarCmd);
-
+    ExtractZipWithSystemTar(zipPath, netAvaloniaDir);
     DeleteFileW(zipPath.c_str());
 
     std::wstring fxrCheck = netAvaloniaDir + L"\\hostfxr.dll";
     if (!FileExists(fxrCheck)) {
-        std::wcout << L"\n[ERROR] Giai nen thu vien that bai hoac thieu file hostfxr.dll!" << std::endl;
-        std::wcout << L"Nhan phim bat ky de thoat..." << std::endl;
-        system("pause >nul");
         FreeConsole();
+        MessageBoxW(NULL, L"Giai nen thu vien that bai hoac thieu file hostfxr.dll!", L"Comic Downloader GMTPC", MB_OK | MB_ICONERROR);
         return false;
     }
 
     std::wcout << L"[*] Khoi tao thu vien hoan tat 100%!" << std::endl;
-    Sleep(800);
+    Sleep(500);
     FreeConsole();
     return true;
 }
@@ -126,7 +202,6 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
     std::wstring appDll = netAvaloniaDir + L"\\net avalonia runtimes.dll";
     std::wstring fxrDll = netAvaloniaDir + L"\\hostfxr.dll";
 
-    // Fallback: Nếu chưa có net avalonia runtimes.dll nhưng có ComicDownloaderGMTPC.Desktop.dll
     if (!FileExists(appDll)) {
         std::wstring altDll = netAvaloniaDir + L"\\ComicDownloaderGMTPC.Desktop.dll";
         if (FileExists(altDll)) {
@@ -134,7 +209,6 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
         }
     }
 
-    // Tự động tải nếu thiếu
     if (!FileExists(appDll) || !FileExists(fxrDll)) {
         if (!DownloadAndExtractRuntime(appDir, netAvaloniaDir)) {
             return 1;
@@ -150,7 +224,6 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
     SetEnvironmentVariableW(L"COMIC_DOWNLOADER_ROOT", appDir.c_str());
     SetEnvironmentVariableW(L"DOTNET_ROOT", netAvaloniaDir.c_str());
 
-    // Thiet lap DLL directory va altered search path de hostfxr.dll nap tron ven cac dependencies trong net avalonia
     SetDllDirectoryW(netAvaloniaDir.c_str());
     HMODULE hFxr = LoadLibraryExW(fxrDll.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!hFxr) {
@@ -181,4 +254,3 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
     LocalFree(argv);
     return exitCode;
 }
-

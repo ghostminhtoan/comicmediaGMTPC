@@ -492,47 +492,51 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                         {
                                             if (_isPlaying && !_isPaused)
                                             {
+                                                double playSpeed = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
+
+                                                // Chỉ giới hạn tần số render (~60 FPS) khi đang speed up (> 1.25x).
+                                                // Ở tốc độ bình thường (<= 1.25x): TUYỆT ĐỐI KHÔNG pace/drop frame và KHÔNG gọi CheckRenderUpdate()
+                                                // trước khi sẵn sàng render, vì mpv_render_context_update() sẽ xóa cờ MPV_RENDER_UPDATE_FRAME nội bộ.
+                                                if (playSpeed > 1.25 && lastRenderTimestamp > 0)
+                                                {
+                                                    long nowTs = Stopwatch.GetTimestamp();
+                                                    double elapsedMs = (double)(nowTs - lastRenderTimestamp) * 1000.0 / Stopwatch.Frequency;
+                                                    if (elapsedMs < 16.0)
+                                                    {
+                                                        int sleepMs = Math.Max(1, (int)(16.0 - elapsedMs));
+                                                        if (waitHandles != null)
+                                                            WaitHandle.WaitAny(waitHandles, sleepMs);
+                                                        else
+                                                            cts.Token.WaitHandle.WaitOne(sleepMs);
+                                                        continue;
+                                                    }
+                                                }
+
                                                 ulong flags = mpv.CheckRenderUpdate();
                                                 bool hasNewFrame = (flags & 1UL) != 0UL; // MPV_RENDER_UPDATE_FRAME
 
                                                 if (hasNewFrame)
                                                 {
-                                                    long nowTimestamp = Stopwatch.GetTimestamp();
-                                                    double elapsedSinceLastRenderMs = lastRenderTimestamp > 0
-                                                        ? (double)(nowTimestamp - lastRenderTimestamp) * 1000.0 / Stopwatch.Frequency
-                                                        : 999.0;
-
-                                                    // Khóa nhịp Frame Pacing chuẩn PotPlayer độ chính xác cao nano-giây (Stopwatch):
-                                                    // - Ở 1x: Đảm bảo tối đa 60 FPS (~15.0ms) nếu nguồn video có framerate quá cao, tránh vẽ dư thừa gây tải GPU
-                                                    // - Ở 2x, 3x: Bắt buộc giữ đúng tần số hiển thị 60 FPS (~16.0ms), loại bỏ hoàn toàn tình trạng render 120-180 fps
-                                                    //   gây nghẽn bus RAM và gượng ép, đảm bảo video luôn chuyển động mượt mà tự nhiên như PotPlayer!
-                                                    double playSpeed = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
-                                                    double minFrameIntervalMs = playSpeed > 1.0 ? 16.0 : 15.0;
-                                                    bool shouldPaceFrame = elapsedSinceLastRenderMs < minFrameIntervalMs;
-
-                                                    if (!shouldPaceFrame)
+                                                    // Chọn buffer hoàn toàn rảnh (không phải UI đang vẽ, không phải pending)
+                                                    int held = Volatile.Read(ref uiHeldIdx);
+                                                    int pend = Volatile.Read(ref pendingIdx);
+                                                    for (int k = 0; k < 3; k++)
                                                     {
-                                                        // Chọn buffer hoàn toàn rảnh (không phải UI đang vẽ, không phải pending)
-                                                        int held = Volatile.Read(ref uiHeldIdx);
-                                                        int pend = Volatile.Read(ref pendingIdx);
-                                                        for (int k = 0; k < 3; k++)
+                                                        int candidate = (writeIdx + k) % 3;
+                                                        if (candidate != held && candidate != pend)
                                                         {
-                                                            int candidate = (writeIdx + k) % 3;
-                                                            if (candidate != held && candidate != pend)
-                                                            {
-                                                                writeIdx = candidate;
-                                                                break;
-                                                            }
+                                                            writeIdx = candidate;
+                                                            break;
                                                         }
+                                                    }
 
-                                                        var targetWb = buffers[writeIdx];
-                                                        if (targetWb != null && mpv.RenderFrameDirect(targetWb, forceRender: true))
-                                                        {
-                                                            lastRenderTimestamp = nowTimestamp;
-                                                            _currentFrameBitmap = targetWb;
-                                                            Interlocked.Exchange(ref pendingIdx, writeIdx);
-                                                            ScheduleUiFrame();
-                                                        }
+                                                    var targetWb = buffers[writeIdx];
+                                                    if (targetWb != null && mpv.RenderFrameDirect(targetWb, forceRender: true))
+                                                    {
+                                                        lastRenderTimestamp = Stopwatch.GetTimestamp();
+                                                        _currentFrameBitmap = targetWb;
+                                                        Interlocked.Exchange(ref pendingIdx, writeIdx);
+                                                        ScheduleUiFrame();
                                                     }
 
                                                     long nowTickPos = Environment.TickCount64;
@@ -650,10 +654,10 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                                 }
                                                 else
                                                 {
-                                                    // Chờ sự kiện frame mới từ MPV (Desktop <0.1ms latency, Android 1ms kernel sleep không cấp phát Task)
+                                                    // Chờ sự kiện frame mới từ MPV (Desktop <0.1ms latency, timeout 4ms để không trễ nhịp frame)
                                                     if (waitHandles != null)
                                                     {
-                                                        WaitHandle.WaitAny(waitHandles, 12);
+                                                        WaitHandle.WaitAny(waitHandles, 4);
                                                     }
                                                     else
                                                     {

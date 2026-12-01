@@ -97,7 +97,7 @@ if exist "publish\ComicDownloaderGMTPC.Desktop.exe" (
     move /y "publish\ComicDownloaderGMTPC.Desktop.exe" "publish\ComicDownloaderGMTPC.Desktop.exe.old" >nul 2>&1
 )
 
-cl.exe /nologo /O2 /EHsc /W3 /utf-8 "Launcher\Windows\NativeHost.cpp" "Launcher\Windows\NativeHost.res" /Fe:"publish\ComicDownloaderGMTPC.Desktop.exe" /link /SUBSYSTEM:WINDOWS user32.lib shell32.lib >nul 2>&1
+cl.exe /nologo /O2 /EHsc /W3 /utf-8 /guard:cf "Launcher\Windows\NativeHost.cpp" "Launcher\Windows\NativeHost.res" /Fe:"publish\ComicDownloaderGMTPC.Desktop.exe" /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /GUARD:CF user32.lib shell32.lib winhttp.lib >nul 2>&1
 del /f /q "Launcher\Windows\NativeHost.obj" >nul 2>&1
 del /f /q "Launcher\Windows\NativeHost.res" >nul 2>&1
 if %ERRORLEVEL% NEQ 0 (
