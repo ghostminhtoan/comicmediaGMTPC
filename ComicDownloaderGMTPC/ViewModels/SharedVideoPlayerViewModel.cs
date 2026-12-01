@@ -40,6 +40,8 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     [ObservableProperty]
     private Bitmap? _videoFrameBitmap;
 
+    public bool IsOpenGlActive => SharedVideoPlaybackEngine.Instance.IsOpenGlActive;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VideoPlayPauseIcon))]
     private bool _isVideoPlaying = false;

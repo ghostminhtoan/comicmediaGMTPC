@@ -142,8 +142,10 @@ public sealed class MpvVideoPlayerService : IDisposable
     private int _videoHeight;
     private long _durationMs;
     private readonly string _effectiveDecoderMode = "HW";
+    private bool _isOpenGlActive;
 
     public string EffectiveDecoderMode => _effectiveDecoderMode;
+    public bool IsOpenGlActive => _isOpenGlActive;
 
     /// <summary>
     /// Kiểm tra môi trường hiện tại có hỗ trợ native libmpv không.
@@ -526,7 +528,9 @@ public sealed class MpvVideoPlayerService : IDisposable
         string decoderMode = "Auto",
         bool gpuPowerSaver = true,
         bool deband = false,
-        bool sharpen = false)
+        bool sharpen = false,
+        bool useOpenGl = false,
+        Func<string, IntPtr>? openGlGetProcAddress = null)
     {
         if (!IsSupported || string.IsNullOrWhiteSpace(videoPath) || !VideoThumbnailService.IsValidVideoPath(videoPath))
             return null;
@@ -702,22 +706,33 @@ public sealed class MpvVideoPlayerService : IDisposable
             SafeSetOption("keep-open", "yes");
             SafeSetOption("loop-file", "no");
 
-            // Khởi tạo Render Context "sw" an toàn:
+            // Khởi tạo Render Context: ưu tiên OpenGL Zero-Copy nếu có, fallback về Software Render
             Action? activeFrameReady = onFrameReady;
+            bool isOpenGlActive = false;
             bool renderContextOk = false;
-            if (OperatingSystem.IsAndroid())
+
+            if (useOpenGl && openGlGetProcAddress != null)
             {
-                renderContextOk = InitAndroidSoftwareRenderingSafe(mpv);
-                if (!renderContextOk)
-                {
-                    try { mpv.Dispose(); } catch { }
-                    return null;
-                }
+                isOpenGlActive = InitOpenGlRenderingSafe(mpv, openGlGetProcAddress, activeFrameReady);
+                renderContextOk = isOpenGlActive;
             }
-            else
+
+            if (!renderContextOk)
             {
-                mpv.StartSoftwareRendering(() => activeFrameReady?.Invoke());
-                renderContextOk = true;
+                if (OperatingSystem.IsAndroid())
+                {
+                    renderContextOk = InitAndroidSoftwareRenderingSafe(mpv);
+                    if (!renderContextOk)
+                    {
+                        try { mpv.Dispose(); } catch { }
+                        return null;
+                    }
+                }
+                else
+                {
+                    mpv.StartSoftwareRendering(() => activeFrameReady?.Invoke());
+                    renderContextOk = true;
+                }
             }
 
             mpv.RunCommand(null, new object[] { "loadfile", videoPath });
@@ -776,11 +791,123 @@ public sealed class MpvVideoPlayerService : IDisposable
             if (width <= 0) width = 720;
             if (height <= 0) height = 1280;
 
-            return new MpvVideoPlayerService(mpv, width, height, durationMs, resolvedDecoder);
+            return new MpvVideoPlayerService(mpv, width, height, durationMs, resolvedDecoder)
+            {
+                _isOpenGlActive = isOpenGlActive
+            };
         }
         catch
         {
             return null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMpvOpenGlInitParams
+    {
+        public IntPtr GetProcAddress;
+        public IntPtr GetProcAddressCtx;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMpvOpenGlFbo
+    {
+        public int Fbo;
+        public int W;
+        public int H;
+        public int InternalFormat;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate IntPtr MpvGetProcAddressDelegate(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void MpvRenderUpdateDelegate(IntPtr ctx);
+
+    private static MpvGetProcAddressDelegate? _keepAliveGetProc;
+    private static MpvRenderUpdateDelegate? _keepAliveUpdateCb;
+
+    private static unsafe bool InitOpenGlRenderingSafe(MpvContext mpv, Func<string, IntPtr> getProcAddress, Action? onFrameReady)
+    {
+        try
+        {
+            _keepAliveGetProc = (_, name) => getProcAddress(name);
+            IntPtr fnPtr = Marshal.GetFunctionPointerForDelegate(_keepAliveGetProc);
+
+            byte[] apiTypeBytes = System.Text.Encoding.ASCII.GetBytes("opengl\0");
+            var glInitParams = new NativeMpvOpenGlInitParams
+            {
+                GetProcAddress = fnPtr,
+                GetProcAddressCtx = IntPtr.Zero
+            };
+            int[] advancedArray = [1];
+
+            fixed (byte* pApiType = apiTypeBytes)
+            fixed (int* pAdvanced = advancedArray)
+            {
+                MpvRenderParam[] paramList =
+                [
+                    new() { Type = MpvRenderParamType.ApiType, Data = pApiType },
+                    new() { Type = MpvRenderParamType.OpenGlInitParams, Data = &glInitParams },
+                    new() { Type = MpvRenderParamType.AdvancedControl, Data = pAdvanced },
+                    new() { Type = MpvRenderParamType.Invalid, Data = null }
+                ];
+                fixed (MpvRenderParam* pParams = paramList)
+                {
+                    mpv.RenderContextCreate(pParams);
+                }
+            }
+
+            if (onFrameReady != null)
+            {
+                _keepAliveUpdateCb = _ => onFrameReady();
+                IntPtr cbPtr = Marshal.GetFunctionPointerForDelegate(_keepAliveUpdateCb);
+                mpv.RenderContextSetUpdateCallback(new MpvRenderContextSetUpdateCallbackCallbackFunc { Pointer = cbPtr });
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[InitOpenGlRenderingSafe Note]: {ex.Message}");
+            return false;
+        }
+    }
+
+    public unsafe bool RenderOpenGlFrame(int fbo, int width, int height)
+    {
+        if (_disposed || !_isOpenGlActive || width <= 0 || height <= 0) return false;
+        lock (_renderLock)
+        {
+            if (_disposed) return false;
+            try
+            {
+                try { _mpv.RenderContextUpdate(); } catch { }
+
+                var glFbo = new NativeMpvOpenGlFbo
+                {
+                    Fbo = fbo,
+                    W = width,
+                    H = height,
+                    InternalFormat = 0
+                };
+                int flipY = 1;
+
+                MpvRenderParam[] paramList =
+                [
+                    new() { Type = MpvRenderParamType.OpenGlFbo, Data = &glFbo },
+                    new() { Type = MpvRenderParamType.FlipY, Data = &flipY },
+                    new() { Type = MpvRenderParamType.Invalid, Data = null }
+                ];
+                fixed (MpvRenderParam* pParams = paramList)
+                {
+                    _mpv.RenderContextRender(pParams);
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 

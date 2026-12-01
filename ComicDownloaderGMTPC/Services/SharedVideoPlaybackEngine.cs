@@ -42,6 +42,31 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
 
     // Decoders & Players
     private MpvVideoPlayerService? _mpvPlayer;
+    private Func<string, IntPtr>? _glGetProcAddress;
+    private Action? _glRequestRender;
+
+    public bool IsOpenGlActive => _mpvPlayer?.IsOpenGlActive ?? false;
+
+    public void RegisterOpenGlHost(Func<string, IntPtr> getProcAddress, Action requestRender)
+    {
+        _glGetProcAddress = getProcAddress;
+        _glRequestRender = requestRender;
+    }
+
+    public void UnregisterOpenGlHost()
+    {
+        _glGetProcAddress = null;
+        _glRequestRender = null;
+    }
+
+    public void RenderCurrentOpenGlFrame(int fbo, int width, int height)
+    {
+        var mpv = _mpvPlayer;
+        if (mpv != null && mpv.IsOpenGlActive)
+        {
+            mpv.RenderOpenGlFrame(fbo, width, height);
+        }
+    }
     private WindowsMediaFoundationExtractor.MediaFoundationVideoPlayer? _mfPlayer;
     private IAndroidVideoPlayerInstance? _androidPlayer;
     private NativeAudioPlaybackService? _audioPlayer;
@@ -292,7 +317,17 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                             }
                         };
 
-                    var mpv = MpvVideoPlayerService.Create(videoPath, onMpvFrameReady, _currentDecoderMode, _isGpuPowerSaverActive, _isDebandFilterActive, _isSharpenFilterActive);
+                    bool useGl = _glGetProcAddress != null && _glRequestRender != null;
+                    Action? effectiveCallback = useGl ? _glRequestRender : onMpvFrameReady;
+                    var mpv = MpvVideoPlayerService.Create(
+                        videoPath,
+                        effectiveCallback,
+                        _currentDecoderMode,
+                        _isGpuPowerSaverActive,
+                        _isDebandFilterActive,
+                        _isSharpenFilterActive,
+                        useOpenGl: useGl,
+                        openGlGetProcAddress: _glGetProcAddress);
                     if (mpv != null)
                     {
                         _resolvedDecoderMode = mpv.EffectiveDecoderMode;
@@ -367,7 +402,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                         mpv.Play();
 
                         // Kiểm tra khả năng render thực tế (Probe Frame) trong 350ms
-                        bool canRender = mpv.RenderFrameDirect(testWbA, forceRender: true);
+                        bool canRender = mpv.IsOpenGlActive || mpv.RenderFrameDirect(testWbA, forceRender: true);
                         if (!canRender)
                         {
                             for (int retry = 0; retry < 12 && !cts.IsCancellationRequested; retry++)
@@ -492,6 +527,66 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                                         {
                                             if (_isPlaying && !_isPaused)
                                             {
+                                                if (mpv.IsOpenGlActive)
+                                                {
+                                                    // OpenGL Zero-Copy: GPU tự render qua OnOpenGlRender, thread này chỉ đồng bộ thời gian/EOF/Looper
+                                                    cts.Token.WaitHandle.WaitOne(100);
+                                                    long nowTickPosGl = Environment.TickCount64;
+                                                    bool hasLooperGl = _looperPointAMs.HasValue && _looperPointBMs.HasValue && _looperPointBMs.Value > _looperPointAMs.Value;
+                                                    if (hasLooperGl || (nowTickPosGl - lastPosCheckTick >= 150))
+                                                    {
+                                                        lastPosCheckTick = nowTickPosGl;
+                                                        long curMs = mpv.CurrentPositionMs;
+                                                        if (curMs >= 0)
+                                                        {
+                                                            _currentPositionMs = curMs;
+                                                            long liveDur = mpv.DurationMs;
+                                                            if (liveDur > 0 && Math.Abs(liveDur - _durationMs) > 2000)
+                                                                _durationMs = liveDur;
+
+                                                            if (hasLooperGl)
+                                                            {
+                                                                long loopA = _looperPointAMs!.Value;
+                                                                long loopB = _looperPointBMs!.Value;
+                                                                if (curMs >= loopB || curMs < loopA - 500)
+                                                                {
+                                                                    SeekToMs(loopA);
+                                                                    curMs = loopA;
+                                                                }
+                                                            }
+                                                            else if (mpv.IsEofReached || (curMs >= _durationMs - 350 && _durationMs > 1000))
+                                                            {
+                                                                if (!_hasHandledEnded)
+                                                                {
+                                                                    _hasHandledEnded = true;
+                                                                    Dispatcher.UIThread.Post(() =>
+                                                                    {
+                                                                        if (!cts.IsCancellationRequested)
+                                                                            OnPlaybackEnded?.Invoke();
+                                                                    });
+                                                                }
+                                                            }
+                                                            else if (curMs < _durationMs - 1200)
+                                                            {
+                                                                _hasHandledEnded = false;
+                                                            }
+
+                                                            string curTimeStr = VideoMetadataParser.FormatDuration(curMs);
+                                                            if (curTimeStr != lastReportedTimeStr)
+                                                            {
+                                                                lastReportedTimeStr = curTimeStr;
+                                                                double pct = _durationMs > 0 ? (double)curMs / _durationMs * 100.0 : 0;
+                                                                Dispatcher.UIThread.Post(() =>
+                                                                {
+                                                                    if (!cts.IsCancellationRequested)
+                                                                        _onPositionChanged?.Invoke(curMs, _durationMs, pct);
+                                                                }, DispatcherPriority.Background);
+                                                            }
+                                                        }
+                                                    }
+                                                    continue;
+                                                }
+
                                                 double playSpeed = _playbackSpeed > 0 ? _playbackSpeed : 1.0;
 
                                                 // Chỉ giới hạn tần số render (~60 FPS) khi đang speed up (> 1.25x).

@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:ComicDownloaderGMTPC.ViewModels"
+             xmlns:views="using:ComicDownloaderGMTPC.Views"
              xmlns:models="using:ComicDownloaderGMTPC.Models"
              mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="680"
              x:Class="ComicDownloaderGMTPC.Views.SharedVideoPlayerControl"
@@ -23,8 +24,19 @@
                 Tapped="OnVideoTapped"
                 DoubleTapped="OnVideoDoubleTapped">
             <Panel>
-                <!-- Khung hình Video WriteableBitmap hỗ trợ Thu phóng Pinch & Zoom & Pan -->
+                <!-- Khung hình Video OpenGL Zero-Copy (GPU trực tiếp, 0% drop frame) -->
+                <views:MpvOpenGlVideoControl HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                    <views:MpvOpenGlVideoControl.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform ScaleX="{Binding VideoZoomScale}" ScaleY="{Binding VideoZoomScale}" />
+                            <TranslateTransform X="{Binding VideoPanOffsetX}" Y="{Binding VideoPanOffsetY}" />
+                        </TransformGroup>
+                    </views:MpvOpenGlVideoControl.RenderTransform>
+                </views:MpvOpenGlVideoControl>
+
+                <!-- Khung hình Video WriteableBitmap Fallback (khi thiết bị không hỗ trợ OpenGL) -->
                 <Image Source="{Binding VideoFrameBitmap}"
+                       IsVisible="{Binding !IsOpenGlActive}"
                        Stretch="{Binding VideoStretchMode}"
                        HorizontalAlignment="Center" VerticalAlignment="Center"
                        RenderOptions.BitmapInterpolationMode="LowQuality">
