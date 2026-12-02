@@ -332,7 +332,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                             }
                         };
 
-                    bool useNativeHost = (OperatingSystem.IsWindows() || OperatingSystem.IsAndroid()) && _nativeWindowHandle != IntPtr.Zero;
+                    bool useNativeHost = OperatingSystem.IsAndroid() && _nativeWindowHandle != IntPtr.Zero;
                     bool useGl = !useNativeHost && _glGetProcAddress != null && _glRequestRender != null;
                     Action? effectiveCallback = useGl ? _glRequestRender : onMpvFrameReady;
                     var mpv = MpvVideoPlayerService.Create(

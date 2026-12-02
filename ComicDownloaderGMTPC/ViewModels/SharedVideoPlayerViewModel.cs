@@ -314,10 +314,9 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsWindowsNativeD3d11))]
     private bool _isMoreMenuPopupOpen = false;
 
-    // Giữ NativeHost luôn sống cố định theo nền tảng (tránh DestroyWindow giữa chừng gây crash 0xc0000005 khi mở/đóng popup)
+    // Chỉ dùng Native SurfaceView Host trên Android; Windows dùng MpvOpenGlVideoControl (ANGLE D3D11) để tránh 0xc0000005 khi hủy HWND
     public bool IsWindowsNativeD3d11 =>
-        OperatingSystem.IsWindows() ||
-        (OperatingSystem.IsAndroid() && SharedVideoPlaybackEngine.AndroidCreateNativeSurfaceHost != null);
+        OperatingSystem.IsAndroid() && SharedVideoPlaybackEngine.AndroidCreateNativeSurfaceHost != null;
 
     [RelayCommand]
     public void ToggleMoreMenuPopup()
