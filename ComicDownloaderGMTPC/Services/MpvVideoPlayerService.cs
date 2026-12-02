@@ -566,6 +566,7 @@ public sealed class MpvVideoPlayerService : IDisposable
                 mpv.SetOptionString("vo", "gpu");
                 mpv.SetOptionString("gpu-context", "android");
                 mpv.SetOptionString("gpu-api", "opengl");
+                mpv.SetOptionString("gpu-dumb-mode", "yes");
             }
             else
             {
@@ -613,7 +614,10 @@ public sealed class MpvVideoPlayerService : IDisposable
             {
                 SafeSetOption("demuxer-max-bytes", "64MiB");
                 SafeSetOption("demuxer-max-back-bytes", "32MiB");
-                SafeSetOption("demuxer-readahead-secs", "10");
+                SafeSetOption("demuxer-readahead-secs", "15");
+                SafeSetOption("demuxer-seekable-cache", "yes");
+                SafeSetOption("demuxer-hysteresis-secs", "2");
+                SafeSetOption("framedrop", "vo");
             }
             else
             {

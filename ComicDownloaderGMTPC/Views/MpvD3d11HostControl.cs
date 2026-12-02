@@ -68,6 +68,8 @@ public sealed class MpvD3d11HostControl : NativeControlHost
     {
         if (OperatingSystem.IsWindows() && _hwnd != IntPtr.Zero)
         {
+            // BẮT BUỘC dừng libmpv và giải phóng Direct3D 11 SwapChain TRƯỚC khi hủy HWND để tránh 0xc0000005 Access Violation!
+            try { SharedVideoPlaybackEngine.Instance.Stop(); } catch { }
             SharedVideoPlaybackEngine.Instance.UnregisterNativeWindowHost();
             DestroyWindow(_hwnd);
             _hwnd = IntPtr.Zero;
@@ -75,6 +77,7 @@ public sealed class MpvD3d11HostControl : NativeControlHost
         }
         else if (OperatingSystem.IsAndroid() && SharedVideoPlaybackEngine.AndroidDestroyNativeSurfaceHost != null)
         {
+            try { SharedVideoPlaybackEngine.Instance.Stop(); } catch { }
             SharedVideoPlaybackEngine.AndroidDestroyNativeSurfaceHost(control);
             return;
         }
