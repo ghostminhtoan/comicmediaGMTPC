@@ -266,7 +266,7 @@ function Upload-AssetWithSpeedGuard {
             $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
             $lastCheckTime = $stopwatch.ElapsedMilliseconds
             $lastSentBytes = 0
-            $slowCounter = 0
+            $peakSpeedMbps = 0.0
 
             while (($bytesRead = $fileStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
                 $requestStream.Write($buffer, 0, $bytesRead)
@@ -282,28 +282,24 @@ function Upload-AssetWithSpeedGuard {
 
                     $instantSpeedMbps = [math]::Round(($bytesDelta * 8.0) / ($deltaSec * 1000000.0), 2)
                     $avgSpeedMbps = [math]::Round(($totalSent * 8.0) / ($elapsedTotalSec * 1000000.0), 2)
+                    if ($instantSpeedMbps -gt $peakSpeedMbps) { $peakSpeedMbps = $instantSpeedMbps }
 
                     $percent = [math]::Round(($totalSent / $fileLength) * 100.0, 1)
                     $sentMB = [math]::Round($totalSent / 1MB, 1)
 
-                    $speedColor = if ($instantSpeedMbps -ge $MinSpeedMbps) { "Green" } else { "Yellow" }
-                    Write-Host ("`r     [Tien do] $sentMB / $fileSizeMB MB ($percent%) | Toc do: $instantSpeedMbps Mbps | TB: $avgSpeedMbps Mbps    ") -NoNewline -ForegroundColor $speedColor
+                    $speedColor = if ($peakSpeedMbps -ge $MinSpeedMbps) { "Green" } else { "Yellow" }
+                    Write-Host ("`r     [Tien do] $sentMB / $fileSizeMB MB ($percent%) | Toc do: $instantSpeedMbps Mbps | Peak: $peakSpeedMbps Mbps | TB: $avgSpeedMbps Mbps    ") -NoNewline -ForegroundColor $speedColor
 
                     $lastCheckTime = $nowMs
                     $lastSentBytes = $totalSent
 
-                    # KIEM TRA TOC DO: Sau thoi gian warm-up, neu toc do < MinSpeedMbps thi tu dong huy
+                    # KIEM TRA TOC DO: Sau thoi gian warm-up, chi huy khi Peak speed < MinSpeedMbps
                     if ($elapsedTotalSec -ge $WarmupSeconds -and $percent -lt 97.0) {
-                        if ($instantSpeedMbps -lt $MinSpeedMbps) {
-                            $slowCounter++
-                            if ($slowCounter -ge 2 -or ($elapsedTotalSec -ge 12 -and $avgSpeedMbps -lt $MinSpeedMbps)) {
-                                Write-Host ""
-                                Write-Host "     [CANH BAO TOC DO] Toc do $instantSpeedMbps Mbps (TB: $avgSpeedMbps Mbps) < $MinSpeedMbps Mbps! Dang huy ket noi de thu lai..." -ForegroundColor Red
-                                $isAbortedDueToLowSpeed = $true
-                                break
-                            }
-                        } else {
-                            $slowCounter = 0
+                        if ($peakSpeedMbps -lt $MinSpeedMbps) {
+                            Write-Host ""
+                            Write-Host "     [CANH BAO TOC DO] Peak $peakSpeedMbps Mbps < $MinSpeedMbps Mbps sau ${WarmupSeconds}s! Dang huy ket noi de thu lai..." -ForegroundColor Red
+                            $isAbortedDueToLowSpeed = $true
+                            break
                         }
                     }
                 }
