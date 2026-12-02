@@ -44,8 +44,20 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
     private MpvVideoPlayerService? _mpvPlayer;
     private Func<string, IntPtr>? _glGetProcAddress;
     private Action? _glRequestRender;
+    private IntPtr _nativeWindowHandle = IntPtr.Zero;
 
     public bool IsOpenGlActive => _mpvPlayer?.IsOpenGlActive ?? false;
+    public bool IsNativeWindowActive => _mpvPlayer?.IsNativeWindowActive ?? false;
+
+    public void RegisterNativeWindowHost(IntPtr hwnd)
+    {
+        _nativeWindowHandle = hwnd;
+    }
+
+    public void UnregisterNativeWindowHost()
+    {
+        _nativeWindowHandle = IntPtr.Zero;
+    }
 
     public void RegisterOpenGlHost(Func<string, IntPtr> getProcAddress, Action requestRender)
     {
@@ -317,7 +329,8 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                             }
                         };
 
-                    bool useGl = _glGetProcAddress != null && _glRequestRender != null;
+                    bool useNativeD3d11 = OperatingSystem.IsWindows() && _nativeWindowHandle != IntPtr.Zero;
+                    bool useGl = !useNativeD3d11 && _glGetProcAddress != null && _glRequestRender != null;
                     Action? effectiveCallback = useGl ? _glRequestRender : onMpvFrameReady;
                     var mpv = MpvVideoPlayerService.Create(
                         videoPath,
@@ -327,7 +340,8 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                         _isDebandFilterActive,
                         _isSharpenFilterActive,
                         useOpenGl: useGl,
-                        openGlGetProcAddress: _glGetProcAddress);
+                        openGlGetProcAddress: _glGetProcAddress,
+                        nativeWindowHandle: useNativeD3d11 ? _nativeWindowHandle : IntPtr.Zero);
                     if (mpv != null)
                     {
                         _resolvedDecoderMode = mpv.EffectiveDecoderMode;
@@ -403,7 +417,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                         mpv.Play();
 
                         // Kiểm tra khả năng render thực tế (Probe Frame) trong 350ms
-                        bool canRender = mpv.IsOpenGlActive || mpv.RenderFrameDirect(testWbA, forceRender: true);
+                        bool canRender = mpv.IsNativeWindowActive || mpv.IsOpenGlActive || mpv.RenderFrameDirect(testWbA, forceRender: true);
                         if (!canRender)
                         {
                             for (int retry = 0; retry < 12 && !cts.IsCancellationRequested; retry++)

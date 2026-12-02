@@ -311,7 +311,14 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     // ==========================================
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWindowsNativeD3d11))]
     private bool _isMoreMenuPopupOpen = false;
+
+    public bool IsWindowsNativeD3d11 =>
+        OperatingSystem.IsWindows() &&
+        !IsMoreMenuPopupOpen &&
+        !IsPlaylistPopupOpen &&
+        !IsBookmarkListPopupOpen;
 
     [RelayCommand]
     public void ToggleMoreMenuPopup()
@@ -343,6 +350,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     private int _currentPlaylistIndex = -1;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWindowsNativeD3d11))]
     private bool _isPlaylistPopupOpen = false;
 
     public int PlaylistCount => Playlist.Count;
@@ -1122,6 +1130,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     public int CurrentVideoBookmarksCount => CurrentVideoBookmarks.Count;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWindowsNativeD3d11))]
     private bool _isBookmarkListPopupOpen = false;
 
     [ObservableProperty]

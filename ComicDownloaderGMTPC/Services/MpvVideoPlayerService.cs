@@ -143,9 +143,11 @@ public sealed class MpvVideoPlayerService : IDisposable
     private long _durationMs;
     private readonly string _effectiveDecoderMode = "HW";
     private bool _isOpenGlActive;
+    private bool _isNativeWindowActive;
 
     public string EffectiveDecoderMode => _effectiveDecoderMode;
     public bool IsOpenGlActive => _isOpenGlActive;
+    public bool IsNativeWindowActive => _isNativeWindowActive;
 
     /// <summary>
     /// Kiểm tra môi trường hiện tại có hỗ trợ native libmpv không.
@@ -530,7 +532,8 @@ public sealed class MpvVideoPlayerService : IDisposable
         bool deband = false,
         bool sharpen = false,
         bool useOpenGl = false,
-        Func<string, IntPtr>? openGlGetProcAddress = null)
+        Func<string, IntPtr>? openGlGetProcAddress = null,
+        IntPtr nativeWindowHandle = default)
     {
         if (!IsSupported || string.IsNullOrWhiteSpace(videoPath) || !VideoThumbnailService.IsValidVideoPath(videoPath))
             return null;
@@ -547,8 +550,18 @@ public sealed class MpvVideoPlayerService : IDisposable
             // Mở khóa trọn vẹn 8 CPU affinity cho riêng video player trên Android/Linux
             CpuTopologyHelper.SetFullCpuAffinityForVideo();
 
+            bool useNativeD3d11 = OperatingSystem.IsWindows() && nativeWindowHandle != IntPtr.Zero;
             var mpv = new MpvContext();
-            mpv.SetOptionString("vo", "libmpv");
+            if (useNativeD3d11)
+            {
+                mpv.SetOptionString("wid", nativeWindowHandle.ToInt64().ToString());
+                mpv.SetOptionString("vo", "gpu");
+                mpv.SetOptionString("gpu-api", "d3d11");
+            }
+            else
+            {
+                mpv.SetOptionString("vo", "libmpv");
+            }
 
             void SafeSetOption(string name, string val)
             {
@@ -653,7 +666,7 @@ public sealed class MpvVideoPlayerService : IDisposable
                 }
                 else if (OperatingSystem.IsWindows())
                 {
-                    SafeSetOption("hwdec", "auto-safe,d3d11va-copy,dxva2-copy,no");
+                    SafeSetOption("hwdec", useNativeD3d11 ? "d3d11va,nvdec,auto-safe,no" : "auto-safe,d3d11va-copy,dxva2-copy,no");
                     SafeSetOption("hwdec-codecs", "all");
                 }
                 else // Linux
@@ -712,7 +725,12 @@ public sealed class MpvVideoPlayerService : IDisposable
             bool isOpenGlActive = false;
             bool renderContextOk = false;
 
-            if (useOpenGl && openGlGetProcAddress != null)
+            if (useNativeD3d11)
+            {
+                // Native Direct3D 11 HWND: mpv tự quản lý SwapChain DirectX 11
+                renderContextOk = true;
+            }
+            else if (useOpenGl && openGlGetProcAddress != null)
             {
                 isOpenGlActive = InitOpenGlRenderingSafe(mpv, openGlGetProcAddress, activeFrameReady);
                 renderContextOk = isOpenGlActive;
@@ -794,7 +812,8 @@ public sealed class MpvVideoPlayerService : IDisposable
 
             return new MpvVideoPlayerService(mpv, width, height, durationMs, resolvedDecoder)
             {
-                _isOpenGlActive = isOpenGlActive
+                _isOpenGlActive = isOpenGlActive,
+                _isNativeWindowActive = useNativeD3d11
             };
         }
         catch

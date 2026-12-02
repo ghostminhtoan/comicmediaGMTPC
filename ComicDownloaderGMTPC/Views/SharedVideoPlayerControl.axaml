@@ -24,8 +24,14 @@
                 Tapped="OnVideoTapped"
                 DoubleTapped="OnVideoDoubleTapped">
             <Panel>
-                <!-- Khung hình Video OpenGL Zero-Copy (GPU trực tiếp, 0% drop frame) -->
-                <views:MpvOpenGlVideoControl HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                <!-- Khung hình Video Direct3D 11 Native HWND (Windows Zero-Copy, RTSS/Afterburner FPS) -->
+                <views:MpvD3d11HostControl x:Name="NativeD3d11Host"
+                                           HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                           IsVisible="{Binding IsWindowsNativeD3d11}" />
+
+                <!-- Khung hình Video OpenGL Zero-Copy (Android/Linux fallback) -->
+                <views:MpvOpenGlVideoControl HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                             IsVisible="{Binding !IsWindowsNativeD3d11}">
                     <views:MpvOpenGlVideoControl.RenderTransform>
                         <TransformGroup>
                             <ScaleTransform ScaleX="{Binding VideoZoomScale}" ScaleY="{Binding VideoZoomScale}" />
