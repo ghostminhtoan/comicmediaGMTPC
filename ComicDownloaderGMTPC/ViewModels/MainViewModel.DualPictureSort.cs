@@ -3502,9 +3502,58 @@ public partial class MainViewModel
     /// Dùng cho cả Dual Sort, Thư viện (Directory), Lịch sử video và Mở tệp từ Explorer bên ngoài.
     /// Giúp hiển thị popup trực quan, không bị nghẽn trong TabControl hay ScrollViewer, 0 lag, 0 lỗi màn hình đen.
     /// </summary>
+    private Views.VideoPlayerWindow? _activeVideoPlayerWindow;
+
     public async Task PlayVideoInPopupAsync(string videoPath, string? title = null, long startPositionMs = -1)
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
+
+        // Trên Desktop: mở VideoPlayerWindow độc lập (có border, move, minimize, maximize, nút X close)
+        if (!OperatingSystem.IsAndroid() && !OperatingSystem.IsIOS())
+        {
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                if (_activeVideoPlayerWindow == null)
+                {
+                    var win = new Views.VideoPlayerWindow
+                    {
+                        DataContext = LibraryVm
+                    };
+                    win.Closed += (_, _) => _activeVideoPlayerWindow = null;
+                    _activeVideoPlayerWindow = win;
+                    win.Show();
+                    await Task.Delay(80); // Đợi OpenGlControlBase hoàn tất OnOpenGlInit
+                }
+                else
+                {
+                    if (_activeVideoPlayerWindow.WindowState == Avalonia.Controls.WindowState.Minimized)
+                    {
+                        _activeVideoPlayerWindow.WindowState = Avalonia.Controls.WindowState.Normal;
+                    }
+                    _activeVideoPlayerWindow.Activate();
+                }
+
+                try
+                {
+                    string? dir = Path.GetDirectoryName(videoPath);
+                    if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                    {
+                        var siblingVideos = Directory.GetFiles(dir)
+                            .Where(LibraryScannerService.IsVideoFile)
+                            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+                        if (siblingVideos.Count > 0)
+                        {
+                            LibraryVm.VideoPlayer.SetPlaylist(siblingVideos, videoPath);
+                        }
+                    }
+                }
+                catch { }
+
+                await LibraryVm.VideoPlayer.PlayVideoAsync(videoPath, title, startPositionMs);
+            });
+            return;
+        }
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
