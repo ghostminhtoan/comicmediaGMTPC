@@ -30,10 +30,10 @@ public sealed class FileAssociationService
         ".zip", ".rar", ".cbz", ".cbr"
     };
 
-    // Danh sách định dạng video mở mặc định (.mkv, .mp4, .ts, .webm)
+    // Danh sách định dạng video/audio mở mặc định (.mkv, .mp4, .ts, .webm, .mov, .mp3, .aac, .ac3)
     public static readonly string[] DefaultVideoExtensions = new[]
     {
-        ".mkv", ".mp4", ".ts", ".webm"
+        ".mkv", ".mp4", ".ts", ".webm", ".mov", ".mp3", ".aac", ".ac3"
     };
 
     public const string ProgId = "ComicDownloaderGMTPC.Doc";

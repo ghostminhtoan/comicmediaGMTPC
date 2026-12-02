@@ -27,7 +27,7 @@ public sealed class LibraryScannerService
 
     public static readonly HashSet<string> ValidVideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".mp4", ".mkv", ".webm", ".ts", ".avi", ".mov", ".flv", ".wmv", ".m4v"
+        ".mp4", ".mkv", ".webm", ".ts", ".avi", ".mov", ".flv", ".wmv", ".m4v", ".mp3", ".aac", ".ac3"
     };
 
     public static bool IsVideoFile(string? path)
