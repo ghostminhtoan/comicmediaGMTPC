@@ -559,6 +559,7 @@ public sealed class MpvVideoPlayerService : IDisposable
                 mpv.SetOptionString("wid", nativeWindowHandle.ToInt64().ToString());
                 mpv.SetOptionString("vo", "gpu");
                 mpv.SetOptionString("gpu-api", "d3d11");
+                try { mpv.SetOptionString("gpu-hwdec-interop", "d3d11"); } catch { }
             }
             else if (useNativeAndroid)
             {

@@ -71,6 +71,7 @@ public sealed class MpvD3d11HostControl : NativeControlHost
             // BẮT BUỘC dừng libmpv và giải phóng Direct3D 11 SwapChain TRƯỚC khi hủy HWND để tránh 0xc0000005 Access Violation!
             try { SharedVideoPlaybackEngine.Instance.Stop(); } catch { }
             SharedVideoPlaybackEngine.Instance.UnregisterNativeWindowHost();
+            System.Threading.Thread.Sleep(50);
             DestroyWindow(_hwnd);
             _hwnd = IntPtr.Zero;
             return;
