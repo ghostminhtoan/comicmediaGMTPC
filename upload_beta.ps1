@@ -5,8 +5,8 @@
 # ==============================================================================
 
 param(
-    [double]$MinSpeedMbps = 20.0,
-    [int]$WarmupSeconds = 4,
+    [double]$MinSpeedMbps = 7.0,
+    [int]$WarmupSeconds = 10,
     [int]$MaxAttempts = 30
 )
 
