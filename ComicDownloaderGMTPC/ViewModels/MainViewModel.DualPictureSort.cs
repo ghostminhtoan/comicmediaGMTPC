@@ -3506,6 +3506,36 @@ public partial class MainViewModel
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath)) return;
 
+        // Trên Desktop: mở VideoPlayerWindow độc lập để tách biệt SwapChain với MainWindow (giảm tải GPU ~36% -> ~8%)
+        if (!OperatingSystem.IsAndroid() && !OperatingSystem.IsIOS())
+        {
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                var playerVm = new SharedVideoPlayerViewModel();
+                var win = new Views.VideoPlayerWindow { DataContext = playerVm };
+                playerVm.RequestClose = () => win.Close();
+                try
+                {
+                    string? dir = Path.GetDirectoryName(videoPath);
+                    if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                    {
+                        var siblingVideos = Directory.GetFiles(dir)
+                            .Where(LibraryScannerService.IsVideoFile)
+                            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+                        if (siblingVideos.Count > 0)
+                        {
+                            playerVm.SetPlaylist(siblingVideos, videoPath);
+                        }
+                    }
+                }
+                catch { }
+                win.Show();
+                await playerVm.PlayVideoAsync(videoPath, title, startPositionMs);
+            });
+            return;
+        }
+
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             // 1. Đóng trình đọc truyện nếu đang mở
