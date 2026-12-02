@@ -127,6 +127,12 @@ public partial class MainWindow : Window
 
     private void MainWindow_PointerWheelChanged(object? sender, Avalonia.Input.PointerWheelEventArgs e)
     {
+        if (e.Source is Avalonia.Visual v &&
+            Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<SharedVideoPlayerControl>(v) != null)
+        {
+            return;
+        }
+
         if ((e.KeyModifiers & Avalonia.Input.KeyModifiers.Control) != 0)
         {
             if (DataContext is ViewModels.MainViewModel vm)
@@ -165,6 +171,36 @@ public partial class MainWindow : Window
                     vm.ZoomResetCommand.Execute(null);
                     e.Handled = true;
                 }
+                else if (e.Key == Avalonia.Input.Key.O)
+                {
+                    _ = OpenMediaFromMainWindowAsync(vm);
+                    e.Handled = true;
+                }
+            }
+        }
+    }
+
+    private async System.Threading.Tasks.Task OpenMediaFromMainWindowAsync(ViewModels.MainViewModel vm)
+    {
+        if (StorageProvider == null) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Mở Ảnh / Video / Âm thanh",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new Avalonia.Platform.Storage.FilePickerFileType("Media & Images")
+                {
+                    Patterns = new[] { "*.mp4", "*.mkv", "*.webm", "*.ts", "*.avi", "*.mov", "*.flv", "*.wmv", "*.m4v", "*.mp3", "*.aac", "*.ac3", "*.jpg", "*.jpeg", "*.png", "*.webp", "*.gif", "*.cbz", "*.cbr", "*.zip", "*.rar", "*.pdf" }
+                }
+            }
+        });
+        if (files.Count > 0)
+        {
+            string? path = files[0].Path.LocalPath;
+            if (!string.IsNullOrWhiteSpace(path) && Services.LibraryScannerService.IsVideoFile(path))
+            {
+                await vm.PlayVideoInPopupAsync(path, System.IO.Path.GetFileName(path));
             }
         }
     }

@@ -914,8 +914,11 @@
                                                     <MenuItem Header="▶ Xem tiếp / Resume Video"
                                                               Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).PlayVideoHistoryItemCommand}"
                                                               CommandParameter="{Binding}" />
-                                                    <MenuItem Header="📂 Mở thư mục / Open Folder"
+                                                    <MenuItem Header="📂 Mở thư mục trong app / Open Folder"
                                                               Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenVideoHistoryFolderCommand}"
+                                                              CommandParameter="{Binding}" />
+                                                    <MenuItem Header="📁 Mở trong Explorer / Open in Explorer"
+                                                              Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).OpenVideoHistoryInExplorerCommand}"
                                                               CommandParameter="{Binding}" />
                                                     <Separator Background="#1E293B" Height="1" Margin="2,3" />
                                                     <MenuItem Header="🗑️ Xóa khỏi lịch sử / Remove"

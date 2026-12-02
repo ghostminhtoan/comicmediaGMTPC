@@ -368,7 +368,8 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                             }
                             else
                             {
-                                maxDim = 3840; // 4K Native UHD
+                                // Giới hạn tối đa 1600px cho SW WriteableBitmap (tương đương 1600x900 chuẩn PotPlayer) để tránh nghẽn copy CPU ở 50/60fps
+                                maxDim = 1600;
                             }
                         }
                         int bufW = vW;
@@ -1717,6 +1718,30 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
             gpuPowerSaver,
             deband,
             sharpen);
+    }
+
+    public void SeekRelativeMs(long deltaMs)
+    {
+        lock (_stateLock)
+        {
+            if (_mpvPlayer == null) return;
+            long target = Math.Max(0, _currentPositionMs + deltaMs);
+            _mpvPlayer.Seek(target);
+            _currentPositionMs = target;
+        }
+    }
+
+    public void SetMpvColorProperty(string propertyName, int value)
+    {
+        // Reserved for mpv color property binding
+        _ = propertyName;
+        _ = value;
+    }
+
+    public void CycleMpvTrack(string propertyName)
+    {
+        // Reserved for mpv track cycling
+        _ = propertyName;
     }
 
     public void Dispose()

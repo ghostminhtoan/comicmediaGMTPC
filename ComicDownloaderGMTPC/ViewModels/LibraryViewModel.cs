@@ -1215,6 +1215,44 @@ public partial class LibraryViewModel : ViewModelBase
         }
     }
 
+    [RelayCommand]
+    public void OpenVideoHistoryInExplorer(VideoHistoryItemModel? item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.FilePath)) return;
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                if (File.Exists(item.FilePath))
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = $"/select,\"{item.FilePath}\"",
+                        UseShellExecute = true
+                    });
+                    return;
+                }
+                string? dir = Path.GetDirectoryName(item.FilePath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = $"\"{dir}\"",
+                        UseShellExecute = true
+                    });
+                    return;
+                }
+            }
+            StatusMessage = $"⚠️ Không tìm thấy tệp hoặc thư mục: {item.FilePath}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"⚠️ Không thể mở Explorer: {ex.Message}";
+        }
+    }
+
     public static string FormatBytes(long bytes)
     {
         if (bytes <= 0) return string.Empty;

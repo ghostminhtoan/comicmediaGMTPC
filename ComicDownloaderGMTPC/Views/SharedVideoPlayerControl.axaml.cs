@@ -42,10 +42,33 @@ public partial class SharedVideoPlayerControl : UserControl
         AddHandler(KeyDownEvent, OnControlKeyDown, RoutingStrategies.Tunnel);
     }
 
+    private int _colorBrightness, _colorContrast, _colorSaturation, _colorHue;
+    private int _savedBrightness, _savedContrast, _savedSaturation, _savedHue;
+    private bool _colorControlsDisabled = false;
+
     private void OnControlKeyDown(object? sender, KeyEventArgs e)
     {
         if (DataContext is not SharedVideoPlayerViewModel vm) return;
         if (vm.IsScreenLocked && e.Key != Key.Escape) return;
+
+        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+
+        if (ctrl && e.Key == Key.O)
+        {
+            _ = OpenVideoFileFromPickerAsync(vm);
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.Delete)
+        {
+            if (vm.CurrentPlaylistIndex >= 0 && vm.CurrentPlaylistIndex < vm.Playlist.Count)
+            {
+                vm.RequestDeleteVideoFileCommand.Execute(vm.Playlist[vm.CurrentPlaylistIndex]);
+            }
+            e.Handled = true;
+            return;
+        }
 
         if (e.Key == Key.Space)
         {
@@ -57,14 +80,95 @@ public partial class SharedVideoPlayerControl : UserControl
             vm.ToggleVideoMuteCommand.Execute(null);
             e.Handled = true;
         }
-        else if (e.Key == Key.Left)
+        else if (e.Key == Key.F6)
         {
-            vm.SeekRelative10s(false);
+            vm.TogglePlaylistPopupCommand.Execute(null);
             e.Handled = true;
         }
-        else if (e.Key == Key.Right)
+        else if (e.Key == Key.A && !ctrl)
         {
-            vm.SeekRelative10s(true);
+            SharedVideoPlaybackEngine.Instance.CycleMpvTrack("aid");
+            vm.ShowVideoGestureHud("🔊", "Audio Track", 0.5, showProgress: false);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.L && !ctrl)
+        {
+            SharedVideoPlaybackEngine.Instance.CycleMpvTrack("sid");
+            vm.ShowVideoGestureHud("💬", "Subtitle Track", 0.5, showProgress: false);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.PageUp)
+        {
+            if (vm.CurrentPlaylistIndex > 0)
+            {
+                _ = vm.PlayPlaylistItemAsync(vm.Playlist[vm.CurrentPlaylistIndex - 1]);
+            }
+            e.Handled = true;
+        }
+        else if (e.Key == Key.PageDown)
+        {
+            if (vm.CurrentPlaylistIndex >= 0 && vm.CurrentPlaylistIndex + 1 < vm.Playlist.Count)
+            {
+                _ = vm.PlayPlaylistItemAsync(vm.Playlist[vm.CurrentPlaylistIndex + 1]);
+            }
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Left || e.Key == Key.Right)
+        {
+            int seconds = (ctrl && shift) ? 30 : (ctrl ? 20 : 10);
+            long deltaMs = (e.Key == Key.Right ? 1 : -1) * seconds * 1000L;
+            SharedVideoPlaybackEngine.Instance.SeekRelativeMs(deltaMs);
+            vm.ShowVideoGestureHud(e.Key == Key.Right ? "⏩" : "⏪", $"{(e.Key == Key.Right ? "+" : "-")}{seconds}s", 0.5, showProgress: false);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F2)
+        {
+            _ = ShowRenameVideoDialogAsync(vm);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.G && !ctrl)
+        {
+            _ = ShowTimeJumpDialogAsync(vm);
+            e.Handled = true;
+        }
+        else if (e.Key is Key.W or Key.E or Key.R or Key.T or Key.Y or Key.U or Key.I or Key.O && !ctrl)
+        {
+            _colorControlsDisabled = false;
+            switch (e.Key)
+            {
+                case Key.W: _colorBrightness = Math.Clamp(_colorBrightness - 5, -100, 100); SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("brightness", _colorBrightness); vm.ShowVideoGestureHud("☀️", $"Brightness: {_colorBrightness}", (_colorBrightness + 100) / 200.0); break;
+                case Key.E: _colorBrightness = Math.Clamp(_colorBrightness + 5, -100, 100); SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("brightness", _colorBrightness); vm.ShowVideoGestureHud("☀️", $"Brightness: {_colorBrightness}", (_colorBrightness + 100) / 200.0); break;
+                case Key.R: _colorContrast = Math.Clamp(_colorContrast - 5, -100, 100); SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("contrast", _colorContrast); vm.ShowVideoGestureHud("◐", $"Contrast: {_colorContrast}", (_colorContrast + 100) / 200.0); break;
+                case Key.T: _colorContrast = Math.Clamp(_colorContrast + 5, -100, 100); SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("contrast", _colorContrast); vm.ShowVideoGestureHud("◐", $"Contrast: {_colorContrast}", (_colorContrast + 100) / 200.0); break;
+                case Key.Y: _colorSaturation = Math.Clamp(_colorSaturation - 5, -100, 100); SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("saturation", _colorSaturation); vm.ShowVideoGestureHud("🎨", $"Saturation: {_colorSaturation}", (_colorSaturation + 100) / 200.0); break;
+                case Key.U: _colorSaturation = Math.Clamp(_colorSaturation + 5, -100, 100); SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("saturation", _colorSaturation); vm.ShowVideoGestureHud("🎨", $"Saturation: {_colorSaturation}", (_colorSaturation + 100) / 200.0); break;
+                case Key.I: _colorHue = Math.Clamp(_colorHue - 5, -100, 100); SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("hue", _colorHue); vm.ShowVideoGestureHud("🌈", $"Hue: {_colorHue}", (_colorHue + 100) / 200.0); break;
+                case Key.O: _colorHue = Math.Clamp(_colorHue + 5, -100, 100); SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("hue", _colorHue); vm.ShowVideoGestureHud("🌈", $"Hue: {_colorHue}", (_colorHue + 100) / 200.0); break;
+            }
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Q && !ctrl)
+        {
+            if (!_colorControlsDisabled)
+            {
+                _savedBrightness = _colorBrightness; _savedContrast = _colorContrast; _savedSaturation = _colorSaturation; _savedHue = _colorHue;
+                SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("brightness", 0);
+                SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("contrast", 0);
+                SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("saturation", 0);
+                SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("hue", 0);
+                _colorControlsDisabled = true;
+                vm.ShowVideoGestureHud("🎨", "Color Controls: OFF", 0, showProgress: false);
+            }
+            else
+            {
+                _colorBrightness = _savedBrightness; _colorContrast = _savedContrast; _colorSaturation = _savedSaturation; _colorHue = _savedHue;
+                SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("brightness", _colorBrightness);
+                SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("contrast", _colorContrast);
+                SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("saturation", _colorSaturation);
+                SharedVideoPlaybackEngine.Instance.SetMpvColorProperty("hue", _colorHue);
+                _colorControlsDisabled = false;
+                vm.ShowVideoGestureHud("🎨", "Color Controls: ON", 1, showProgress: false);
+            }
             e.Handled = true;
         }
         else if (e.Key == Key.F || e.Key == Key.F11)
@@ -88,6 +192,105 @@ public partial class SharedVideoPlayerControl : UserControl
             }
             e.Handled = true;
         }
+    }
+
+    private async Task OpenVideoFileFromPickerAsync(SharedVideoPlayerViewModel vm)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel?.StorageProvider == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Mở Video / Âm thanh",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new Avalonia.Platform.Storage.FilePickerFileType("Media Files")
+                {
+                    Patterns = new[] { "*.mp4", "*.mkv", "*.webm", "*.ts", "*.avi", "*.mov", "*.flv", "*.wmv", "*.m4v", "*.mp3", "*.aac", "*.ac3" }
+                }
+            }
+        });
+        if (files.Count > 0)
+        {
+            string? path = files[0].Path.LocalPath;
+            if (!string.IsNullOrWhiteSpace(path) && topLevel.DataContext is ViewModels.MainViewModel mainVm)
+            {
+                await mainVm.PlayVideoInPopupAsync(path, System.IO.Path.GetFileName(path));
+            }
+        }
+    }
+
+    private async Task ShowTimeJumpDialogAsync(SharedVideoPlayerViewModel vm)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var tb = new TextBox { PlaceholderText = "00:05:10:327", Text = "00:00:00:000" };
+        var btnOk = new Button { Content = "Nhảy tới (Go)", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        var win = new Window
+        {
+            Title = "Time Jump (HH:mm:ss:fff)",
+            Width = 300,
+            Height = 130,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel { Margin = new Thickness(12), Spacing = 10, Children = { tb, btnOk } }
+        };
+        btnOk.Click += (_, _) =>
+        {
+            var parts = (tb.Text ?? "").Trim().Split(':');
+            if (parts.Length == 4 &&
+                int.TryParse(parts[0], out int h) && int.TryParse(parts[1], out int m) &&
+                int.TryParse(parts[2], out int s) && int.TryParse(parts[3], out int ms))
+            {
+                long targetMs = ((h * 3600L + m * 60L + s) * 1000L) + ms;
+                SharedVideoPlaybackEngine.Instance.SeekRelativeMs(Math.Max(0, targetMs) - vm.VideoCurrentPlaybackMs);
+            }
+            win.Close();
+        };
+        await win.ShowDialog(owner);
+    }
+
+    private async Task ShowRenameVideoDialogAsync(SharedVideoPlayerViewModel vm)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        string? currentPath = (vm.CurrentPlaylistIndex >= 0 && vm.CurrentPlaylistIndex < vm.Playlist.Count)
+            ? vm.Playlist[vm.CurrentPlaylistIndex].FilePath
+            : null;
+        if (string.IsNullOrWhiteSpace(currentPath) || !System.IO.File.Exists(currentPath)) return;
+
+        var tb = new TextBox { Text = System.IO.Path.GetFileNameWithoutExtension(currentPath) };
+        var btnOk = new Button { Content = "Đổi tên (Rename)", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        var win = new Window
+        {
+            Title = "Đổi tên Video",
+            Width = 340,
+            Height = 130,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel { Margin = new Thickness(12), Spacing = 10, Children = { tb, btnOk } }
+        };
+        btnOk.Click += (_, _) =>
+        {
+            string newName = (tb.Text ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(newName))
+            {
+                string dir = System.IO.Path.GetDirectoryName(currentPath) ?? "";
+                string ext = System.IO.Path.GetExtension(currentPath);
+                string newPath = System.IO.Path.Combine(dir, newName + ext);
+                try
+                {
+                    if (!System.IO.File.Exists(newPath))
+                    {
+                        System.IO.File.Move(currentPath, newPath);
+                        if (vm.CurrentPlaylistIndex >= 0 && vm.CurrentPlaylistIndex < vm.Playlist.Count)
+                        {
+                            vm.Playlist[vm.CurrentPlaylistIndex].FilePath = newPath;
+                            vm.Playlist[vm.CurrentPlaylistIndex].Title = newName + ext;
+                        }
+                    }
+                }
+                catch { }
+            }
+            win.Close();
+        };
+        await win.ShowDialog(owner);
     }
 
     // --- Cử chỉ chạm / Vuốt trên khung Video chuẩn MX Player ---

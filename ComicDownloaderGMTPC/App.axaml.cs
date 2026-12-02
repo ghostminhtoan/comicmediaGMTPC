@@ -178,14 +178,17 @@ public partial class App : Application
                         mainWin.Show();
 
                         mainVm.SelectedRootTabIndex = 3; // Chuyển sang Tab Thư viện (Index 3: Thư viện)
-                        _ = Task.Run(async () =>
+                        mainWin.Opened += (_, _) =>
                         {
-                            await Task.Delay(150);
-                            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+                            _ = Task.Run(async () =>
                             {
-                                await mainVm.PlayVideoInPopupAsync(cleanPath, Path.GetFileName(cleanPath));
+                                await Task.Delay(350);
+                                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+                                {
+                                    await mainVm.PlayVideoInPopupAsync(cleanPath, Path.GetFileName(cleanPath));
+                                }, Avalonia.Threading.DispatcherPriority.Background);
                             });
-                        });
+                        };
                         base.OnFrameworkInitializationCompleted();
                         return;
                     }

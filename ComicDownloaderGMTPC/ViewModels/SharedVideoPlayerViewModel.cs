@@ -932,7 +932,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(VideoPlaybackSpeedText))]
     private double _videoPlaybackSpeed = 1.0;
 
-    public string VideoPlaybackSpeedText => $"{VideoPlaybackSpeed:0.0}x";
+    public string VideoPlaybackSpeedText => $"{VideoPlaybackSpeed:0.##}x";
 
     public string VideoPlayPauseIcon => IsVideoPlaying ? "⏸" : "▶";
 
@@ -1496,15 +1496,17 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
         double current = VideoPlaybackSpeed;
         double next = current switch
         {
-            0.5 => 1.0,
+            0.25 => 0.5,
+            0.5 => 0.75,
+            0.75 => 1.0,
             1.0 => 1.25,
             1.25 => 1.5,
             1.5 => 2.0,
-            _ => 1.0
+            _ => 0.25
         };
         VideoPlaybackSpeed = next;
         SharedVideoPlaybackEngine.Instance.SetPlaybackSpeed(next);
-        ShowVideoGestureHud("⏩", $"{next:0.0}x", next / 2.0, showProgress: false);
+        ShowVideoGestureHud("⏩", $"{next:0.##}x", next / 2.0, showProgress: false);
     }
 
     [RelayCommand]
