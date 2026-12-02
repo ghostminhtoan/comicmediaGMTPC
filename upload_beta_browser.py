@@ -57,8 +57,8 @@ RUNTIME_CANDIDATES = [
 RUNTIME_FILES = [p for p in RUNTIME_CANDIDATES if p.exists()]
 
 # Cau hinh giam sat toc do va retry
-MIN_UPLOAD_SPEED_MBPS = 10.0  # Nguong toc do toi thieu 10 Mbps (duoi 10 Mbps se tu dong huy va retry vo han)
-GRACE_PERIOD_SEC = 12         # Sau 12 giay neu upload beta speed duoi 10 Mbps thi tu dong retry vo han
+MIN_UPLOAD_SPEED_MBPS = 7.0  # Nguong toc do toi thieu 7 Mbps (peak < 7 Mbps sau 10s se tu dong huy va retry)
+GRACE_PERIOD_SEC = 10        # Sau 10 giay neu peak upload speed duoi 7 Mbps thi tu dong retry
 
 
 def disable_quick_edit_mode():
@@ -913,6 +913,7 @@ def perform_browser_upload(force_login=False, min_speed_mbps=0.0, max_wait_sec=9
 
                 start_time = time.time()
                 prev_loaded = 0
+                peak_mbps = 0.0
                 retry_needed = False
                 max_upload_wait = max_wait_sec  # Mac dinh 900s (15 phut)
 
@@ -924,10 +925,12 @@ def perform_browser_upload(force_login=False, min_speed_mbps=0.0, max_wait_sec=9
                     tracker = page.evaluate("() => window.__uploadTracker || {}")
                     total_loaded = tracker.get("totalLoaded", 0)
 
-                    # Tinh toan toc do trung binh va toc do tuc thoi
+                    # Tinh toan toc do trung binh, tuc thoi va peak
                     avg_mbps = (total_loaded * 8) / (elapsed * 1_000_000) if elapsed > 0 else 0.0
                     instant_delta = max(0, total_loaded - prev_loaded)
                     instant_mbps = (instant_delta * 8) / (1.0 * 1_000_000)
+                    if instant_mbps > peak_mbps:
+                        peak_mbps = instant_mbps
                     prev_loaded = total_loaded
 
                     loaded_mb = total_loaded / (1024 * 1024)
@@ -957,17 +960,17 @@ def perform_browser_upload(force_login=False, min_speed_mbps=0.0, max_wait_sec=9
                     btn_ready = update_btn.is_visible() and update_btn.is_enabled()
 
                     # In tien do ro rang tung giay
-                    status_desc = f"{loaded_mb:.1f}/{total_target_mb:.1f} MB ({pct:.1f}%) | TB: {avg_mbps:.1f} Mbps | Tuc thoi: {instant_mbps:.1f} Mbps | {elapsed:.1f}s"
+                    status_desc = f"{loaded_mb:.1f}/{total_target_mb:.1f} MB ({pct:.1f}%) | Peak: {peak_mbps:.1f} Mbps | TB: {avg_mbps:.1f} Mbps | Tuc thoi: {instant_mbps:.1f} Mbps | {elapsed:.1f}s"
                     print(f" [TIEN DO] {status_desc}")
 
-                    # 1. SPEED GUARD: Sau 12 giay neu upload speed duoi 10 Megabit -> Huy va retry vo han
+                    # 1. SPEED GUARD: Sau 10 giay neu peak upload speed duoi 7 Megabit -> Huy va retry vo han
                     effective_min_speed = min_speed_mbps if min_speed_mbps is not None and min_speed_mbps > 0 else MIN_UPLOAD_SPEED_MBPS
                     if elapsed >= GRACE_PERIOD_SEC:
                         is_stalled = (total_loaded == 0)
-                        is_below_threshold = (effective_min_speed > 0 and avg_mbps < effective_min_speed)
+                        is_below_threshold = (effective_min_speed > 0 and peak_mbps < effective_min_speed)
 
                         if is_stalled or is_below_threshold:
-                            print(f"\n[CANH BAO TOC DO] Sau {elapsed:.1f}s, toc do upload trung binh dat {avg_mbps:.2f} Mbps (< nguong yeu cau {effective_min_speed:.1f} Mbps)!")
+                            print(f"\n[CANH BAO TOC DO] Sau {elapsed:.1f}s, peak upload speed dat {peak_mbps:.2f} Mbps (< nguong yeu cau {effective_min_speed:.1f} Mbps)!")
                             print(f"[KILL & RETRY] Tu dong huy upload (window.stop) va retry vo han den khi toc do > {effective_min_speed:.1f} Mbps moi thoi (Chuyen sang Lan {attempt + 1})...")
                             try:
                                 page.evaluate("() => window.stop()")
@@ -1071,7 +1074,7 @@ if __name__ == "__main__":
     parser.add_argument("--login", action="store_true", help="Mo trinh duyet de dang nhap lai GitHub")
     parser.add_argument("--no-pause", action="store_true", help="Khong dung man hinh sau khi upload")
     parser.add_argument("--skip-pause", action="store_true", help="Khong dung man hinh sau khi upload")
-    parser.add_argument("--min-speed", "--min-speed-mbps", type=float, default=10.0, help="Nguong toc do toi thieu (Mbps), mac dinh 10.0 Mbps")
+    parser.add_argument("--min-speed", "--min-speed-mbps", type=float, default=7.0, help="Nguong peak toc do toi thieu (Mbps), mac dinh 7.0 Mbps")
     parser.add_argument("--max-wait", type=int, default=900, help="Thoi gian cho toi da (giay), mac dinh 900s")
     parser.add_argument("--reverse", "--reverse-to-backup", action="store_true", help="Reverse to backup: Khoi phuc ban backup tren Release Beta")
     parser.add_argument("--runtime-only", "--material-only", action="store_true", help="Chi upload runtime len release material")
