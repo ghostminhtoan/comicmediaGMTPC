@@ -2948,7 +2948,10 @@ public partial class MainViewModel : ViewModelBase
         UpdateLanguageStrings();
         SplashViewModel.ReportGlobalProgress(97, "Chuẩn bị giao diện ứng dụng...");
         AddLog("INFO", "Hệ thống Comic Downloader GMTPC Avalonia khởi chạy thành công (Hỗ trợ: Windows, Linux, Android).");
-        SoundNotificationService.Instance.PlaySound(SoundNotificationType.Startup);
+        if (!App.SuppressStartupSound)
+        {
+            SoundNotificationService.Instance.PlaySound(SoundNotificationType.Startup);
+        }
         _isAppFullyLoaded = true;
     }
 

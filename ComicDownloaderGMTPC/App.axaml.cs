@@ -61,6 +61,48 @@ public partial class App : Application
     }
 
     private static System.Threading.Mutex? _singleInstanceMutex;
+    public static bool SuppressStartupSound { get; set; } = false;
+
+    private static void SendPathToRunningInstance(string filePath)
+    {
+        try
+        {
+            using var client = new System.IO.Pipes.NamedPipeClientStream(".", "ComicDownloaderGMTPC_VideoPipe", System.IO.Pipes.PipeDirection.Out);
+            client.Connect(1500);
+            using var writer = new System.IO.StreamWriter(client) { AutoFlush = true };
+            writer.WriteLine(filePath);
+        }
+        catch { }
+    }
+
+    private static void StartSingleInstancePipeListener(MainViewModel mainVm)
+    {
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                try
+                {
+                    using var server = new System.IO.Pipes.NamedPipeServerStream("ComicDownloaderGMTPC_VideoPipe", System.IO.Pipes.PipeDirection.In);
+                    await server.WaitForConnectionAsync();
+                    using var reader = new System.IO.StreamReader(server);
+                    string? path = await reader.ReadLineAsync();
+                    if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                    {
+                        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+                        {
+                            BringExistingWindowToFront();
+                            await mainVm.PlayVideoInPopupAsync(path, Path.GetFileName(path));
+                        });
+                    }
+                }
+                catch
+                {
+                    await Task.Delay(300);
+                }
+            }
+        });
+    }
 
     public override void Initialize()
     {
@@ -166,9 +208,19 @@ public partial class App : Application
                 {
                     string cleanPath = candidate.Trim('\"', '\'');
 
-                    // 2.1. Nếu là tệp Video (.mkv, .mp4, .ts, .webm, .avi, .mov...): mở trực tiếp qua Popup Video Player chuẩn Dual Sort
+                    // 2.1. Nếu là tệp Video (.mkv, .mp4, .ts, .webm, .avi, .mov...):
                     if (LibraryScannerService.IsVideoFile(cleanPath) && File.Exists(cleanPath))
                     {
+                        bool isFirst = CheckOrCreateSingleInstanceMutex();
+                        if (!isFirst)
+                        {
+                            SendPathToRunningInstance(cleanPath);
+                            BringExistingWindowToFront();
+                            desktop.Shutdown(0);
+                            return;
+                        }
+
+                        SuppressStartupSound = true;
                         var mainVm = new MainViewModel();
                         var mainWin = new MainWindow
                         {
@@ -177,12 +229,13 @@ public partial class App : Application
                         desktop.MainWindow = mainWin;
                         mainWin.Show();
 
+                        StartSingleInstancePipeListener(mainVm);
                         mainVm.SelectedRootTabIndex = 3; // Chuyển sang Tab Thư viện (Index 3: Thư viện)
                         mainWin.Opened += (_, _) =>
                         {
                             _ = Task.Run(async () =>
                             {
-                                await Task.Delay(350);
+                                await Task.Delay(2000);
                                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
                                 {
                                     await mainVm.PlayVideoInPopupAsync(cleanPath, Path.GetFileName(cleanPath));
@@ -258,10 +311,12 @@ public partial class App : Application
 
             desktop.ShutdownRequested += (_, _) =>
             {
+                SuppressStartupSound = true;
                 try { _sharedMainViewModel?.FlushAutoSaveImmediately(); } catch { }
             };
             desktop.Exit += (_, _) =>
             {
+                SuppressStartupSound = true;
                 try { _sharedMainViewModel?.FlushAutoSaveImmediately(); } catch { }
                 try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
             };
