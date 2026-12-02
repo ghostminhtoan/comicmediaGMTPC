@@ -28,7 +28,11 @@ public partial class App : Application
             {
                 lock (_sharedVmLock)
                 {
-                    _sharedMainViewModel ??= new MainViewModel();
+                    if (_sharedMainViewModel == null)
+                    {
+                        _sharedMainViewModel = new MainViewModel();
+                        StartSingleInstancePipeListener(_sharedMainViewModel);
+                    }
                 }
             }
             return _sharedMainViewModel;
@@ -75,8 +79,12 @@ public partial class App : Application
         catch { }
     }
 
+    private static bool _pipeListenerStarted = false;
+
     private static void StartSingleInstancePipeListener(MainViewModel mainVm)
     {
+        if (_pipeListenerStarted) return;
+        _pipeListenerStarted = true;
         _ = Task.Run(async () =>
         {
             while (true)
