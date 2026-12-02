@@ -229,7 +229,7 @@ public partial class App : Application
                         }
 
                         SuppressStartupSound = true;
-                        var mainVm = new MainViewModel();
+                        var mainVm = SharedMainViewModel;
                         var mainWin = new MainWindow
                         {
                             DataContext = mainVm
@@ -237,19 +237,15 @@ public partial class App : Application
                         desktop.MainWindow = mainWin;
                         mainWin.Show();
 
-                        StartSingleInstancePipeListener(mainVm);
                         mainVm.SelectedRootTabIndex = 3; // Chuyển sang Tab Thư viện (Index 3: Thư viện)
-                        mainWin.Opened += (_, _) =>
+                        _ = Task.Run(async () =>
                         {
-                            _ = Task.Run(async () =>
+                            await Task.Delay(2000);
+                            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
                             {
-                                await Task.Delay(2000);
-                                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
-                                {
-                                    await mainVm.PlayVideoInPopupAsync(cleanPath, Path.GetFileName(cleanPath));
-                                }, Avalonia.Threading.DispatcherPriority.Background);
-                            });
-                        };
+                                await mainVm.PlayVideoInPopupAsync(cleanPath, Path.GetFileName(cleanPath));
+                            }, Avalonia.Threading.DispatcherPriority.Background);
+                        });
                         base.OnFrameworkInitializationCompleted();
                         return;
                     }
@@ -423,7 +419,9 @@ public partial class App : Application
     {
         try
         {
-            string appKey = "ComicDownloaderGMTPC_SingleInstance_" + Math.Abs(AppContext.BaseDirectory.ToLowerInvariant().GetHashCode()).ToString("X8");
+            // Lưu ý: Trong .NET Core/.NET 10, string.GetHashCode() thay đổi ngẫu nhiên theo từng process!
+            // Phải dùng tên Mutex cố định để đảm bảo Single-Instance hoạt động chính xác 100%.
+            const string appKey = @"Local\ComicDownloaderGMTPC_SingleInstance_Main";
             _singleInstanceMutex = new System.Threading.Mutex(true, appKey, out bool createdNew);
             return createdNew;
         }
