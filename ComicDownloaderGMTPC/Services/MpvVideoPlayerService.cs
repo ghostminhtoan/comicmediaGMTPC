@@ -628,7 +628,8 @@ public sealed class MpvVideoPlayerService : IDisposable
             if (OperatingSystem.IsAndroid())
             {
                 SafeSetOption("audio-device", "auto");
-                SafeSetOption("ao", "opensles,aaudio,audiotrack,null");
+                SafeSetOption("ao", "audiotrack,aaudio,opensles,null");
+                SafeSetOption("audio-buffer", "0.4");
                 SafeSetOption("audio-fallback-to-null", "yes");
             }
             else if (OperatingSystem.IsWindows())

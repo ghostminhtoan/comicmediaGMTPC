@@ -367,7 +367,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                         int maxDim;
                         if (OperatingSystem.IsAndroid())
                         {
-                            maxDim = _isGpuPowerSaverActive ? 1280 : 1920;
+                            maxDim = _isGpuPowerSaverActive ? 1280 : 1600;
                         }
                         else
                         {
