@@ -315,7 +315,7 @@ public partial class SharedVideoPlayerViewModel : ObservableObject
     private bool _isMoreMenuPopupOpen = false;
 
     public bool IsWindowsNativeD3d11 =>
-        OperatingSystem.IsWindows() &&
+        (OperatingSystem.IsWindows() || (OperatingSystem.IsAndroid() && SharedVideoPlaybackEngine.AndroidCreateNativeSurfaceHost != null)) &&
         !IsMoreMenuPopupOpen &&
         !IsPlaylistPopupOpen &&
         !IsBookmarkListPopupOpen;

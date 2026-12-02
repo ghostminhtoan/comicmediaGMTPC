@@ -551,12 +551,21 @@ public sealed class MpvVideoPlayerService : IDisposable
             CpuTopologyHelper.SetFullCpuAffinityForVideo();
 
             bool useNativeD3d11 = OperatingSystem.IsWindows() && nativeWindowHandle != IntPtr.Zero;
+            bool useNativeAndroid = OperatingSystem.IsAndroid() && nativeWindowHandle != IntPtr.Zero;
+            bool useNativeHost = useNativeD3d11 || useNativeAndroid;
             var mpv = new MpvContext();
             if (useNativeD3d11)
             {
                 mpv.SetOptionString("wid", nativeWindowHandle.ToInt64().ToString());
                 mpv.SetOptionString("vo", "gpu");
                 mpv.SetOptionString("gpu-api", "d3d11");
+            }
+            else if (useNativeAndroid)
+            {
+                mpv.SetOptionString("wid", nativeWindowHandle.ToInt64().ToString());
+                mpv.SetOptionString("vo", "gpu");
+                mpv.SetOptionString("gpu-context", "android");
+                mpv.SetOptionString("gpu-api", "opengl");
             }
             else
             {
@@ -662,7 +671,7 @@ public sealed class MpvVideoPlayerService : IDisposable
                 // [HW - Hardware Safe]: Giải mã phần cứng tiêu chuẩn an toàn (Ưu tiên auto-safe)
                 if (OperatingSystem.IsAndroid())
                 {
-                    SafeSetOption("hwdec", "mediacodec-copy,mediacodec,auto-safe,no");
+                    SafeSetOption("hwdec", useNativeAndroid ? "mediacodec,auto-safe,no" : "mediacodec-copy,mediacodec,auto-safe,no");
                     SafeSetOption("hwdec-codecs", "all");
                 }
                 else if (OperatingSystem.IsWindows())
@@ -726,9 +735,9 @@ public sealed class MpvVideoPlayerService : IDisposable
             bool isOpenGlActive = false;
             bool renderContextOk = false;
 
-            if (useNativeD3d11)
+            if (useNativeHost)
             {
-                // Native Direct3D 11 HWND: mpv tự quản lý SwapChain DirectX 11
+                // Native Direct3D 11 HWND / Android SurfaceView: mpv tự quản lý SwapChain/Surface
                 renderContextOk = true;
             }
             else if (useOpenGl && openGlGetProcAddress != null)
@@ -814,7 +823,7 @@ public sealed class MpvVideoPlayerService : IDisposable
             return new MpvVideoPlayerService(mpv, width, height, durationMs, resolvedDecoder)
             {
                 _isOpenGlActive = isOpenGlActive,
-                _isNativeWindowActive = useNativeD3d11
+                _isNativeWindowActive = useNativeHost
             };
         }
         catch

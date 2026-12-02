@@ -139,6 +139,7 @@ public class VideoPlayerActivity : AvaloniaActivity
         catch { }
 
         SharedVideoPlayerService.AndroidSetOrientationMode = ApplyOrientationMode;
+        AndroidMpvSurfaceHost.Register();
 
         // Đăng ký đồng bộ SystemBars (giờ, pin, wifi) chuẩn MX Player theo thanh công cụ
         SharedVideoPlayerViewModel.AndroidControlsVisibilityChanged = (showTools) =>
@@ -208,6 +209,7 @@ public class VideoPlayerActivity : AvaloniaActivity
         CpuTopologyHelper.SetFullCpuAffinityForVideo();
         AndroidStorageHelper.WakeUpStorage(this);
         SharedVideoPlayerService.AndroidSetOrientationMode = ApplyOrientationMode;
+        AndroidMpvSurfaceHost.Register();
 
         if (SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel != null &&
             !ReferenceEquals(_subscribedVm, SharedVideoPlayerService.Instance.ActiveExternalPlayerViewModel))

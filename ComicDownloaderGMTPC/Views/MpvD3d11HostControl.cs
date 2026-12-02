@@ -53,6 +53,14 @@ public sealed class MpvD3d11HostControl : NativeControlHost
                 return new PlatformHandle(_hwnd, "HWND");
             }
         }
+        else if (OperatingSystem.IsAndroid() && SharedVideoPlaybackEngine.AndroidCreateNativeSurfaceHost != null)
+        {
+            var androidHandle = SharedVideoPlaybackEngine.AndroidCreateNativeSurfaceHost(parent);
+            if (androidHandle != null)
+            {
+                return androidHandle;
+            }
+        }
         return base.CreateNativeControlCore(parent);
     }
 
@@ -63,6 +71,11 @@ public sealed class MpvD3d11HostControl : NativeControlHost
             SharedVideoPlaybackEngine.Instance.UnregisterNativeWindowHost();
             DestroyWindow(_hwnd);
             _hwnd = IntPtr.Zero;
+            return;
+        }
+        else if (OperatingSystem.IsAndroid() && SharedVideoPlaybackEngine.AndroidDestroyNativeSurfaceHost != null)
+        {
+            SharedVideoPlaybackEngine.AndroidDestroyNativeSurfaceHost(control);
             return;
         }
         base.DestroyNativeControlCore(control);

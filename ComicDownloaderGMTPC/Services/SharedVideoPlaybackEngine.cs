@@ -46,6 +46,9 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
     private Action? _glRequestRender;
     private IntPtr _nativeWindowHandle = IntPtr.Zero;
 
+    public static Func<Avalonia.Platform.IPlatformHandle, Avalonia.Platform.IPlatformHandle?>? AndroidCreateNativeSurfaceHost { get; set; }
+    public static Action<Avalonia.Platform.IPlatformHandle>? AndroidDestroyNativeSurfaceHost { get; set; }
+
     public bool IsOpenGlActive => _mpvPlayer?.IsOpenGlActive ?? false;
     public bool IsNativeWindowActive => _mpvPlayer?.IsNativeWindowActive ?? false;
 
@@ -329,8 +332,8 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                             }
                         };
 
-                    bool useNativeD3d11 = OperatingSystem.IsWindows() && _nativeWindowHandle != IntPtr.Zero;
-                    bool useGl = !useNativeD3d11 && _glGetProcAddress != null && _glRequestRender != null;
+                    bool useNativeHost = (OperatingSystem.IsWindows() || OperatingSystem.IsAndroid()) && _nativeWindowHandle != IntPtr.Zero;
+                    bool useGl = !useNativeHost && _glGetProcAddress != null && _glRequestRender != null;
                     Action? effectiveCallback = useGl ? _glRequestRender : onMpvFrameReady;
                     var mpv = MpvVideoPlayerService.Create(
                         videoPath,
@@ -341,7 +344,7 @@ public sealed class SharedVideoPlaybackEngine : IDisposable
                         _isSharpenFilterActive,
                         useOpenGl: useGl,
                         openGlGetProcAddress: _glGetProcAddress,
-                        nativeWindowHandle: useNativeD3d11 ? _nativeWindowHandle : IntPtr.Zero);
+                        nativeWindowHandle: useNativeHost ? _nativeWindowHandle : IntPtr.Zero);
                     if (mpv != null)
                     {
                         _resolvedDecoderMode = mpv.EffectiveDecoderMode;
