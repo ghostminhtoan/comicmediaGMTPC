@@ -10,11 +10,14 @@ import '../models/library_models.dart';
 import '../services/download_engine.dart';
 import '../services/library_scanner.dart';
 import '../services/library_store.dart';
+import '../services/scraper_service.dart';
 
 class AppController extends ChangeNotifier {
   final RustCoreBridge rust = RustCoreBridge();
   final DownloadEngine _downloadEngine = DownloadEngine();
   final LibraryScannerService _libraryScanner = LibraryScannerService();
+  final ScraperService _scraper = ScraperService();
+  final ScrollController queueScrollController = ScrollController();
 
   String _downloadRootDir = p.join(Directory.current.path, 'Downloads');
 
@@ -24,6 +27,40 @@ class AppController extends ChangeNotifier {
   int _sourcesSubTabIndex = 0;
   int _toolsSubTabIndex = 0;
   int _librarySubTabIndex = 0;
+
+  // Sidebar & Header state (giống Avalonia)
+  bool _showSidebar = true;
+  double _uiScale = 1.0;
+  String _saveMode = 'Truyện đơn';
+
+  // Tab Nguồn state (Lấy truyện hàng loạt)
+  String _selectedSourceId = 'truyenqq';
+  String _bulkCategoryUrl = 'https://truyenqqko.com/the-loai/action-26';
+  int _bulkFromPage = 1;
+  int _bulkToPage = 1;
+  bool _isBulkCrawling = false;
+  bool _cancelBulkCrawl = false;
+  String _bulkCrawlStatus = 'Sẵn sàng phân tích.';
+
+  // Tab Tải về — Cài đặt tải & Tùy chọn nâng cao (giống Avalonia)
+  bool _showAdvancedSettings = true;
+  String _globalSubfolder = '[default]';
+  int _concurrentComics = 2;
+  int _imageConnections = 3;
+  int _autoSplitBatch = 0;
+  bool _manualMode = true;
+  String _manualDownloadMode = 'Nhúng';
+  bool _autoStartDownload = false;
+  bool _autoRetry = true;
+  bool _addOrderPrefix = false;
+  int _orderPrefixStart = 1;
+  bool _bubbleMode = false;
+  bool _autoDeleteDone = false;
+  bool _processWhileDownloading = false;
+  bool _autoSliceLong = false;
+  String _queueSearchQuery = '';
+  String _queueViewMode = 'List + thumbnail column';
+  bool _popupPreviewEnabled = true;
 
   late final LibraryStoreService _libraryStore =
       LibraryStoreService(p.join(_downloadRootDir, '.gmtpc_meta'));
@@ -111,10 +148,47 @@ class AppController extends ChangeNotifier {
   double get readerAutoScrollSpeed => _readerAutoScrollSpeed;
   double get readerAutoScrollSize => _readerAutoScrollSize;
   double get readerAutoScrollOpacity => _readerAutoScrollOpacity;
-  List<ComicQueueItem> get queue => List.unmodifiable(_queue);
+  List<ComicQueueItem> get queue {
+    if (_queueSearchQuery.isEmpty) return List.unmodifiable(_queue);
+    final q = _queueSearchQuery.toLowerCase();
+    return _queue
+        .where((e) =>
+            e.title.toLowerCase().contains(q) ||
+            e.url.toLowerCase().contains(q) ||
+            e.subfolder.toLowerCase().contains(q))
+        .toList();
+  }
   List<LogEntry> get logs => List.unmodifiable(_logs);
   List<LibraryComic> get library => List.unmodifiable(_library);
   String get downloadRootDir => _downloadRootDir;
+
+  bool get showSidebar => _showSidebar;
+  double get uiScale => _uiScale;
+  String get saveMode => _saveMode;
+  String get selectedSourceId => _selectedSourceId;
+  String get bulkCategoryUrl => _bulkCategoryUrl;
+  int get bulkFromPage => _bulkFromPage;
+  int get bulkToPage => _bulkToPage;
+  bool get isBulkCrawling => _isBulkCrawling;
+  String get bulkCrawlStatus => _bulkCrawlStatus;
+  bool get showAdvancedSettings => _showAdvancedSettings;
+  String get globalSubfolder => _globalSubfolder;
+  int get concurrentComics => _concurrentComics;
+  int get imageConnections => _imageConnections;
+  int get autoSplitBatch => _autoSplitBatch;
+  bool get manualMode => _manualMode;
+  String get manualDownloadMode => _manualDownloadMode;
+  bool get autoStartDownload => _autoStartDownload;
+  bool get autoRetry => _autoRetry;
+  bool get addOrderPrefix => _addOrderPrefix;
+  int get orderPrefixStart => _orderPrefixStart;
+  bool get bubbleMode => _bubbleMode;
+  bool get autoDeleteDone => _autoDeleteDone;
+  bool get processWhileDownloading => _processWhileDownloading;
+  bool get autoSliceLong => _autoSliceLong;
+  String get queueSearchQuery => _queueSearchQuery;
+  String get queueViewMode => _queueViewMode;
+  bool get popupPreviewEnabled => _popupPreviewEnabled;
 
   void toggleLanguage() {
     _language = _language == AppLanguage.vi ? AppLanguage.en : AppLanguage.vi;
@@ -270,17 +344,293 @@ class AppController extends ChangeNotifier {
     final slug = (uri != null && uri.pathSegments.isNotEmpty)
         ? uri.pathSegments.lastWhere((e) => e.isNotEmpty, orElse: () => domain)
         : trimmed;
-    _queue.add(
-      ComicQueueItem(
-        id: '${DateTime.now().microsecondsSinceEpoch}',
-        title: slug,
-        url: trimmed,
-        sourceDomain: domain,
-        totalChapters: 120,
-      ),
+    final item = ComicQueueItem(
+      id: '${DateTime.now().microsecondsSinceEpoch}',
+      title: slug,
+      url: trimmed,
+      sourceDomain: domain,
+      subfolder: _globalSubfolder.isEmpty ? '[default]' : _globalSubfolder,
+      detailProgressText: 'Đang lấy thông tin...',
     );
+    _queue.add(item);
     addLog('INFO', 'Đã thêm vào hàng chờ [$domain]: $trimmed');
     notifyListeners();
+    _fetchMetadataForItem(item);
+  }
+
+  Future<void> _fetchMetadataForItem(ComicQueueItem item) async {
+    try {
+      final info = await _scraper.fetchComicInfo(item.url, item.sourceDomain);
+      if (info.title.isNotEmpty) {
+        item.rawTitle = info.title;
+        item.title = info.title;
+      }
+      if (info.coverUrl.isNotEmpty) item.coverUrl = info.coverUrl;
+      item.totalChapters = info.chapters.length;
+      if (info.chapters.isNotEmpty) {
+        item.latestChapterText = info.chapters.last.title;
+      }
+      item.detailProgressText =
+          item.totalChapters > 0 ? 'Đủ ${item.totalChapters} chap • Sẵn sàng' : 'Sẵn sàng';
+      notifyListeners();
+    } catch (e) {
+      item.detailProgressText = 'Chờ tải ($e)';
+      notifyListeners();
+    }
+  }
+
+  void toggleSidebar() {
+    _showSidebar = !_showSidebar;
+    notifyListeners();
+  }
+
+  void changeUiScale(double delta) {
+    _uiScale = (_uiScale + delta).clamp(0.8, 1.3);
+    notifyListeners();
+  }
+
+  void setSaveMode(String mode) {
+    _saveMode = mode;
+    notifyListeners();
+  }
+
+  void selectSourceSite(SourceSite site) {
+    _selectedSourceId = site.id;
+    if (site.defaultCategoryUrl.isNotEmpty) {
+      _bulkCategoryUrl = site.defaultCategoryUrl;
+    }
+    notifyListeners();
+  }
+
+  void setBulkCategoryUrl(String url) {
+    _bulkCategoryUrl = url.trim();
+    notifyListeners();
+  }
+
+  void setBulkPageRange({int? fromPage, int? toPage}) {
+    if (fromPage != null) _bulkFromPage = fromPage.clamp(1, 999);
+    if (toPage != null) _bulkToPage = toPage.clamp(1, 999);
+    notifyListeners();
+  }
+
+  Future<void> startBulkCrawl({required bool append}) async {
+    if (_isBulkCrawling || _bulkCategoryUrl.isEmpty) return;
+    _isBulkCrawling = true;
+    _cancelBulkCrawl = false;
+    if (!append) _queue.clear();
+    _bulkCrawlStatus = 'Đang phân tích & cào danh sách truyện...';
+    notifyListeners();
+
+    var added = 0;
+    try {
+      for (var page = _bulkFromPage; page <= _bulkToPage; page++) {
+        if (_cancelBulkCrawl) break;
+        _bulkCrawlStatus = 'Đang cào trang $page/$_bulkToPage...';
+        notifyListeners();
+        final links = await _scraper.fetchCategoryComicLinks(_bulkCategoryUrl, page);
+        for (final link in links) {
+          if (_cancelBulkCrawl) break;
+          if (_queue.any((q) => q.url == link)) continue;
+          addUrlToQueue(link);
+          added++;
+        }
+      }
+      _bulkCrawlStatus = 'Hoàn tất cào: đã thêm $added truyện vào Hàng Chờ.';
+    } catch (e) {
+      _bulkCrawlStatus = 'Lỗi cào hàng loạt: $e';
+    } finally {
+      _isBulkCrawling = false;
+      notifyListeners();
+    }
+  }
+
+  void stopBulkCrawl() {
+    _cancelBulkCrawl = true;
+    _bulkCrawlStatus = 'Đã dừng cào hàng loạt.';
+    notifyListeners();
+  }
+
+  void toggleAdvancedSettings() {
+    _showAdvancedSettings = !_showAdvancedSettings;
+    notifyListeners();
+  }
+
+  void setDownloadRootDir(String path) {
+    if (path.trim().isEmpty) return;
+    _downloadRootDir = path.trim();
+    notifyListeners();
+  }
+
+  void setGlobalSubfolder(String sub) {
+    _globalSubfolder = sub.trim().isEmpty ? '[default]' : sub.trim();
+    notifyListeners();
+  }
+
+  void applySubfolderToNew() {
+    for (final item in _queue) {
+      if (!item.isSubfolderLocked && item.status == DownloadStatus.queued) {
+        item.subfolder = _globalSubfolder;
+      }
+    }
+    notifyListeners();
+  }
+
+  void applySubfolderAllAndLock() {
+    for (final item in _queue) {
+      item.subfolder = _globalSubfolder;
+      item.isSubfolderLocked = true;
+    }
+    notifyListeners();
+  }
+
+  void setConcurrentComics(int delta) {
+    _concurrentComics = (_concurrentComics + delta).clamp(1, 8);
+    notifyListeners();
+  }
+
+  void setImageConnections(int delta) {
+    _imageConnections = (_imageConnections + delta).clamp(1, 16);
+    notifyListeners();
+  }
+
+  void setAutoSplitBatch(int value) {
+    _autoSplitBatch = value;
+    notifyListeners();
+  }
+
+  void toggleManualMode(bool v) {
+    _manualMode = v;
+    notifyListeners();
+  }
+
+  void setManualDownloadMode(String mode) {
+    _manualDownloadMode = mode;
+    notifyListeners();
+  }
+
+  void toggleAutoStart(bool v) {
+    _autoStartDownload = v;
+    notifyListeners();
+  }
+
+  void toggleAutoRetry(bool v) {
+    _autoRetry = v;
+    notifyListeners();
+  }
+
+  void toggleOrderPrefix(bool v) {
+    _addOrderPrefix = v;
+    notifyListeners();
+  }
+
+  void setOrderPrefixStart(int delta) {
+    _orderPrefixStart = (_orderPrefixStart + delta).clamp(1, 9999);
+    notifyListeners();
+  }
+
+  void clearOrderPrefix() {
+    _addOrderPrefix = false;
+    for (final item in _queue) {
+      if (item.hasOrderPrefixApplied) {
+        item.title = item.rawTitle;
+        item.hasOrderPrefixApplied = false;
+        item.appliedOrderNumber = 0;
+      }
+    }
+    notifyListeners();
+  }
+
+  void toggleBubbleMode(bool v) {
+    _bubbleMode = v;
+    notifyListeners();
+  }
+
+  void toggleAutoDeleteDone(bool v) {
+    _autoDeleteDone = v;
+    notifyListeners();
+  }
+
+  void toggleProcessWhileDownloading(bool v) {
+    _processWhileDownloading = v;
+    notifyListeners();
+  }
+
+  void toggleAutoSliceLong(bool v) {
+    _autoSliceLong = v;
+    notifyListeners();
+  }
+
+  void setQueueSearchQuery(String q) {
+    _queueSearchQuery = q.trim();
+    notifyListeners();
+  }
+
+  void setQueueViewMode(String mode) {
+    _queueViewMode = mode;
+    notifyListeners();
+  }
+
+  void togglePopupPreview() {
+    _popupPreviewEnabled = !_popupPreviewEnabled;
+    notifyListeners();
+  }
+
+  void sortQueueByName() {
+    _queue.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    notifyListeners();
+  }
+
+  void clearQueue() {
+    _queue.clear();
+    addLog('INFO', 'Đã xóa sạch hàng chờ');
+    notifyListeners();
+  }
+
+  void retryErrorItems() {
+    for (final item in _queue) {
+      if (item.status == DownloadStatus.error || item.status == DownloadStatus.paused) {
+        item.status = DownloadStatus.queued;
+        item.errorMessage = null;
+      }
+    }
+    setDownloading(true);
+  }
+
+  void removeQueueItem(String id) {
+    _queue.removeWhere((e) => e.id == id);
+    notifyListeners();
+  }
+
+  void moveQueueItem(String id, int delta) {
+    final idx = _queue.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    final next = (idx + delta).clamp(0, _queue.length - 1);
+    if (next == idx) return;
+    final item = _queue.removeAt(idx);
+    _queue.insert(next, item);
+    notifyListeners();
+  }
+
+  Future<void> saveAutosaveNow() async {
+    await _downloadEngine.saveAutosaveQueue(_downloadRootDir, _queue);
+    addLog('INFO', 'Đã sao lưu autosave.md vào $_downloadRootDir');
+    notifyListeners();
+  }
+
+  void scrollQueueToTop() {
+    if (queueScrollController.hasClients) {
+      queueScrollController.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    }
+  }
+
+  void scrollQueueToBottom() {
+    if (queueScrollController.hasClients) {
+      queueScrollController.animateTo(
+        queueScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   void toggleQueueCheck(String id, bool checked) {
@@ -341,7 +691,9 @@ class AppController extends ChangeNotifier {
         .runQueue(
       items: _queue,
       outputRootDir: _downloadRootDir,
-      maxThreads: _cpuThreads,
+      maxThreads: _imageConnections,
+      addOrderPrefix: _addOrderPrefix,
+      orderPrefixStart: _orderPrefixStart,
       onLog: (lvl, msg) {
         addLog(lvl, msg);
         notifyListeners();

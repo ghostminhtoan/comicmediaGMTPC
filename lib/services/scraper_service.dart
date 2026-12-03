@@ -15,11 +15,13 @@ class ScrapedChapter {
 
 class ScrapedComic {
   final String title;
+  final String coverUrl;
   final String sourceDomain;
   final List<ScrapedChapter> chapters;
 
   const ScrapedComic({
     required this.title,
+    this.coverUrl = '',
     required this.sourceDomain,
     required this.chapters,
   });
@@ -28,29 +30,139 @@ class ScrapedComic {
 class ScraperService {
   final HttpClient _client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 15)
-    ..userAgent = 'ComicMediaGMTPC/2.0 (Flutter; RustCore)';
+    ..userAgent =
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-  Future<String> _getText(String url) async {
-    final req = await _client.getUrl(Uri.parse(url));
+  static String getServerFolderName(String domain, String url) {
+    final key = '${domain.toLowerCase()} ${url.toLowerCase()}';
+    if (key.contains('truyenqq')) return 'truyenqq';
+    if (key.contains('nettruyenviet10')) return 'nettruyenviet10';
+    if (key.contains('nettruyen')) return 'nettruyen';
+    if (key.contains('loppytoonn') || key.contains('loppy')) return 'loppytoonn';
+    if (key.contains('daomeoden')) return 'daomeoden';
+    if (key.contains('moetruyen')) return 'moetruyen';
+    if (key.contains('cuutruyen')) return 'cuutruyen';
+    if (key.contains('damconuong') || key.contains('mbpro')) return 'damconuong';
+    if (key.contains('mangadex')) return 'mangadex';
+    if (key.contains('suicaodex')) return 'suicaodex';
+    if (key.contains('sayhentai') || key.contains('truyengg')) return 'sayhentai';
+    if (key.contains('vi-hentai') || key.contains('vihentai')) return 'vi-hentai';
+    if (key.contains('hentaiforce')) return 'hentaiforce';
+    if (key.contains('hentai2read')) return 'hentai2read';
+    if (key.contains('hitomi')) return 'hitomi';
+    if (key.contains('rule34')) return 'rule34';
+    if (key.contains('e-hentai') || key.contains('exhentai')) return 'e-hentai';
+    if (key.contains('thuviensach')) return 'thuviensach';
+    if (key.contains('comix')) return 'comix.to';
+    final uri = Uri.tryParse(url);
+    if (uri != null && uri.host.isNotEmpty) {
+      final host = uri.host.toLowerCase().replaceFirst('www.', '');
+      return host.split('.').first;
+    }
+    return 'unknown';
+  }
+
+  Future<String> _getText(String url, {String? referer}) async {
+    final uri = Uri.parse(url);
+    final req = await _client.getUrl(uri);
     req.headers.set(HttpHeaders.acceptHeader, 'application/json, text/html, */*');
+    if (referer != null) req.headers.set(HttpHeaders.refererHeader, referer);
     final resp = await req.close();
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw HttpException('HTTP ${resp.statusCode}', uri: Uri.parse(url));
+      throw HttpException('HTTP ${resp.statusCode}', uri: uri);
     }
-    return utf8.decode(await resp.fold<List<int>>([], (a, b) => a..addAll(b)), allowMalformed: true);
+    final bytes = await resp.fold<List<int>>([], (a, b) => a..addAll(b));
+    return utf8.decode(bytes, allowMalformed: true);
   }
 
   Future<ScrapedComic> fetchComicInfo(String url, String domain) async {
-    if (domain == 'mangadex.org') {
+    final lower = '${domain.toLowerCase()} ${url.toLowerCase()}';
+    if (lower.contains('mangadex')) {
       return _fetchMangaDex(url);
     }
+    if (lower.contains('truyenqq')) {
+      return _fetchTruyenQQ(url);
+    }
     return _fetchGenericHtml(url, domain);
+  }
+
+  Future<ScrapedComic> _fetchTruyenQQ(String url) async {
+    final html = await _getText(url, referer: url);
+    final baseUri = Uri.parse(url);
+
+    // 1. Title theo chuẩn Avalonia: <h1 itemprop="name">...</h1> hoặc <meta itemprop="name" content="...">
+    String title = '';
+    final h1Match = RegExp(
+      r'''<h1[^>]*itemprop=["']name["'][^>]*>(.*?)</h1>''',
+      caseSensitive: false,
+      dotAll: true,
+    ).firstMatch(html);
+    if (h1Match != null) {
+      title = h1Match.group(1)!.replaceAll(RegExp(r'<[^>]+>'), '').trim();
+    }
+    if (title.isEmpty) {
+      final metaName = RegExp(
+        r'''<meta[^>]+itemprop=["']name["'][^>]+content=["']([^"']+)["']''',
+        caseSensitive: false,
+      ).firstMatch(html);
+      title = metaName?.group(1)?.trim() ?? '';
+    }
+    if (title.isEmpty) {
+      final tMatch = RegExp(r'<title[^>]*>(.*?)</title>', caseSensitive: false, dotAll: true).firstMatch(html);
+      title = (tMatch?.group(1) ?? 'TruyenQQ Comic')
+          .replaceAll(RegExp(r'^Truyện\s+', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\s*Chương Mới Nhất.*$', caseSensitive: false), '')
+          .trim();
+    }
+
+    // 2. Cover thumbnail
+    String coverUrl = '';
+    final coverMatch = RegExp(
+      r'''<meta[^>]+(?:itemprop=["']image["']|property=["']og:image["'])[^>]+content=["']([^"']+)["']''',
+      caseSensitive: false,
+    ).firstMatch(html);
+    if (coverMatch != null) {
+      coverUrl = baseUri.resolve(coverMatch.group(1)!.trim()).toString();
+    }
+
+    // 3. Chapters từ <div class="works-chapter-item">...<a href="...">Chương X</a>
+    final chapterMatches = RegExp(
+      r'''<div[^>]*class=["'][^"']*works-chapter-item[^"']*["'][^>]*>.*?<a[^>]+href=["']([^"']+)["'][^>]*>(.*?)</a>''',
+      caseSensitive: false,
+      dotAll: true,
+    ).allMatches(html);
+
+    final seen = <String>{};
+    final chapters = <ScrapedChapter>[];
+    for (final m in chapterMatches) {
+      final href = m.group(1)?.trim() ?? '';
+      final rawName = (m.group(2) ?? '').replaceAll(RegExp(r'<[^>]+>'), '').trim();
+      if (href.isEmpty) continue;
+      final fullUrl = baseUri.resolve(href).toString();
+      if (seen.add(fullUrl)) {
+        final numMatch = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(rawName);
+        chapters.add(ScrapedChapter(
+          number: numMatch?.group(1) ?? '${chapters.length + 1}',
+          title: rawName.isEmpty ? 'Chương ${chapters.length + 1}' : rawName,
+          url: fullUrl,
+        ));
+      }
+    }
+
+    // TruyenQQ liệt kê chương mới nhất ở trên cùng -> đảo ngược để tải từ Chương 1 -> Chương mới nhất
+    final ordered = chapters.reversed.toList();
+    return ScrapedComic(
+      title: title,
+      coverUrl: coverUrl,
+      sourceDomain: 'truyenqq',
+      chapters: ordered,
+    );
   }
 
   Future<ScrapedComic> _fetchMangaDex(String url) async {
     final match = RegExp(r'mangadex\.org/title/([0-9a-fA-F-]+)').firstMatch(url);
     if (match == null) {
-      return ScrapedComic(title: 'MangaDex Comic', sourceDomain: 'mangadex.org', chapters: const []);
+      return const ScrapedComic(title: 'MangaDex Comic', sourceDomain: 'mangadex.org', chapters: []);
     }
     final mangaId = match.group(1)!;
     final metaJson = jsonDecode(await _getText('https://api.mangadex.org/manga/$mangaId')) as Map<String, dynamic>;
@@ -115,19 +227,39 @@ class ScraperService {
       return files.map((f) => '$baseUrl/data/$hash/$f').toList();
     }
 
-    final html = await _getText(chapterUrl);
+    final html = await _getText(chapterUrl, referer: chapterUrl);
     final baseUri = Uri.parse(chapterUrl);
-    final imgMatches = RegExp(
-      r'''(?:src|data-src|data-original)=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']''',
+
+    // Strip comment_list để không lấy ảnh avatar/meme trong bình luận (giống Avalonia StripCommentElements)
+    final cleanHtml = html.replaceAll(
+      RegExp(r'<div[^>]*id=["\x27]comment_list["\x27][^>]*>.*$', caseSensitive: false, dotAll: true),
+      '',
+    );
+
+    // TruyenQQ / Manga chuẩn: <div id="page_X" class="page-chapter"><img .../></div>
+    final pageBlocks = RegExp(
+      r'''<div[^>]+id=["']page_\d+["'][^>]*class=["'][^"']*page-chapter[^"']*["'][^>]*>.*?</div>''',
       caseSensitive: false,
-    ).allMatches(html);
+      dotAll: true,
+    ).allMatches(cleanHtml);
+
+    final scope = pageBlocks.isNotEmpty
+        ? pageBlocks.map((m) => m.group(0)!).join('\n')
+        : cleanHtml;
+
+    final imgMatches = RegExp(
+      r'''(?:data-original|data-src|src)=["']([^"']+\.(?:jpg|jpeg|png|webp|gif)[^"']*)["']''',
+      caseSensitive: false,
+    ).allMatches(scope);
 
     final seen = <String>{};
     final urls = <String>[];
     for (final m in imgMatches) {
       final raw = m.group(1);
       if (raw == null || raw.isEmpty) continue;
-      final resolved = baseUri.resolve(raw).toString();
+      final lower = raw.toLowerCase();
+      if (lower.contains('logo') || lower.contains('avatar') || lower.contains('icon')) continue;
+      final resolved = baseUri.resolve(raw.trim()).toString();
       if (seen.add(resolved)) {
         urls.add(resolved);
       }
@@ -135,14 +267,40 @@ class ScraperService {
     return urls;
   }
 
+  Future<List<String>> fetchCategoryComicLinks(String categoryUrl, int page) async {
+    final target = page <= 1
+        ? categoryUrl
+        : (categoryUrl.contains('?') ? '$categoryUrl&page=$page' : '$categoryUrl/trang-$page.html');
+    final html = await _getText(target, referer: categoryUrl);
+    final baseUri = Uri.parse(categoryUrl);
+
+    final matches = RegExp(
+      r'''href=["']([^"']*(?:/truyen-tranh/|/manga/|/comic/|/title/|/g/)[^"']*)["']''',
+      caseSensitive: false,
+    ).allMatches(html);
+
+    final seen = <String>{};
+    final links = <String>[];
+    for (final m in matches) {
+      final href = m.group(1)?.trim() ?? '';
+      if (href.isEmpty || href.contains('-chap-') || href.contains('/chapter/')) continue;
+      final resolved = baseUri.resolve(href).toString();
+      if (seen.add(resolved)) {
+        links.add(resolved);
+      }
+    }
+    return links;
+  }
+
   Future<void> downloadBinaryAtomic(String url, String destPath, {String? referer}) async {
-    final req = await _client.getUrl(Uri.parse(url));
+    final uri = Uri.parse(url);
+    final req = await _client.getUrl(uri);
     if (referer != null && referer.startsWith('http')) {
       req.headers.set(HttpHeaders.refererHeader, referer);
     }
     final resp = await req.close();
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw HttpException('HTTP ${resp.statusCode}', uri: Uri.parse(url));
+      throw HttpException('HTTP ${resp.statusCode}', uri: uri);
     }
 
     final destFile = File(destPath);
