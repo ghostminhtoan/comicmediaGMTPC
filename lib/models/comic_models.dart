@@ -4,6 +4,7 @@ enum SourceCategory { manga, english, hentai, novel }
 
 class ComicQueueItem {
   final String id;
+  final int addedOrder;
   String title;
   String rawTitle;
   final String url;
@@ -24,6 +25,7 @@ class ComicQueueItem {
 
   ComicQueueItem({
     required this.id,
+    this.addedOrder = 0,
     required this.title,
     String? rawTitle,
     required this.url,

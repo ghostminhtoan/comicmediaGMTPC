@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import '../../core/theme.dart';
 import '../../models/comic_models.dart';
 import '../../state/app_controller.dart';
+import '../widgets/comic_reader_page.dart';
+import '../widgets/queue_context_menu.dart';
 
 class DownloadTab extends StatefulWidget {
   final AppController controller;
@@ -407,6 +409,41 @@ class _DownloadTabState extends State<DownloadTab> {
                   ),
                   OutlinedButton(onPressed: c.reverseQueue, child: const Text('🔃 Đảo ngược', style: TextStyle(fontSize: 11))),
                   OutlinedButton(onPressed: c.applySubfolderAllAndLock, child: const Text('🔒 Khóa Subfolder', style: TextStyle(fontSize: 11))),
+                  // VIEW MODE: List + thumbnail / Mobile Name Card / Grid
+                  DropdownButton<String>(
+                    value: c.queueViewMode,
+                    isDense: true,
+                    items: const [
+                      DropdownMenuItem(value: 'List + thumbnail column', child: Text('VIEW: List + Thumb', style: TextStyle(fontSize: 11))),
+                      DropdownMenuItem(value: 'Mobile Name Card', child: Text('VIEW: Mobile Name Card', style: TextStyle(fontSize: 11))),
+                      DropdownMenuItem(value: 'Grid', child: Text('VIEW: Grid', style: TextStyle(fontSize: 11))),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) c.setQueueViewMode(v);
+                    },
+                  ),
+                  FilledButton.tonal(
+                    onPressed: () => c.setQueueViewMode(c.queueViewMode == 'Grid' ? 'List + thumbnail column' : 'Grid'),
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
+                    child: const Text('⊞ Lưới', style: TextStyle(fontSize: 11)),
+                  ),
+                  for (final cols in [2, 3, 4])
+                    InkWell(
+                      onTap: () => c.setGridColumns(cols),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: c.queueViewMode == 'Grid' && c.gridColumns == cols
+                              ? AppColors.accent.withValues(alpha: 0.25)
+                              : AppColors.bgDeep,
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: c.queueViewMode == 'Grid' && c.gridColumns == cols ? AppColors.accent : AppColors.border,
+                          ),
+                        ),
+                        child: Text('$cols', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
                   OutlinedButton(
                     onPressed: c.togglePopupPreview,
                     child: Text('POPUP PREVIEW: ${c.popupPreviewEnabled ? "BẬT" : "TẮT"}', style: const TextStyle(fontSize: 10.5)),
@@ -427,87 +464,292 @@ class _DownloadTabState extends State<DownloadTab> {
               ),
             ),
           )
+        else if (c.queueViewMode == 'Grid')
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(8),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: c.gridColumns,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 0.68,
+            ),
+            itemCount: c.queue.length,
+            itemBuilder: (_, idx) => _buildGridCard(context, c, c.queue[idx], idx + 1),
+          )
+        else if (c.queueViewMode == 'Mobile Name Card')
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(8),
+            itemCount: c.queue.length,
+            itemBuilder: (_, idx) => _buildMobileNameCard(context, c, c.queue[idx], idx + 1),
+          )
         else
           ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             padding: const EdgeInsets.all(8),
             itemCount: c.queue.length,
-            itemBuilder: (_, idx) => _buildQueueCard(c, c.queue[idx], idx + 1),
+            itemBuilder: (_, idx) => _buildQueueCard(context, c, c.queue[idx], idx + 1),
           ),
       ],
     );
   }
 
-  Widget _buildQueueCard(AppController c, ComicQueueItem item, int rowNum) {
+  Widget _buildQueueCard(BuildContext context, AppController c, ComicQueueItem item, int rowNum) {
     final pct = (item.progress * 100).toStringAsFixed(1);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 6),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (item.coverUrl.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Image.network(
-                  item.coverUrl,
-                  width: 52,
-                  height: 70,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => _placeholderCover(),
+    return GestureDetector(
+      onSecondaryTapDown: (d) => showComicContextMenu(context, c, item, d.globalPosition),
+      onLongPressStart: (d) => showComicContextMenu(context, c, item, d.globalPosition),
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 6),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _coverThumbnailWithPreview(context, c, item, width: 52, height: 70),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: item.isChecked,
+                          onChanged: (v) => c.toggleQueueCheck(item.id, v ?? false),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        Text('#$rowNum ', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                          ),
+                        ),
+                        _statusBadge(item.status),
+                      ],
+                    ),
+                    Text(
+                      '${item.sourceDomain} • ${item.subfolder}${item.isSubfolderLocked ? " 🔒" : ""} • ${item.totalChapters} chap'
+                      '${item.latestChapterText.isNotEmpty ? " • Mới nhất: ${item.latestChapterText}" : ""}',
+                      style: const TextStyle(fontSize: 11, color: AppColors.accent),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${item.detailProgressText} • $pct%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: AppColors.success),
+                    ),
+                    const SizedBox(height: 4),
+                    LinearProgressIndicator(value: item.progress, minHeight: 4),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        _iconMiniBtn(Icons.arrow_upward, () => c.moveQueueItem(item.id, -1)),
+                        _iconMiniBtn(Icons.arrow_downward, () => c.moveQueueItem(item.id, 1)),
+                        _iconMiniBtn(Icons.menu_book, () {
+                          Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => ComicReaderPage(
+                              controller: c,
+                              comicTitle: item.title,
+                              folderPath: c.getComicFolderPath(item),
+                            ),
+                          ));
+                        }),
+                        Builder(
+                          builder: (btnCtx) => _iconMiniBtn(Icons.more_vert, () {
+                            final box = btnCtx.findRenderObject() as RenderBox;
+                            final pos = box.localToGlobal(Offset.zero);
+                            showComicContextMenu(context, c, item, pos);
+                          }),
+                        ),
+                        _iconMiniBtn(Icons.close, () => c.removeQueueItem(item.id), color: AppColors.danger),
+                      ],
+                    ),
+                  ],
                 ),
-              )
-            else
-              _placeholderCover(),
-            const SizedBox(width: 8),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileNameCard(BuildContext context, AppController c, ComicQueueItem item, int rowNum) {
+    final pct = (item.progress * 100).toStringAsFixed(1);
+    return GestureDetector(
+      onSecondaryTapDown: (d) => showComicContextMenu(context, c, item, d.globalPosition),
+      onLongPressStart: (d) => showComicContextMenu(context, c, item, d.globalPosition),
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _coverThumbnailWithPreview(context, c, item, width: 62, height: 84),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Checkbox(
+                              value: item.isChecked,
+                              onChanged: (v) => c.toggleQueueCheck(item.id, v ?? false),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            Text('#$rowNum', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textMuted)),
+                            const Spacer(),
+                            _statusBadge(item.status),
+                          ],
+                        ),
+                        Text(
+                          item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            _miniPill(item.sourceDomain, AppColors.accent),
+                            _miniPill('${item.subfolder}${item.isSubfolderLocked ? " 🔒" : ""}', AppColors.warning),
+                            _miniPill('${item.totalChapters} chap', AppColors.success),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: item.progress, minHeight: 5),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${item.detailProgressText} • $pct%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.success),
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => ComicReaderPage(
+                          controller: c,
+                          comicTitle: item.title,
+                          folderPath: c.getComicFolderPath(item),
+                        ),
+                      ));
+                    },
+                    icon: const Icon(Icons.menu_book, size: 15),
+                    label: const Text('Đọc', style: TextStyle(fontSize: 11)),
+                  ),
+                  const SizedBox(width: 6),
+                  Builder(
+                    builder: (btnCtx) => IconButton(
+                      icon: const Icon(Icons.more_vert, color: AppColors.accent),
+                      onPressed: () {
+                        final box = btnCtx.findRenderObject() as RenderBox;
+                        showComicContextMenu(context, c, item, box.localToGlobal(Offset.zero));
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGridCard(BuildContext context, AppController c, ComicQueueItem item, int rowNum) {
+    final pct = (item.progress * 100).toStringAsFixed(0);
+    return GestureDetector(
+      onSecondaryTapDown: (d) => showComicContextMenu(context, c, item, d.globalPosition),
+      onLongPressStart: (d) => showComicContextMenu(context, c, item, d.globalPosition),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _coverThumbnailWithPreview(context, c, item, width: double.infinity, height: double.infinity),
+                  Positioned(
+                    top: 4,
+                    left: 4,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Checkbox(
+                            value: item.isChecked,
+                            onChanged: (v) => c.toggleQueueCheck(item.id, v ?? false),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Text('#$rowNum', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: _statusBadge(item.status),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: item.isChecked,
-                        onChanged: (v) => c.toggleQueueCheck(item.id, v ?? false),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      Text('#$rowNum ', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                      Expanded(
-                        child: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                        ),
-                      ),
-                      _statusBadge(item.status),
-                    ],
-                  ),
                   Text(
-                    '${item.sourceDomain} • ${item.subfolder} • ${item.totalChapters} chap'
-                    '${item.latestChapterText.isNotEmpty ? " • Mới nhất: ${item.latestChapterText}" : ""}',
-                    style: const TextStyle(fontSize: 11, color: AppColors.accent),
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
-                    '${item.detailProgressText} • $pct%',
+                    '${item.sourceDomain} • ${item.totalChapters} chap • $pct%',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: AppColors.success),
+                    style: const TextStyle(fontSize: 10.5, color: AppColors.accent),
                   ),
                   const SizedBox(height: 4),
-                  LinearProgressIndicator(value: item.progress, minHeight: 4),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      _iconMiniBtn(Icons.arrow_upward, () => c.moveQueueItem(item.id, -1)),
-                      _iconMiniBtn(Icons.arrow_downward, () => c.moveQueueItem(item.id, 1)),
-                      _iconMiniBtn(Icons.close, () => c.removeQueueItem(item.id), color: AppColors.danger),
-                    ],
-                  ),
+                  LinearProgressIndicator(value: item.progress, minHeight: 3.5),
                 ],
               ),
             ),
@@ -517,10 +759,51 @@ class _DownloadTabState extends State<DownloadTab> {
     );
   }
 
-  Widget _placeholderCover() {
+  Widget _coverThumbnailWithPreview(
+    BuildContext context,
+    AppController c,
+    ComicQueueItem item, {
+    required double width,
+    required double height,
+  }) {
+    final child = item.coverUrl.isNotEmpty
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: Image.network(
+              item.coverUrl,
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _placeholderCover(width: width, height: height),
+            ),
+          )
+        : _placeholderCover(width: width, height: height);
+
+    return InkWell(
+      onTap: c.popupPreviewEnabled ? () => showCoverPreviewDialog(context, item) : null,
+      child: Tooltip(
+        message: c.popupPreviewEnabled ? 'Bấm để xem Preview ảnh bìa (${item.title})' : '',
+        child: child,
+      ),
+    );
+  }
+
+  Widget _miniPill(String text, Color color) {
     return Container(
-      width: 52,
-      height: 70,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Text(text, style: TextStyle(fontSize: 10.5, color: color, fontWeight: FontWeight.w600)),
+    );
+  }
+
+  Widget _placeholderCover({double width = 52, double height = 70}) {
+    return Container(
+      width: width,
+      height: height,
       decoration: BoxDecoration(
         color: AppColors.bgDeep,
         borderRadius: BorderRadius.circular(4),

@@ -16,6 +16,14 @@ class _BatchSearchTabState extends State<BatchSearchTab> {
   final TextEditingController _queryCtrl = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.controller.batchSearchPrefill.isNotEmpty) {
+      _queryCtrl.text = widget.controller.batchSearchPrefill;
+    }
+  }
+
+  @override
   void dispose() {
     _queryCtrl.dispose();
     super.dispose();

@@ -60,7 +60,10 @@ class AppController extends ChangeNotifier {
   bool _autoSliceLong = false;
   String _queueSearchQuery = '';
   String _queueViewMode = 'List + thumbnail column';
+  int _gridColumns = 2;
   bool _popupPreviewEnabled = true;
+  String _batchSearchPrefill = '';
+  int _nextAddedOrder = 1;
 
   late final LibraryStoreService _libraryStore =
       LibraryStoreService(p.join(_downloadRootDir, '.gmtpc_meta'));
@@ -188,7 +191,9 @@ class AppController extends ChangeNotifier {
   bool get autoSliceLong => _autoSliceLong;
   String get queueSearchQuery => _queueSearchQuery;
   String get queueViewMode => _queueViewMode;
+  int get gridColumns => _gridColumns;
   bool get popupPreviewEnabled => _popupPreviewEnabled;
+  String get batchSearchPrefill => _batchSearchPrefill;
 
   void toggleLanguage() {
     _language = _language == AppLanguage.vi ? AppLanguage.en : AppLanguage.vi;
@@ -346,6 +351,7 @@ class AppController extends ChangeNotifier {
         : trimmed;
     final item = ComicQueueItem(
       id: '${DateTime.now().microsecondsSinceEpoch}',
+      addedOrder: _nextAddedOrder++,
       title: slug,
       url: trimmed,
       sourceDomain: domain,
@@ -570,6 +576,12 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setGridColumns(int cols) {
+    _gridColumns = cols.clamp(2, 4);
+    _queueViewMode = 'Grid';
+    notifyListeners();
+  }
+
   void togglePopupPreview() {
     _popupPreviewEnabled = !_popupPreviewEnabled;
     notifyListeners();
@@ -578,6 +590,69 @@ class AppController extends ChangeNotifier {
   void sortQueueByName() {
     _queue.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     notifyListeners();
+  }
+
+  void restoreOriginalOrder() {
+    _queue.sort((a, b) => a.addedOrder.compareTo(b.addedOrder));
+    notifyListeners();
+  }
+
+  void moveItemToTop(String id) {
+    final idx = _queue.indexWhere((e) => e.id == id);
+    if (idx > 0) {
+      final item = _queue.removeAt(idx);
+      _queue.insert(0, item);
+      notifyListeners();
+    }
+  }
+
+  void moveItemToBottom(String id) {
+    final idx = _queue.indexWhere((e) => e.id == id);
+    if (idx >= 0 && idx < _queue.length - 1) {
+      final item = _queue.removeAt(idx);
+      _queue.add(item);
+      notifyListeners();
+    }
+  }
+
+  void toggleItemSubfolderLock(String id) {
+    final idx = _queue.indexWhere((e) => e.id == id);
+    if (idx >= 0) {
+      _queue[idx].isSubfolderLocked = !_queue[idx].isSubfolderLocked;
+      notifyListeners();
+    }
+  }
+
+  void clearItemOrderPrefix(String id) {
+    final idx = _queue.indexWhere((e) => e.id == id);
+    if (idx >= 0 && _queue[idx].hasOrderPrefixApplied) {
+      _queue[idx].title = _queue[idx].rawTitle;
+      _queue[idx].hasOrderPrefixApplied = false;
+      _queue[idx].appliedOrderNumber = 0;
+      notifyListeners();
+    }
+  }
+
+  void sendTitleToSearchTab(String title) {
+    _batchSearchPrefill = title;
+    _rootTabIndex = 4;
+    notifyListeners();
+  }
+
+  String getComicFolderPath(ComicQueueItem item) {
+    final serverFolder = ScraperService.getServerFolderName(item.sourceDomain, item.url);
+    final rawSub = item.subfolder.trim().isEmpty ? '[default]' : item.subfolder.trim();
+    final subFolder = DownloadEngine.makeSafeFilename(rawSub, maxLen: 50);
+    final safeBookName = DownloadEngine.makeSafeFilename(item.title, maxLen: 80);
+    return p.join(_downloadRootDir, serverFolder, subFolder, safeBookName);
+  }
+
+  Future<void> openUrlInSystemBrowser(String url) async {
+    if (Platform.isWindows) {
+      await Process.start('cmd', ['/c', 'start', '', url]);
+    } else if (Platform.isLinux) {
+      await Process.start('xdg-open', [url]);
+    }
   }
 
   void clearQueue() {
