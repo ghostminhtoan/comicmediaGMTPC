@@ -12,6 +12,7 @@ import 'tabs/library_tab.dart';
 import 'tabs/sources_tab.dart';
 import 'tabs/tools_tab.dart';
 import 'widgets/floating_player.dart';
+import 'widgets/update_beta_dialog.dart';
 
 class MainShell extends StatefulWidget {
   final AppController controller;
@@ -332,7 +333,7 @@ class _MainShellState extends State<MainShell> {
                 foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               ),
-              onPressed: () => _showInfoSnack(context, 'Kiểm tra phiên bản Beta mới nhất...'),
+              onPressed: () => showUpdateBetaDialog(context),
               child: const Text('🧪 CẬP NHẬT BETA', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
             ),
           ],
