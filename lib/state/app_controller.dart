@@ -1,17 +1,40 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../core/i18n.dart';
 import '../core/rust_bridge.dart';
 import '../models/comic_models.dart';
+import '../models/library_models.dart';
+import '../services/download_engine.dart';
+import '../services/library_scanner.dart';
+import '../services/library_store.dart';
 
 class AppController extends ChangeNotifier {
   final RustCoreBridge rust = RustCoreBridge();
+  final DownloadEngine _downloadEngine = DownloadEngine();
+  final LibraryScannerService _libraryScanner = LibraryScannerService();
+
+  String _downloadRootDir = p.join(Directory.current.path, 'Downloads');
 
   AppLanguage _language = AppLanguage.vi;
   int _rootTabIndex = 0;
   int _downloadSubTabIndex = 0;
   int _sourcesSubTabIndex = 0;
   int _toolsSubTabIndex = 0;
+  int _librarySubTabIndex = 0;
+
+  late final LibraryStoreService _libraryStore =
+      LibraryStoreService(p.join(_downloadRootDir, '.gmtpc_meta'));
+  String _currentBrowseDir = '';
+  String _librarySearchQuery = '';
+  List<StorageRootItem> _storageDrives = const [];
+  List<String> _pinnedFolders = [];
+  List<DirectoryEntryItem> _directoryEntries = const [];
+  List<ReadHistoryEntry> _readHistory = [];
+  List<VideoHistoryEntry> _videoHistory = [];
+  List<VideoBookmarkEntry> _videoBookmarks = [];
 
   int _cpuThreads = 4;
   bool _autoPasteClipboard = false;
@@ -45,7 +68,17 @@ class AppController extends ChangeNotifier {
   AppController() {
     rust.initialize();
     _cpuThreads = rust.setCpuThreads(_cpuThreads);
+    _initLibraryStores();
     addLog('INFO', 'Khởi động Comic Media GMTPC • ${rust.getPlatformInfo()}');
+  }
+
+  Future<void> _initLibraryStores() async {
+    _storageDrives = await _libraryScanner.listStorageDrives();
+    _pinnedFolders = await _libraryStore.loadPinnedFolders();
+    _readHistory = await _libraryStore.loadReadHistory();
+    _videoHistory = await _libraryStore.loadVideoHistory();
+    _videoBookmarks = await _libraryStore.loadVideoBookmarks();
+    notifyListeners();
   }
 
   AppStrings get s => AppStrings(_language);
@@ -54,6 +87,19 @@ class AppController extends ChangeNotifier {
   int get downloadSubTabIndex => _downloadSubTabIndex;
   int get sourcesSubTabIndex => _sourcesSubTabIndex;
   int get toolsSubTabIndex => _toolsSubTabIndex;
+  int get librarySubTabIndex => _librarySubTabIndex;
+  String get currentBrowseDir => _currentBrowseDir;
+  String get librarySearchQuery => _librarySearchQuery;
+  List<StorageRootItem> get storageDrives => _storageDrives;
+  List<String> get pinnedFolders => List.unmodifiable(_pinnedFolders);
+  List<DirectoryEntryItem> get directoryEntries {
+    if (_librarySearchQuery.isEmpty) return _directoryEntries;
+    final q = _librarySearchQuery.toLowerCase();
+    return _directoryEntries.where((e) => e.name.toLowerCase().contains(q)).toList();
+  }
+  List<ReadHistoryEntry> get readHistory => List.unmodifiable(_readHistory);
+  List<VideoHistoryEntry> get videoHistory => List.unmodifiable(_videoHistory);
+  List<VideoBookmarkEntry> get videoBookmarks => List.unmodifiable(_videoBookmarks);
   int get cpuThreads => _cpuThreads;
   bool get autoPasteClipboard => _autoPasteClipboard;
   bool get isDownloading => _isDownloading;
@@ -68,6 +114,7 @@ class AppController extends ChangeNotifier {
   List<ComicQueueItem> get queue => List.unmodifiable(_queue);
   List<LogEntry> get logs => List.unmodifiable(_logs);
   List<LibraryComic> get library => List.unmodifiable(_library);
+  String get downloadRootDir => _downloadRootDir;
 
   void toggleLanguage() {
     _language = _language == AppLanguage.vi ? AppLanguage.en : AppLanguage.vi;
@@ -91,6 +138,116 @@ class AppController extends ChangeNotifier {
 
   void setToolsSubTab(int index) {
     _toolsSubTabIndex = index;
+    notifyListeners();
+  }
+
+  void setLibrarySubTab(int index) {
+    _librarySubTabIndex = index;
+    notifyListeners();
+  }
+
+  void setLibrarySearchQuery(String q) {
+    _librarySearchQuery = q.trim();
+    notifyListeners();
+  }
+
+  Future<void> openDirectoryInLibrary(String dirPath) async {
+    _currentBrowseDir = dirPath;
+    _librarySubTabIndex = 1; // Switch to Directory tab
+    _directoryEntries = await _libraryScanner.listDirectory(dirPath);
+    notifyListeners();
+  }
+
+  Future<void> navigateUpDirectory() async {
+    if (_currentBrowseDir.isEmpty) return;
+    final parent = p.dirname(_currentBrowseDir);
+    if (parent == _currentBrowseDir) {
+      _librarySubTabIndex = 0;
+      notifyListeners();
+      return;
+    }
+    await openDirectoryInLibrary(parent);
+  }
+
+  Future<void> pinFolder(String dirPath) async {
+    if (dirPath.isEmpty || _pinnedFolders.contains(dirPath)) return;
+    _pinnedFolders.insert(0, dirPath);
+    await _libraryStore.savePinnedFolders(_pinnedFolders);
+    notifyListeners();
+  }
+
+  Future<void> unpinFolder(String dirPath) async {
+    _pinnedFolders.remove(dirPath);
+    await _libraryStore.savePinnedFolders(_pinnedFolders);
+    notifyListeners();
+  }
+
+  Future<void> recordReadHistory({
+    required String title,
+    required String path,
+    required int lastPage,
+    required int totalPages,
+  }) async {
+    _readHistory.removeWhere((e) => e.path == path);
+    _readHistory.insert(
+      0,
+      ReadHistoryEntry(
+        title: title,
+        path: path,
+        lastPage: lastPage,
+        totalPages: totalPages,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    if (_readHistory.length > 100) _readHistory.removeLast();
+    await _libraryStore.saveReadHistory(_readHistory);
+    notifyListeners();
+  }
+
+  Future<void> recordVideoHistory({
+    required String filePath,
+    required int positionMs,
+    required int durationMs,
+  }) async {
+    _videoHistory.removeWhere((e) => e.filePath == filePath);
+    _videoHistory.insert(
+      0,
+      VideoHistoryEntry(
+        fileName: p.basename(filePath),
+        filePath: filePath,
+        positionMs: positionMs,
+        durationMs: durationMs,
+        lastPlayedAt: DateTime.now(),
+      ),
+    );
+    if (_videoHistory.length > 100) _videoHistory.removeLast();
+    await _libraryStore.saveVideoHistory(_videoHistory);
+    notifyListeners();
+  }
+
+  Future<void> addVideoBookmark({
+    required String filePath,
+    required int positionMs,
+    required String note,
+  }) async {
+    _videoBookmarks.insert(
+      0,
+      VideoBookmarkEntry(
+        id: '${DateTime.now().microsecondsSinceEpoch}',
+        fileName: p.basename(filePath),
+        filePath: filePath,
+        positionMs: positionMs,
+        note: note,
+        createdAt: DateTime.now(),
+      ),
+    );
+    await _libraryStore.saveVideoBookmarks(_videoBookmarks);
+    notifyListeners();
+  }
+
+  Future<void> removeVideoBookmark(String id) async {
+    _videoBookmarks.removeWhere((e) => e.id == id);
+    await _libraryStore.saveVideoBookmarks(_videoBookmarks);
     notifyListeners();
   }
 
@@ -168,9 +325,50 @@ class AppController extends ChangeNotifier {
   }
 
   void setDownloading(bool active) {
-    _isDownloading = active;
-    addLog('INFO', active ? 'Bắt đầu tải hàng chờ ($_cpuThreads luồng)' : 'Đã tạm dừng / dừng tải');
+    if (!active) {
+      _downloadEngine.requestStop();
+      _isDownloading = false;
+      addLog('INFO', 'Đã yêu cầu dừng tải hàng chờ');
+      notifyListeners();
+      return;
+    }
+    if (_isDownloading) return;
+    _isDownloading = true;
+    addLog('INFO', 'Bắt đầu tải hàng chờ ($_cpuThreads luồng) -> $_downloadRootDir');
     notifyListeners();
+
+    _downloadEngine
+        .runQueue(
+      items: _queue,
+      outputRootDir: _downloadRootDir,
+      maxThreads: _cpuThreads,
+      onLog: (lvl, msg) {
+        addLog(lvl, msg);
+        notifyListeners();
+      },
+      onProgress: notifyListeners,
+    )
+        .whenComplete(() {
+      _isDownloading = false;
+      _downloadEngine.saveAutosaveQueue(_downloadRootDir, _queue);
+      notifyListeners();
+    });
+  }
+
+  Future<void> refreshLibraryFromDisk([String? customDir]) async {
+    if (customDir != null && customDir.trim().isNotEmpty) {
+      _downloadRootDir = customDir.trim();
+    }
+    final scanned = await _libraryScanner.scanDirectory(_downloadRootDir);
+    _library
+      ..clear()
+      ..addAll(scanned);
+    addLog('INFO', 'Quét thư viện "$_downloadRootDir": tìm thấy ${_library.length} truyện');
+    notifyListeners();
+  }
+
+  Future<List<String>> loadReaderPages(String folderPath) {
+    return _libraryScanner.loadComicImagePages(folderPath);
   }
 
   void toggleFloatingPlayer() {

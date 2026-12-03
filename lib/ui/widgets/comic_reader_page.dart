@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -8,11 +9,13 @@ import '../../state/app_controller.dart';
 class ComicReaderPage extends StatefulWidget {
   final AppController controller;
   final String comicTitle;
+  final String? folderPath;
 
   const ComicReaderPage({
     super.key,
     required this.controller,
     required this.comicTitle,
+    this.folderPath,
   });
 
   @override
@@ -23,6 +26,26 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   final ScrollController _scrollController = ScrollController();
   Timer? _autoScrollTimer;
   bool _isAutoScrolling = false;
+  List<String> _imagePages = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.folderPath;
+    if (path != null && path.isNotEmpty) {
+      widget.controller.loadReaderPages(path).then((pages) {
+        if (mounted && pages.isNotEmpty) {
+          setState(() => _imagePages = pages);
+          widget.controller.recordReadHistory(
+            title: widget.comicTitle,
+            path: path,
+            lastPage: 0,
+            totalPages: pages.length,
+          );
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -78,8 +101,17 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                 maxScale: 4.0,
                 child: ListView.builder(
                   controller: _scrollController,
-                  itemCount: 12,
+                  itemCount: _imagePages.isNotEmpty ? _imagePages.length : 12,
                   itemBuilder: (_, idx) {
+                    if (_imagePages.isNotEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 8),
+                        child: Image.file(
+                          File(_imagePages[idx]),
+                          fit: BoxFit.contain,
+                        ),
+                      );
+                    }
                     return Container(
                       height: 360,
                       margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),

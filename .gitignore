@@ -49,3 +49,6 @@ rust_core/target/
 *.dll
 *.so
 *.dylib
+
+# Release publish output
+publish/

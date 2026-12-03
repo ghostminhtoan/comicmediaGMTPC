@@ -2,6 +2,7 @@ pub mod archive;
 pub mod engine;
 pub mod imaging;
 pub mod queue;
+pub mod tools;
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -124,4 +125,24 @@ pub extern "C" fn comic_core_pack_cbz(
     compression_level: i32,
 ) -> i32 {
     archive::pack_cbz(folder_path, output_zip_path, compression_level)
+}
+
+#[no_mangle]
+pub extern "C" fn comic_core_scan_missing_chapters(dir_path: *const c_char) -> *mut c_char {
+    tools::scan_missing_chapters_in_dir(dir_path)
+}
+
+#[no_mangle]
+pub extern "C" fn comic_core_batch_rename(
+    dir_path: *const c_char,
+    prefix: *const c_char,
+    start_index: i32,
+    zero_pad: i32,
+) -> i32 {
+    tools::batch_rename_in_dir(dir_path, prefix, start_index, zero_pad)
+}
+
+#[no_mangle]
+pub extern "C" fn comic_core_split_folder(dir_path: *const c_char, chunk_size: i32) -> i32 {
+    tools::split_folder_into_batches(dir_path, chunk_size)
 }

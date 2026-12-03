@@ -25,6 +25,18 @@ typedef _FreeStringDart = void Function(Pointer<Utf8>);
 typedef _CalcSplitNative = Int32 Function(Int32, Int32);
 typedef _CalcSplitDart = int Function(int, int);
 
+typedef _PackCbzNative = Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Int32);
+typedef _PackCbzDart = int Function(Pointer<Utf8>, Pointer<Utf8>, int);
+
+typedef _ScanMissingNative = Pointer<Utf8> Function(Pointer<Utf8>);
+typedef _ScanMissingDart = Pointer<Utf8> Function(Pointer<Utf8>);
+
+typedef _BatchRenameNative = Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Int32, Int32);
+typedef _BatchRenameDart = int Function(Pointer<Utf8>, Pointer<Utf8>, int, int);
+
+typedef _SplitFolderNative = Int32 Function(Pointer<Utf8>, Int32);
+typedef _SplitFolderDart = int Function(Pointer<Utf8>, int);
+
 class RustCoreBridge {
   DynamicLibrary? _lib;
   bool _isNativeLoaded = false;
@@ -36,6 +48,10 @@ class RustCoreBridge {
   _DetectSourceDart? _detectSourceFn;
   _FreeStringDart? _freeStringFn;
   _CalcSplitDart? _calcSplitFn;
+  _PackCbzDart? _packCbzFn;
+  _ScanMissingDart? _scanMissingFn;
+  _BatchRenameDart? _batchRenameFn;
+  _SplitFolderDart? _splitFolderFn;
 
   bool get isNativeLoaded => _isNativeLoaded;
 
@@ -73,6 +89,10 @@ class RustCoreBridge {
         _detectSourceFn = _lib!.lookupFunction<_DetectSourceNative, _DetectSourceDart>('comic_core_detect_source');
         _freeStringFn = _lib!.lookupFunction<_FreeStringNative, _FreeStringDart>('comic_core_free_string');
         _calcSplitFn = _lib!.lookupFunction<_CalcSplitNative, _CalcSplitDart>('comic_core_calc_split_batches');
+        _packCbzFn = _lib!.lookupFunction<_PackCbzNative, _PackCbzDart>('comic_core_pack_cbz');
+        _scanMissingFn = _lib!.lookupFunction<_ScanMissingNative, _ScanMissingDart>('comic_core_scan_missing_chapters');
+        _batchRenameFn = _lib!.lookupFunction<_BatchRenameNative, _BatchRenameDart>('comic_core_batch_rename');
+        _splitFolderFn = _lib!.lookupFunction<_SplitFolderNative, _SplitFolderDart>('comic_core_split_folder');
         _initFn?.call();
         _isNativeLoaded = true;
       }
@@ -141,5 +161,47 @@ class RustCoreBridge {
     }
     if (totalChapters <= 0 || chunkSize <= 0) return 0;
     return (totalChapters + chunkSize - 1) ~/ chunkSize;
+  }
+
+  bool packCbz(String folderPath, String outputZipPath, {int compressionLevel = 6}) {
+    if (_packCbzFn == null) return false;
+    final fPtr = folderPath.toNativeUtf8();
+    final oPtr = outputZipPath.toNativeUtf8();
+    final res = _packCbzFn!.call(fPtr, oPtr, compressionLevel);
+    calloc.free(fPtr);
+    calloc.free(oPtr);
+    return res == 1;
+  }
+
+  String scanMissingChapters(String dirPath) {
+    if (_scanMissingFn != null && _freeStringFn != null) {
+      final dPtr = dirPath.toNativeUtf8();
+      final resPtr = _scanMissingFn!.call(dPtr);
+      calloc.free(dPtr);
+      if (resPtr != nullptr) {
+        final report = resPtr.toDartString();
+        _freeStringFn!.call(resPtr);
+        return report;
+      }
+    }
+    return 'ERR:NATIVE_NOT_LOADED';
+  }
+
+  int batchRename(String dirPath, String prefix, {int startIndex = 1, int zeroPad = 3}) {
+    if (_batchRenameFn == null) return -1;
+    final dPtr = dirPath.toNativeUtf8();
+    final pPtr = prefix.toNativeUtf8();
+    final res = _batchRenameFn!.call(dPtr, pPtr, startIndex, zeroPad);
+    calloc.free(dPtr);
+    calloc.free(pPtr);
+    return res;
+  }
+
+  int splitFolder(String dirPath, int chunkSize) {
+    if (_splitFolderFn == null) return -1;
+    final dPtr = dirPath.toNativeUtf8();
+    final res = _splitFolderFn!.call(dPtr, chunkSize);
+    calloc.free(dPtr);
+    return res;
   }
 }
