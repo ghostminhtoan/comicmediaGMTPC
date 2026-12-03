@@ -1,6 +1,8 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../services/file_packer_service.dart';
 import '../../state/app_controller.dart';
 
 class ToolsTab extends StatefulWidget {
@@ -15,6 +17,9 @@ class ToolsTab extends StatefulWidget {
 class _ToolsTabState extends State<ToolsTab> {
   final TextEditingController _dirCtrl = TextEditingController();
   final TextEditingController _paramCtrl = TextEditingController(text: 'Chapter_');
+  final FilePackerService _packer = FilePackerService();
+  PackFormat _packFormat = PackFormat.cbz;
+  bool _isPacking = false;
   String _toolOutput = '';
 
   @override
@@ -38,11 +43,8 @@ class _ToolsTabState extends State<ToolsTab> {
             ? '✅ Đã tách thư mục thành $parts phần (50 mục/phần).'
             : '❌ Không thể tách thư mục (kiểm tra đường dẫn hoặc Rust DLL).');
       case 3:
-        final outZip = '$dir.cbz';
-        final ok = rust.packCbz(dir, outZip);
-        setState(() => _toolOutput = ok
-            ? '✅ Đã đóng gói thành công: $outZip'
-            : '❌ Đóng gói CBZ thất bại (kiểm tra đường dẫn hoặc Rust DLL).');
+        _runPacker(dir);
+        return;
       case 5:
         final report = rust.scanMissingChapters(dir);
         setState(() => _toolOutput = '🔍 Kết quả quét Rust Core: $report');
@@ -55,6 +57,30 @@ class _ToolsTabState extends State<ToolsTab> {
         setState(() => _toolOutput = 'ℹ️ Công cụ đã sẵn sàng qua Rust Core (${rust.getPlatformInfo()}).');
     }
     widget.controller.addLog('INFO', _toolOutput);
+  }
+
+  Future<void> _runPacker(String dir) async {
+    setState(() {
+      _isPacking = true;
+      _toolOutput = '⏳ Đang đóng gói ${_packFormat.name.toUpperCase()}...';
+    });
+    try {
+      final outPath = '$dir.${_packFormat.name}';
+      final res = await _packer.packComic(
+        sourceDir: dir,
+        outputPath: outPath,
+        format: _packFormat,
+      );
+      final mb = (res.sizeBytes / (1024 * 1024)).toStringAsFixed(2);
+      setState(() {
+        _toolOutput = '✅ Đã đóng gói ${res.outputPath}\n'
+            '📚 Số chương: ${res.totalChapters} • 📄 Số trang: ${res.totalPages} • 💾 $mb MB';
+      });
+    } catch (e) {
+      setState(() => _toolOutput = '❌ Lỗi đóng gói: $e');
+    } finally {
+      if (mounted) setState(() => _isPacking = false);
+    }
   }
 
   @override
@@ -114,13 +140,50 @@ class _ToolsTabState extends State<ToolsTab> {
                       style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                     ),
                     const SizedBox(height: 14),
-                    TextField(
-                      controller: _dirCtrl,
-                      decoration: InputDecoration(
-                        labelText: s.isVi ? 'Đường dẫn thư mục mục tiêu' : 'Target Folder Path',
-                        hintText: c.downloadRootDir,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _dirCtrl,
+                            decoration: InputDecoration(
+                              labelText: s.isVi ? 'Đường dẫn thư mục mục tiêu' : 'Target Folder Path',
+                              hintText: c.downloadRootDir,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await FilePicker.platform.getDirectoryPath();
+                            if (picked != null && picked.isNotEmpty) {
+                              _dirCtrl.text = picked;
+                            }
+                          },
+                          icon: const Icon(Icons.folder_open, size: 16),
+                          label: const Text('Chọn'),
+                        ),
+                      ],
                     ),
+                    if (c.toolsSubTabIndex == 3) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text('Định dạng xuất:', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                          for (final fmt in PackFormat.values)
+                            ChoiceChip(
+                              label: Text(
+                                fmt == PackFormat.pdf ? 'PDF (Có mục lục chương)' : fmt.name.toUpperCase(),
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              selected: _packFormat == fmt,
+                              onSelected: (_) => setState(() => _packFormat = fmt),
+                            ),
+                        ],
+                      ),
+                    ],
                     if (c.toolsSubTabIndex == 6) ...[
                       const SizedBox(height: 10),
                       TextField(
@@ -132,9 +195,13 @@ class _ToolsTabState extends State<ToolsTab> {
                     ],
                     const SizedBox(height: 12),
                     FilledButton.icon(
-                      onPressed: () => _runActiveTool(c.toolsSubTabIndex),
+                      onPressed: _isPacking ? null : () => _runActiveTool(c.toolsSubTabIndex),
                       icon: const Icon(Icons.play_arrow, size: 16),
-                      label: Text(s.isVi ? 'Thực thi bằng Rust Core' : 'Execute via Rust Core'),
+                      label: Text(
+                        c.toolsSubTabIndex == 3
+                            ? (s.isVi ? 'Đóng Gói Ngay' : 'Pack Now')
+                            : (s.isVi ? 'Thực thi bằng Rust Core' : 'Execute via Rust Core'),
+                      ),
                     ),
                     if (_toolOutput.isNotEmpty) ...[
                       const SizedBox(height: 12),
