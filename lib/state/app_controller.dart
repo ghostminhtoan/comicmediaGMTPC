@@ -10,12 +10,14 @@ import '../models/library_models.dart';
 import '../services/download_engine.dart';
 import '../services/library_scanner.dart';
 import '../services/library_store.dart';
+import '../services/portable_config_service.dart';
 import '../services/scraper_service.dart';
 
 class AppController extends ChangeNotifier {
   final RustCoreBridge rust = RustCoreBridge();
   final DownloadEngine _downloadEngine = DownloadEngine();
   final LibraryScannerService _libraryScanner = LibraryScannerService();
+  final PortableConfigService _portable = PortableConfigService();
   final ScraperService _scraper = ScraperService();
   final ScrollController queueScrollController = ScrollController();
 
@@ -66,7 +68,7 @@ class AppController extends ChangeNotifier {
   int _nextAddedOrder = 1;
 
   late final LibraryStoreService _libraryStore =
-      LibraryStoreService(p.join(_downloadRootDir, '.gmtpc_meta'));
+      LibraryStoreService(_portable.metaDir);
   String _currentBrowseDir = '';
   String _librarySearchQuery = '';
   List<StorageRootItem> _storageDrives = const [];
@@ -113,12 +115,63 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _initLibraryStores() async {
+    await _portable.ensureInitialized();
+    final savedSettings = await _portable.loadSettings();
+    if (savedSettings != null) {
+      if (savedSettings['language'] == 'en') _language = AppLanguage.en;
+      if (savedSettings['downloadRootDir'] is String && (savedSettings['downloadRootDir'] as String).isNotEmpty) {
+        _downloadRootDir = savedSettings['downloadRootDir'] as String;
+      }
+      _globalSubfolder = (savedSettings['globalSubfolder'] ?? _globalSubfolder).toString();
+      _cpuThreads = (savedSettings['cpuThreads'] as num?)?.toInt() ?? _cpuThreads;
+      _concurrentComics = (savedSettings['concurrentComics'] as num?)?.toInt() ?? _concurrentComics;
+      _imageConnections = (savedSettings['imageConnections'] as num?)?.toInt() ?? _imageConnections;
+      _autoSplitBatch = (savedSettings['autoSplitBatch'] as num?)?.toInt() ?? _autoSplitBatch;
+      _showSidebar = savedSettings['showSidebar'] != false;
+      _queueViewMode = (savedSettings['queueViewMode'] ?? _queueViewMode).toString();
+      _gridColumns = (savedSettings['gridColumns'] as num?)?.toInt() ?? _gridColumns;
+      _popupPreviewEnabled = savedSettings['popupPreviewEnabled'] != false;
+    }
+    final savedQueue = await _portable.loadQueue();
+    if (savedQueue.isNotEmpty) {
+      _queue
+        ..clear()
+        ..addAll(savedQueue);
+    }
     _storageDrives = await _libraryScanner.listStorageDrives();
     _pinnedFolders = await _libraryStore.loadPinnedFolders();
     _readHistory = await _libraryStore.loadReadHistory();
     _videoHistory = await _libraryStore.loadVideoHistory();
     _videoBookmarks = await _libraryStore.loadVideoBookmarks();
+    _portableReady = true;
     notifyListeners();
+  }
+
+  bool _portableReady = false;
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    if (_portableReady) {
+      _savePortableAsync();
+    }
+  }
+
+  void _savePortableAsync() {
+    _portable.saveSettings({
+      'language': _language.name,
+      'downloadRootDir': _downloadRootDir,
+      'globalSubfolder': _globalSubfolder,
+      'cpuThreads': _cpuThreads,
+      'concurrentComics': _concurrentComics,
+      'imageConnections': _imageConnections,
+      'autoSplitBatch': _autoSplitBatch,
+      'showSidebar': _showSidebar,
+      'queueViewMode': _queueViewMode,
+      'gridColumns': _gridColumns,
+      'popupPreviewEnabled': _popupPreviewEnabled,
+    });
+    _portable.saveQueue(_queue);
   }
 
   AppStrings get s => AppStrings(_language);

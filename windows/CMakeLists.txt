@@ -10,6 +10,9 @@ set(BINARY_NAME "comic_media_gmtpc")
 # versions of CMake.
 cmake_policy(VERSION 3.14...3.25)
 
+# Link tĩnh MSVC CRT (/MT) để file .exe chạy standalone trên mọi máy Windows
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # Define build configuration option.
 get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(IS_MULTICONFIG)
