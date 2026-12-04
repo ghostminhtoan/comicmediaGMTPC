@@ -316,6 +316,11 @@ class LibraryTab extends StatelessWidget {
 
   String? _findComicThumb(String path) {
     try {
+      final hash = path.hashCode.abs().toString();
+      final customThumb = File(
+        '${Platform.environment['COMIC_MEDIA_ROOT'] ?? Directory.current.path}\\.portable\\meta\\thumbs\\$hash.jpg',
+      );
+      if (customThumb.existsSync()) return customThumb.path;
       final f = File(path);
       if (f.existsSync()) {
         final pdfCache = Directory('${Directory.systemTemp.path}\\gmtpc_reader_pdf\\${f.uri.pathSegments.last.replaceAll(RegExp(r'\.[^.]+$'), '')}_${f.lengthSync()}');

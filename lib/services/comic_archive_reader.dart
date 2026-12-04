@@ -139,9 +139,9 @@ class ComicArchiveReader {
       } finally {
         input.closeSync();
       }
-    } catch (_) {
-      // Fallback cho .mobi PalmDOC: quét các JPEG record (FF D8 FF ... FF D9)
-      if (p.extension(archivePath).toLowerCase() == '.mobi') {
+    } catch (_) {}
+
+    if (grouped.isEmpty && p.extension(archivePath).toLowerCase() == '.mobi') {
         final cacheRoot = Directory(p.join(
           Directory.systemTemp.path,
           'gmtpc_reader_mobi',
@@ -153,7 +153,7 @@ class ComicArchiveReader {
           var imgIdx = 0;
           var i = 0;
           while (i + 3 < bytes.length) {
-            if (bytes[i] == 0xFF && bytes[i + 1] == 0xD8 && bytes[i + 2] == 0xFF) {
+            if (bytes[i] == 0xFF && bytes[i + 1] == 0xD8 && (bytes[i + 2] == 0xFF || bytes[i + 2] == 0xE0)) {
               var end = i + 3;
               while (end + 1 < bytes.length) {
                 if (bytes[end] == 0xFF && bytes[end + 1] == 0xD9) {
@@ -180,7 +180,6 @@ class ComicArchiveReader {
           }
         }
       }
-    }
 
     final chapKeys = grouped.keys.toList()..sort(_naturalCompare);
     final chapters = <ComicChapterData>[];
@@ -285,35 +284,33 @@ class ComicArchiveReader {
     final pageObjIds = <int>[];
 
     try {
-      // 1. Đọc phần đuôi để lấy /Outlines kèm /Dest [PageObjId 0 R ...]
-      final tailSize = fileLen > 2 * 1024 * 1024 ? 2 * 1024 * 1024 : fileLen;
-      raf.setPositionSync(fileLen - tailSize);
-      final tailText = latin1.decode(raf.readSync(tailSize), allowInvalid: true);
-      final outlineRe = RegExp(r'<<[^>]*?/Title\s*(\([^)]+\)|<[0-9A-Fa-f\s]+>)[^>]*?/Dest\s*\[(\d+)\s+0\s+R');
-      for (final m in outlineRe.allMatches(tailText)) {
-        var t = m.group(1) ?? '';
-        if (t.startsWith('(') && t.endsWith(')')) {
-          t = _decodePdfTitle(t.substring(1, t.length - 1));
-        } else {
-          t = _decodePdfTitle(t);
-        }
-        final destId = int.tryParse(m.group(2) ?? '') ?? 0;
-        if (t.isNotEmpty) outlines.add((title: t, destObjId: destId));
-      }
-
-      // 2. Streaming trích xuất ảnh JPEG theo từng chunk 8MB (RAM cực thấp)
+      // Streaming trích xuất ảnh JPEG + thu thập /Outlines & /Type /Page theo từng chunk 8MB (RAM cực thấp)
       final cacheEmpty = !cacheRoot.existsSync() || cacheRoot.listSync().isEmpty;
       if (cacheEmpty) cacheRoot.createSync(recursive: true);
 
       const chunkSize = 8 * 1024 * 1024;
       var pos = 0;
       var imgIndex = 0;
+      final outlineRe = RegExp(r'<<[\s\S]{0,400}?/Title\s*(\([^)]+\)|<[0-9A-Fa-f\s]+>)[\s\S]{0,200}?/Dest\s*\[(\d+)\s+0\s+R');
       final pageObjRe = RegExp(r'(\d+)\s+0\s+obj\s*<<[^>]*?/Type\s*/Page\b');
       while (pos < fileLen) {
         final readLen = (pos + chunkSize > fileLen) ? (fileLen - pos) : chunkSize;
         raf.setPositionSync(pos);
         final buf = raf.readSync(readLen);
         final text = latin1.decode(buf, allowInvalid: true);
+
+        for (final m in outlineRe.allMatches(text)) {
+          var t = m.group(1) ?? '';
+          if (t.startsWith('(') && t.endsWith(')')) {
+            t = _decodePdfTitle(t.substring(1, t.length - 1));
+          } else {
+            t = _decodePdfTitle(t);
+          }
+          final destId = int.tryParse(m.group(2) ?? '') ?? 0;
+          if (t.isNotEmpty && !outlines.any((o) => o.destObjId == destId && o.title == t)) {
+            outlines.add((title: t, destObjId: destId));
+          }
+        }
 
         for (final pm in pageObjRe.allMatches(text)) {
           final pid = int.tryParse(pm.group(1) ?? '') ?? 0;
