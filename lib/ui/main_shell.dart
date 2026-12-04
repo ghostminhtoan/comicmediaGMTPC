@@ -25,7 +25,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   final TextEditingController _quickUrlCtrl = TextEditingController();
-  bool _quickMenuExpanded = true;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _quickMenuExpanded = false;
 
   @override
   void dispose() {
@@ -40,7 +41,8 @@ class _MainShellState extends State<MainShell> {
       animation: c,
       builder: (context, _) {
         final s = c.s;
-        final isCompact = MediaQuery.of(context).size.width < 760;
+        final size = MediaQuery.of(context).size;
+        final isCompact = size.width < 680 || size.height > size.width;
         final rootTabs = [
           (s.tabDownload, 'Ctrl+Shift+D', Icons.download_rounded),
           (s.tabSources, 'Ctrl+Shift+S', Icons.public),
@@ -55,6 +57,8 @@ class _MainShellState extends State<MainShell> {
         final err = c.queue.where((e) => e.status == DownloadStatus.error).length;
 
         return Scaffold(
+          key: _scaffoldKey,
+          drawer: isCompact ? Drawer(width: 170, child: _buildSidebar(context, rootTabs)) : null,
           body: Stack(
             children: [
               Row(
@@ -143,9 +147,9 @@ class _MainShellState extends State<MainShell> {
   Widget _buildSidebar(BuildContext context, List<(String, String, IconData)> rootTabs) {
     final c = widget.controller;
     return Container(
-      width: 142,
+      width: 128,
       color: AppColors.bgSurface,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -304,9 +308,16 @@ class _MainShellState extends State<MainShell> {
               },
             ),
             FilledButton.tonal(
-              onPressed: c.toggleSidebar,
-              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
-              child: Text('SIDEBAR [${c.showSidebar ? "ON" : "OFF"}]', style: const TextStyle(fontSize: 11)),
+              onPressed: () {
+                final size = MediaQuery.of(context).size;
+                if (size.width < 680 || size.height > size.width) {
+                  _scaffoldKey.currentState?.openDrawer();
+                } else {
+                  c.toggleSidebar();
+                }
+              },
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3)),
+              child: Text('SIDEBAR [${c.showSidebar ? "ON" : "OFF"}]', style: const TextStyle(fontSize: 10.5)),
             ),
             OutlinedButton(
               onPressed: c.toggleLanguage,
