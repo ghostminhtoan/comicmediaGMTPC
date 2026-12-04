@@ -56,6 +56,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   Future<void> _openMedia() async {
     await _player.open(Media(widget.filePath));
+    widget.controller.recordVideoHistory(
+      filePath: widget.filePath,
+      positionMs: widget.initialPositionMs,
+      durationMs: _duration.inMilliseconds,
+    );
     if (widget.initialPositionMs > 0) {
       await Future<void>.delayed(const Duration(milliseconds: 350));
       await _player.seek(Duration(milliseconds: widget.initialPositionMs));
