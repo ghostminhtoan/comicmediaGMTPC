@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/theme.dart';
 import '../../services/file_packer_service.dart';
@@ -16,15 +19,18 @@ class ToolsTab extends StatefulWidget {
 
 class _ToolsTabState extends State<ToolsTab> {
   final TextEditingController _dirCtrl = TextEditingController();
+  final TextEditingController _outDirCtrl = TextEditingController();
   final TextEditingController _paramCtrl = TextEditingController(text: 'Chapter_');
   final FilePackerService _packer = FilePackerService();
-  PackFormat _packFormat = PackFormat.cbz;
+  final Set<PackFormat> _selectedFormats = {PackFormat.cbz, PackFormat.pdf};
+  bool _packPerChapter = false;
   bool _isPacking = false;
   String _toolOutput = '';
 
   @override
   void dispose() {
     _dirCtrl.dispose();
+    _outDirCtrl.dispose();
     _paramCtrl.dispose();
     super.dispose();
   }
@@ -60,21 +66,53 @@ class _ToolsTabState extends State<ToolsTab> {
   }
 
   Future<void> _runPacker(String dir) async {
+    if (_selectedFormats.isEmpty) {
+      setState(() => _toolOutput = '⚠️ Vui lòng chọn ít nhất 1 định dạng xuất (CBZ / ZIP / PDF / MOBI).');
+      return;
+    }
+    final outRoot = _outDirCtrl.text.trim().isNotEmpty
+        ? _outDirCtrl.text.trim()
+        : p.join(p.dirname(dir), 'packed');
     setState(() {
       _isPacking = true;
-      _toolOutput = '⏳ Đang đóng gói ${_packFormat.name.toUpperCase()}...';
+      _toolOutput = '⏳ Đang đóng gói ${_selectedFormats.map((e) => e.name.toUpperCase()).join(', ')}...';
     });
     try {
-      final outPath = '$dir.${_packFormat.name}';
-      final res = await _packer.packComic(
-        sourceDir: dir,
-        outputPath: outPath,
-        format: _packFormat,
-      );
-      final mb = (res.sizeBytes / (1024 * 1024)).toStringAsFixed(2);
+      final targets = <Directory>[];
+      if (_packPerChapter) {
+        final subs = Directory(dir).listSync(followLinks: false).whereType<Directory>().toList()
+          ..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+        targets.addAll(subs);
+      }
+      if (targets.isEmpty) {
+        targets.add(Directory(dir));
+      }
+
+      var doneFiles = 0;
+      var totalSize = 0;
+      var lastOut = '';
+      for (final target in targets) {
+        final baseName = p.basename(target.path);
+        for (final fmt in _selectedFormats) {
+          final outPath = _packPerChapter
+              ? p.join(outRoot, p.basename(dir), '$baseName.${fmt.name}')
+              : p.join(outRoot, '$baseName.${fmt.name}');
+          if (mounted) {
+            setState(() => _toolOutput = '⏳ Đang đóng gói [${fmt.name.toUpperCase()}] $baseName...');
+          }
+          final res = await _packer.packComic(
+            sourceDir: target.path,
+            outputPath: outPath,
+            format: fmt,
+          );
+          doneFiles++;
+          totalSize += res.sizeBytes;
+          lastOut = res.outputPath;
+        }
+      }
+      final mb = (totalSize / (1024 * 1024)).toStringAsFixed(2);
       setState(() {
-        _toolOutput = '✅ Đã đóng gói ${res.outputPath}\n'
-            '📚 Số chương: ${res.totalChapters} • 📄 Số trang: ${res.totalPages} • 💾 $mb MB';
+        _toolOutput = '✅ Hoàn tất $doneFiles file ($mb MB)\n📁 Lưu tại: $lastOut';
       });
     } catch (e) {
       setState(() => _toolOutput = '❌ Lỗi đóng gói: $e');
@@ -166,6 +204,31 @@ class _ToolsTabState extends State<ToolsTab> {
                     ),
                     if (c.toolsSubTabIndex == 3) ...[
                       const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _outDirCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Thư mục lưu file đóng gói (mặc định: packed)',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final picked = await FilePicker.platform.getDirectoryPath();
+                              if (picked != null && picked.isNotEmpty) {
+                                _outDirCtrl.text = picked;
+                              }
+                            },
+                            icon: const Icon(Icons.folder_open, size: 16),
+                            label: const Text('Chọn Thư Mục'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
                         runSpacing: 6,
@@ -173,15 +236,35 @@ class _ToolsTabState extends State<ToolsTab> {
                         children: [
                           const Text('Định dạng xuất:', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                           for (final fmt in PackFormat.values)
-                            ChoiceChip(
+                            FilterChip(
                               label: Text(
-                                fmt == PackFormat.pdf ? 'PDF (Có mục lục chương)' : fmt.name.toUpperCase(),
+                                '${fmt.name.toUpperCase()} (.${fmt.name})',
                                 style: const TextStyle(fontSize: 11.5),
                               ),
-                              selected: _packFormat == fmt,
-                              onSelected: (_) => setState(() => _packFormat = fmt),
+                              selected: _selectedFormats.contains(fmt),
+                              onSelected: (v) {
+                                setState(() {
+                                  if (v) {
+                                    _selectedFormats.add(fmt);
+                                  } else {
+                                    _selectedFormats.remove(fmt);
+                                  }
+                                });
+                              },
                             ),
                         ],
+                      ),
+                      const SizedBox(height: 6),
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: _packPerChapter,
+                        onChanged: (v) => setState(() => _packPerChapter = v ?? false),
+                        title: const Text(
+                          'Đóng gói từng thư mục con (Chapter) thành 1 file riêng',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                     ],
                     if (c.toolsSubTabIndex == 6) ...[

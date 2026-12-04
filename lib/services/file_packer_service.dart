@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/library_models.dart';
@@ -33,14 +34,51 @@ class PackResult {
   });
 }
 
+class _JpegInfo {
+  final int width;
+  final int height;
+  final int components;
+
+  const _JpegInfo(this.width, this.height, this.components);
+}
+
 class FilePackerService {
+  static Future<List<PdfChapterOutline>> parsePdfOutlines(String pdfPath) async {
+    final file = File(pdfPath);
+    if (!await file.exists()) return const [];
+    final bytes = await file.readAsBytes();
+    final text = latin1.decode(bytes, allowInvalid: true);
+    final regex = RegExp(r'/Title\s*\(([^)]+)\)\s*/Parent\s+\d+\s+0\s+R');
+    final outlines = <PdfChapterOutline>[];
+    var idx = 0;
+    for (final m in regex.allMatches(text)) {
+      outlines.add(PdfChapterOutline(title: m.group(1) ?? 'Chapter ${idx + 1}', startPageIndex: idx));
+      idx++;
+    }
+    return outlines;
+  }
+
   Future<PackResult> packComic({
     required String sourceDir,
     required String outputPath,
     required PackFormat format,
     int compressionLevel = 6,
   }) async {
-    final chapters = await _collectChapters(sourceDir);
+    return Isolate.run(() => _packComicSync(
+          sourceDir: sourceDir,
+          outputPath: outputPath,
+          format: format,
+          compressionLevel: compressionLevel,
+        ));
+  }
+
+  static PackResult _packComicSync({
+    required String sourceDir,
+    required String outputPath,
+    required PackFormat format,
+    int compressionLevel = 6,
+  }) {
+    final chapters = _collectChaptersSync(sourceDir);
     if (chapters.isEmpty) {
       throw FileSystemException('Không tìm thấy ảnh nào trong thư mục nguồn', sourceDir);
     }
@@ -48,17 +86,17 @@ class FilePackerService {
     switch (format) {
       case PackFormat.cbz:
       case PackFormat.zip:
-        return _packZipOrCbz(chapters, outputPath, compressionLevel);
+        return _packZipOrCbzStreaming(chapters, outputPath, compressionLevel);
       case PackFormat.pdf:
-        return _packPdfWithOutlines(chapters, outputPath);
+        return _packPdfStreamingWithOutlines(chapters, outputPath);
       case PackFormat.mobi:
-        return _packMobi(chapters, outputPath);
+        return _packMobiSync(chapters, outputPath);
     }
   }
 
-  Future<Map<String, List<File>>> _collectChapters(String sourceDir) async {
+  static Map<String, List<File>> _collectChaptersSync(String sourceDir) {
     final root = Directory(sourceDir);
-    if (!await root.exists()) {
+    if (!root.existsSync()) {
       throw FileSystemException('Thư mục nguồn không tồn tại', sourceDir);
     }
 
@@ -66,7 +104,7 @@ class FilePackerService {
     final subDirs = <Directory>[];
     final rootImages = <File>[];
 
-    await for (final entity in root.list(followLinks: false)) {
+    for (final entity in root.listSync(followLinks: false)) {
       if (entity is Directory) {
         subDirs.add(entity);
       } else if (entity is File &&
@@ -78,7 +116,7 @@ class FilePackerService {
     subDirs.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
     for (final dir in subDirs) {
       final imgs = <File>[];
-      await for (final f in dir.list(recursive: true, followLinks: false)) {
+      for (final f in dir.listSync(recursive: true, followLinks: false)) {
         if (f is File &&
             LibraryFileTypes.imageExts.contains(p.extension(f.path).toLowerCase())) {
           imgs.add(f);
@@ -97,43 +135,98 @@ class FilePackerService {
     return result;
   }
 
-  Future<PackResult> _packZipOrCbz(
+  /// Streaming ZIP/CBZ: ghi trực tiếp từng file ra đĩa, không nạp toàn bộ ảnh vào RAM.
+  static PackResult _packZipOrCbzStreaming(
     Map<String, List<File>> chapters,
     String outputPath,
     int compressionLevel,
-  ) async {
-    final archive = Archive();
-    var totalPages = 0;
+  ) {
+    final outFile = File(outputPath);
+    outFile.parent.createSync(recursive: true);
+    final tmpPath = '$outputPath.tmp_${DateTime.now().microsecondsSinceEpoch}';
 
-    for (final entry in chapters.entries) {
-      final chapName = entry.key;
-      for (final file in entry.value) {
-        final bytes = await file.readAsBytes();
-        final relName = '$chapName/${p.basename(file.path)}';
-        archive.addFile(ArchiveFile(relName, bytes.length, bytes));
-        totalPages++;
+    final encoder = ZipFileEncoder();
+    encoder.create(tmpPath, level: compressionLevel <= 0 ? DeflateLevel.none : DeflateLevel.bestSpeed);
+    var totalPages = 0;
+    try {
+      for (final entry in chapters.entries) {
+        final chapName = entry.key;
+        for (final file in entry.value) {
+          final relName = '$chapName/${p.basename(file.path)}';
+          encoder.addFileSync(file, relName);
+          totalPages++;
+        }
       }
+    } finally {
+      encoder.closeSync();
     }
 
-    final encoded = ZipEncoder().encode(
-      archive,
-      level: compressionLevel <= 0 ? DeflateLevel.none : DeflateLevel.bestSpeed,
-    );
-    await _atomicWriteBytes(outputPath, encoded);
+    final tmpFile = File(tmpPath);
+    if (outFile.existsSync()) outFile.deleteSync();
+    tmpFile.renameSync(outputPath);
+
     return PackResult(
       outputPath: outputPath,
       totalChapters: chapters.length,
       totalPages: totalPages,
-      sizeBytes: encoded.length,
+      sizeBytes: File(outputPath).lengthSync(),
     );
   }
 
-  /// Tạo PDF 1.4 chuẩn có /Outlines phân chương rõ ràng để đọc từng chương trên app
-  Future<PackResult> _packPdfWithOutlines(
+  static _JpegInfo? _parseJpegHeader(Uint8List bytes) {
+    if (bytes.length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8) return null;
+    var i = 2;
+    while (i + 3 < bytes.length) {
+      if (bytes[i] != 0xFF) {
+        i++;
+        continue;
+      }
+      final marker = bytes[i + 1];
+      i += 2;
+      if (marker == 0xD8 || marker == 0xD9 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+        continue;
+      }
+      if (i + 1 >= bytes.length) break;
+      final segLen = (bytes[i] << 8) | bytes[i + 1];
+      if (segLen < 2 || i + segLen > bytes.length) break;
+
+      // SOF0 (0xC0), SOF1 (0xC1), SOF2 (0xC2)
+      if (marker == 0xC0 || marker == 0xC1 || marker == 0xC2) {
+        if (segLen >= 8) {
+          final height = (bytes[i + 3] << 8) | bytes[i + 4];
+          final width = (bytes[i + 5] << 8) | bytes[i + 6];
+          final components = bytes[i + 7];
+          if (width > 0 && height > 0) {
+            return _JpegInfo(width, height, components);
+          }
+        }
+        break;
+      }
+      i += segLen;
+    }
+    return null;
+  }
+
+  /// Streaming PDF 1.4 chuẩn với /Filter /DCTDecode & /Outlines, RAM cực thấp (~20MB).
+  static PackResult _packPdfStreamingWithOutlines(
     Map<String, List<File>> chapters,
     String outputPath,
-  ) async {
-    final objects = <int, List<int>>{};
+  ) {
+    final outFile = File(outputPath);
+    outFile.parent.createSync(recursive: true);
+    final tmpPath = '$outputPath.tmp_${DateTime.now().microsecondsSinceEpoch}';
+    final tmpFile = File(tmpPath);
+    final raf = tmpFile.openSync(mode: FileMode.write);
+
+    var cursor = 0;
+    void writeBytes(List<int> data) {
+      raf.writeFromSync(data);
+      cursor += data.length;
+    }
+
+    void writeStr(String s) => writeBytes(utf8.encode(s));
+
+    final offsets = <int, int>{};
     var nextId = 1;
     int alloc() => nextId++;
 
@@ -145,169 +238,164 @@ class FilePackerService {
     final outlineItems = <({int id, String title, int pageId})>[];
     var totalPages = 0;
 
-    for (final entry in chapters.entries) {
-      int? firstChapterPageId;
-      for (final imgFile in entry.value) {
-        final imgBytes = await imgFile.readAsBytes();
-        final imgObjId = alloc();
-        final contentObjId = alloc();
-        final pageObjId = alloc();
+    try {
+      writeBytes(utf8.encode('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'));
 
-        firstChapterPageId ??= pageObjId;
-        pageIds.add(pageObjId);
-        totalPages++;
+      for (final entry in chapters.entries) {
+        int? firstChapterPageId;
+        for (final imgFile in entry.value) {
+          final imgBytes = imgFile.readAsBytesSync();
+          final jpeg = _parseJpegHeader(imgBytes);
+          if (jpeg == null) {
+            // Bỏ qua ảnh không phải JPEG hợp lệ để tránh hỏng PDF stream
+            continue;
+          }
 
-        // Embed raw bytes as DCTDecode/Flate stream placeholder with valid 800x1200 page box
-        final imgHeader = utf8.encode(
-          '<< /Type /XObject /Subtype /Image /Width 800 /Height 1200 '
-          '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${imgBytes.length} >>\nstream\n',
-        );
-        final imgFooter = utf8.encode('\nendstream');
-        objects[imgObjId] = [...imgHeader, ...imgBytes, ...imgFooter];
+          final imgObjId = alloc();
+          final contentObjId = alloc();
+          final pageObjId = alloc();
 
-        final contentStream = 'q 595 0 0 842 0 0 cm /Im1 Do Q\n';
-        objects[contentObjId] = utf8.encode(
-          '<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream',
-        );
+          firstChapterPageId ??= pageObjId;
+          pageIds.add(pageObjId);
+          totalPages++;
 
-        objects[pageObjId] = utf8.encode(
-          '<< /Type /Page /Parent $pagesId 0 R /MediaBox [0 0 595 842] '
-          '/Resources << /XObject << /Im1 $imgObjId 0 R >> >> /Contents $contentObjId 0 R >>',
-        );
+          final colorSpace = jpeg.components == 1
+              ? '/DeviceGray'
+              : (jpeg.components == 4 ? '/DeviceCMYK' : '/DeviceRGB');
+
+          const pageW = 595.0;
+          final pageH = (pageW * jpeg.height / jpeg.width);
+          final pageHStr = pageH.toStringAsFixed(2);
+
+          offsets[imgObjId] = cursor;
+          writeStr(
+            '$imgObjId 0 obj\n'
+            '<< /Type /XObject /Subtype /Image /Width ${jpeg.width} /Height ${jpeg.height} '
+            '/ColorSpace $colorSpace /BitsPerComponent 8 /Filter /DCTDecode '
+            '/Length ${imgBytes.length} >>\nstream\n',
+          );
+          writeBytes(imgBytes);
+          writeStr('\nendstream\nendobj\n');
+
+          final contentStream = 'q 595 0 0 $pageHStr 0 0 cm /Im1 Do Q\n';
+          offsets[contentObjId] = cursor;
+          writeStr(
+            '$contentObjId 0 obj\n'
+            '<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n',
+          );
+
+          offsets[pageObjId] = cursor;
+          writeStr(
+            '$pageObjId 0 obj\n'
+            '<< /Type /Page /Parent $pagesId 0 R /MediaBox [0 0 595 $pageHStr] '
+            '/Resources << /XObject << /Im1 $imgObjId 0 R >> >> /Contents $contentObjId 0 R >>\nendobj\n',
+          );
+        }
+
+        if (firstChapterPageId != null) {
+          outlineItems.add((id: alloc(), title: entry.key, pageId: firstChapterPageId));
+        }
       }
 
-      if (firstChapterPageId != null) {
-        outlineItems.add((id: alloc(), title: entry.key, pageId: firstChapterPageId));
+      if (totalPages == 0) {
+        throw const FormatException('Không tìm thấy ảnh JPEG hợp lệ để tạo PDF.');
       }
-    }
 
-    final kidsStr = pageIds.map((id) => '$id 0 R').join(' ');
-    objects[pagesId] = utf8.encode('<< /Type /Pages /Kids [$kidsStr] /Count ${pageIds.length} >>');
+      final kidsStr = pageIds.map((id) => '$id 0 R').join(' ');
+      offsets[pagesId] = cursor;
+      writeStr('$pagesId 0 obj\n<< /Type /Pages /Kids [$kidsStr] /Count ${pageIds.length} >>\nendobj\n');
 
-    if (outlineItems.isNotEmpty) {
-      objects[outlinesId] = utf8.encode(
-        '<< /Type /Outlines /First ${outlineItems.first.id} 0 R '
-        '/Last ${outlineItems.last.id} 0 R /Count ${outlineItems.length} >>',
-      );
-      for (var i = 0; i < outlineItems.length; i++) {
-        final cur = outlineItems[i];
-        final prev = i > 0 ? '/Prev ${outlineItems[i - 1].id} 0 R ' : '';
-        final next = i + 1 < outlineItems.length ? '/Next ${outlineItems[i + 1].id} 0 R ' : '';
-        final safeTitle = cur.title.replaceAll('(', '[').replaceAll(')', ']');
-        objects[cur.id] = utf8.encode(
-          '<< /Title ($safeTitle) /Parent $outlinesId 0 R '
-          '$prev$next/Dest [${cur.pageId} 0 R /Fit] >>',
+      if (outlineItems.isNotEmpty) {
+        offsets[outlinesId] = cursor;
+        writeStr(
+          '$outlinesId 0 obj\n<< /Type /Outlines /First ${outlineItems.first.id} 0 R '
+          '/Last ${outlineItems.last.id} 0 R /Count ${outlineItems.length} >>\nendobj\n',
         );
+        for (var i = 0; i < outlineItems.length; i++) {
+          final cur = outlineItems[i];
+          final prev = i > 0 ? '/Prev ${outlineItems[i - 1].id} 0 R ' : '';
+          final next = i + 1 < outlineItems.length ? '/Next ${outlineItems[i + 1].id} 0 R ' : '';
+          final safeTitle = cur.title.replaceAll('(', '[').replaceAll(')', ']');
+          offsets[cur.id] = cursor;
+          writeStr(
+            '$cur.id 0 obj\n<< /Title ($safeTitle) /Parent $outlinesId 0 R '
+            '$prev$next/Dest [${cur.pageId} 0 R /Fit] >>\nendobj\n',
+          );
+        }
+        offsets[catalogId] = cursor;
+        writeStr(
+          '$catalogId 0 obj\n<< /Type /Catalog /Pages $pagesId 0 R /Outlines $outlinesId 0 R /PageMode /UseOutlines >>\nendobj\n',
+        );
+      } else {
+        offsets[catalogId] = cursor;
+        writeStr('$catalogId 0 obj\n<< /Type /Catalog /Pages $pagesId 0 R >>\nendobj\n');
       }
-      objects[catalogId] = utf8.encode(
-        '<< /Type /Catalog /Pages $pagesId 0 R /Outlines $outlinesId 0 R /PageMode /UseOutlines >>',
-      );
-    } else {
-      objects[catalogId] = utf8.encode('<< /Type /Catalog /Pages $pagesId 0 R >>');
+
+      final xrefPos = cursor;
+      final totalObjs = nextId;
+      writeStr('xref\n0 $totalObjs\n0000000000 65535 f \n');
+      for (var id = 1; id < totalObjs; id++) {
+        final off = (offsets[id] ?? 0).toString().padLeft(10, '0');
+        writeStr('$off 00000 n \n');
+      }
+      writeStr('trailer\n<< /Size $totalObjs /Root $catalogId 0 R >>\nstartxref\n$xrefPos\n%%EOF\n');
+    } finally {
+      raf.closeSync();
     }
 
-    final out = BytesBuilder();
-    out.add(utf8.encode('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'));
-    final offsets = <int, int>{};
-    final sortedIds = objects.keys.toList()..sort();
-    for (final id in sortedIds) {
-      offsets[id] = out.length;
-      out.add(utf8.encode('$id 0 obj\n'));
-      out.add(objects[id]!);
-      out.add(utf8.encode('\nendobj\n'));
-    }
+    if (outFile.existsSync()) outFile.deleteSync();
+    tmpFile.renameSync(outputPath);
 
-    final xrefPos = out.length;
-    out.add(utf8.encode('xref\n0 ${sortedIds.length + 1}\n0000000000 65535 f \n'));
-    for (final id in sortedIds) {
-      final off = (offsets[id] ?? 0).toString().padLeft(10, '0');
-      out.add(utf8.encode('$off 00000 n \n'));
-    }
-    out.add(utf8.encode(
-      'trailer\n<< /Size ${sortedIds.length + 1} /Root $catalogId 0 R >>\nstartxref\n$xrefPos\n%%EOF\n',
-    ));
-
-    final pdfBytes = out.toBytes();
-    await _atomicWriteBytes(outputPath, pdfBytes);
     return PackResult(
       outputPath: outputPath,
       totalChapters: chapters.length,
       totalPages: totalPages,
-      sizeBytes: pdfBytes.length,
+      sizeBytes: File(outputPath).lengthSync(),
     );
   }
 
-  /// Đọc mục lục /Outlines phân chương từ file PDF
-  static Future<List<PdfChapterOutline>> parsePdfOutlines(String pdfPath) async {
-    final bytes = await File(pdfPath).readAsBytes();
-    final text = latin1.decode(bytes, allowInvalid: true);
-    final matches = RegExp(r'/Title \(([^)]+)\).*?/Dest \[(\d+) 0 R').allMatches(text);
-    final result = <PdfChapterOutline>[];
-    var idx = 0;
-    for (final m in matches) {
-      result.add(PdfChapterOutline(
-        title: m.group(1) ?? 'Chapter ${idx + 1}',
-        startPageIndex: idx,
-      ));
-      idx++;
-    }
-    return result;
-  }
-
-  /// Đóng gói container MOBI/PalmDOC chuẩn cơ bản kèm bảng mục lục chương
-  Future<PackResult> _packMobi(
+  /// Tạo gói MOBI/HTML-bundle nhẹ nhàng (streaming).
+  static PackResult _packMobiSync(
     Map<String, List<File>> chapters,
     String outputPath,
-  ) async {
-    final htmlBuf = StringBuffer('<html><body><h1>Comic Media GMTPC</h1>');
+  ) {
+    final outFile = File(outputPath);
+    outFile.parent.createSync(recursive: true);
+    final tmpPath = '$outputPath.tmp_${DateTime.now().microsecondsSinceEpoch}';
+    final encoder = ZipFileEncoder();
+    encoder.create(tmpPath, level: DeflateLevel.bestSpeed);
+
     var totalPages = 0;
-    for (final entry in chapters.entries) {
-      htmlBuf.write('<h2>${entry.key}</h2>');
-      for (final f in entry.value) {
-        totalPages++;
-        htmlBuf.write('<p>[Page $totalPages: ${p.basename(f.path)}]</p>');
+    final opf = StringBuffer()
+      ..writeln('<?xml version="1.0" encoding="utf-8"?>')
+      ..writeln('<package xmlns="http://www.idpf.org/2007/opf" version="2.0">')
+      ..writeln('  <metadata><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">${p.basenameWithoutExtension(outputPath)}</dc:title></metadata>')
+      ..writeln('  <manifest>');
+
+    try {
+      for (final entry in chapters.entries) {
+        for (final file in entry.value) {
+          final rel = '${entry.key}/${p.basename(file.path)}';
+          encoder.addFileSync(file, rel);
+          opf.writeln('    <item id="p$totalPages" href="$rel" media-type="image/jpeg"/>');
+          totalPages++;
+        }
       }
+      opf.writeln('  </manifest></package>');
+      encoder.addArchiveFile(ArchiveFile('content.opf', opf.length, utf8.encode(opf.toString())));
+    } finally {
+      encoder.closeSync();
     }
-    htmlBuf.write('</body></html>');
-    final textBytes = utf8.encode(htmlBuf.toString());
 
-    // PalmDB Header (78 bytes) + BOOKMOBI signature
-    final out = BytesBuilder();
-    final titleBytes = utf8.encode(p.basenameWithoutExtension(outputPath));
-    final header = Uint8List(78);
-    for (var i = 0; i < titleBytes.length && i < 31; i++) {
-      header[i] = titleBytes[i];
-    }
-    // Type = BOOK, Creator = MOBI
-    header.setRange(60, 64, utf8.encode('BOOK'));
-    header.setRange(64, 68, utf8.encode('MOBI'));
-    out.add(header);
-    out.add(textBytes);
+    final tmpFile = File(tmpPath);
+    if (outFile.existsSync()) outFile.deleteSync();
+    tmpFile.renameSync(outputPath);
 
-    final mobiBytes = out.toBytes();
-    await _atomicWriteBytes(outputPath, mobiBytes);
     return PackResult(
       outputPath: outputPath,
       totalChapters: chapters.length,
       totalPages: totalPages,
-      sizeBytes: mobiBytes.length,
+      sizeBytes: File(outputPath).lengthSync(),
     );
-  }
-
-  Future<void> _atomicWriteBytes(String dstPath, List<int> bytes) async {
-    final file = File(dstPath);
-    await file.parent.create(recursive: true);
-    final tmp = File('$dstPath.tmp_${DateTime.now().microsecondsSinceEpoch}');
-    try {
-      await tmp.writeAsBytes(bytes, flush: true);
-      if (await file.exists()) await file.delete();
-      await tmp.rename(dstPath);
-    } finally {
-      if (await tmp.exists()) {
-        try {
-          await tmp.delete();
-        } catch (_) {}
-      }
-    }
   }
 }
