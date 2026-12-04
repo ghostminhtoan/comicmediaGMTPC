@@ -110,7 +110,7 @@ if exist "publish\comic_media_gmtpc.exe" (
     move /y "publish\comic_media_gmtpc.exe" "publish\comic_media_gmtpc.exe.old" >nul 2>&1
 )
 
-cl.exe /nologo /O2 /EHsc /W3 /MT /utf-8 /guard:cf "windows\launcher\NativeHost.cpp" "windows\launcher\NativeHost.res" /Fe:"publish\comic_media_gmtpc.exe" /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /GUARD:CF user32.lib shell32.lib winhttp.lib
+cl.exe /nologo /O2 /EHsc /W3 /MT /utf-8 /guard:cf "windows\launcher\NativeHost.cpp" "windows\launcher\NativeHost.res" /Fe:"publish\comic_media_gmtpc.exe" /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /GUARD:CF user32.lib gdi32.lib shell32.lib winhttp.lib comctl32.lib
 set "CL_ERR=%ERRORLEVEL%"
 del /f /q "NativeHost.obj" >nul 2>&1
 del /f /q "windows\launcher\NativeHost.obj" >nul 2>&1

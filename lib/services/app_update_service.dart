@@ -44,7 +44,7 @@ class AppUpdateService {
     ..userAgent = 'ComicMediaGMTPC-Updater/2.0';
 
   String expectedAssetName() {
-    if (Platform.isWindows) return 'ComicMediaGMTPC-win-x64.zip';
+    if (Platform.isWindows) return 'comic_media_gmtpc.exe';
     if (Platform.isAndroid) return 'ComicMediaGMTPC.apk';
     return 'ComicMediaGMTPC-linux-x64.tar.gz';
   }
@@ -134,7 +134,11 @@ class AppUpdateService {
     }
 
     if (Platform.isWindows) {
-      await _applyWindowsZipUpdate(packagePath);
+      if (packagePath.toLowerCase().endsWith('.exe')) {
+        await _applyWindowsExeUpdate(packagePath);
+      } else {
+        await _applyWindowsZipUpdate(packagePath);
+      }
       return;
     }
 
@@ -144,6 +148,25 @@ class AppUpdateService {
       await Process.start(Platform.resolvedExecutable, [], mode: ProcessStartMode.detached);
       exit(0);
     }
+  }
+
+  Future<void> _applyWindowsExeUpdate(String newExePath) async {
+    final appRoot = PortableConfigService.resolveAppRootDir();
+    final binDir = p.join(appRoot, '.portable', 'bin');
+    final launcherExe = p.join(appRoot, 'comic_media_gmtpc.exe');
+    final batPath = p.join(Directory.systemTemp.path, 'gmtpc_apply_update.bat');
+
+    final batScript = '''@echo off
+timeout /t 2 /nobreak >nul
+if exist "$binDir" rd /s /q "$binDir"
+mkdir "$binDir"
+copy /Y "$newExePath" "$launcherExe" >nul
+start "" "$launcherExe"
+del "%~f0"
+''';
+    await File(batPath).writeAsString(batScript, flush: true);
+    await Process.start('cmd', ['/c', batPath], mode: ProcessStartMode.detached);
+    exit(0);
   }
 
   Future<void> _applyWindowsZipUpdate(String zipPath) async {

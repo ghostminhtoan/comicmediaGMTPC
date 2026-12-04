@@ -31,17 +31,7 @@ if (Test-Path $binDir) {
     }
 }
 
-# 2. Dong goi Windows beta zip (chi chua launcher comic_media_gmtpc.exe; khi update beta app se tu xoa .portable\bin\ va tai lai runtime tu material)
-$winZip = Join-Path $publishDir "ComicMediaGMTPC-win-x64.zip"
-if (Test-Path $winZip) { Remove-Item -Force $winZip }
-
-$winStage = Join-Path $env:TEMP "gmtpc_win_zip_stage"
-if (Test-Path $winStage) { Remove-Item -Recurse -Force $winStage }
-New-Item -ItemType Directory -Force -Path $winStage | Out-Null
-Copy-Item -Force $launcherExe (Join-Path $winStage "comic_media_gmtpc.exe")
-Compress-Archive -Path "$winStage\*" -DestinationPath $winZip -CompressionLevel Optimal
-Remove-Item -Recurse -Force $winStage
-Write-Host "[OK] Created Windows beta package (launcher only): $winZip" -ForegroundColor Green
+# 2. Upload truc tiep comic_media_gmtpc.exe len beta-flutter (khong dong goi zip)
 
 # 3. Lay GitHub token tu git credential manager
 $credOut = ("protocol=https`nhost=github.com`n" | git credential fill)
@@ -116,7 +106,7 @@ if (Test-Path $runtimeZip) {
 $betaRelease = Get-OrCreateRelease -RelTag $Tag -RelTitle $ReleaseTitle -RelBody "Ban Beta tu dong cho Comic Media GMTPC (Flutter + Rust Core)."
 Write-Host "[OK] Beta Release ID: $($betaRelease.id) ($($betaRelease.name))" -ForegroundColor Cyan
 
-$filesToUpload = @($winZip)
+$filesToUpload = @($launcherExe)
 $apkPath = Join-Path $publishDir "ComicMediaGMTPC.apk"
 if (Test-Path $apkPath) { $filesToUpload += $apkPath }
 
