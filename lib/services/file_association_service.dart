@@ -69,7 +69,12 @@ class FileAssociationService {
       await _regAdd('$capBase\\FileAssociations', ext, 'ComicMediaGMTPC.Media');
       await _regAdd('HKCU\\Software\\Classes\\Applications\\comic_media_gmtpc.exe\\SupportedTypes', ext, '');
     }
+    await _regAdd('$capBase\\MimeAssociations', 'video/mp4', 'ComicMediaGMTPC.Media');
+    await _regAdd('$capBase\\MimeAssociations', 'video/x-matroska', 'ComicMediaGMTPC.Media');
+    await _regAdd('$capBase\\MimeAssociations', 'video/webm', 'ComicMediaGMTPC.Media');
+    await _regAdd('$capBase\\MimeAssociations', 'audio/mpeg', 'ComicMediaGMTPC.Media');
     await _regAdd(r'HKCU\Software\Classes\Applications\comic_media_gmtpc.exe\shell\open\command', '', '"$_exePath" "%1"');
+    await Process.run('ie4uinit.exe', ['-show']);
   }
 
   Future<void> setImageBookDefault(bool enable) async {

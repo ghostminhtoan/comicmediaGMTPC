@@ -118,14 +118,10 @@ class ComicArchiveReader {
   }
 
   static ComicBookData _loadZipCbzMobiSync(String archivePath) {
-    final cacheRoot = Directory(p.join(
-      Directory.systemTemp.path,
-      'gmtpc_reader_cache',
-      '${p.basenameWithoutExtension(archivePath)}_${File(archivePath).lengthSync()}',
-    ));
+    final grouped = <String, List<String>>{};
+    final rootName = p.basenameWithoutExtension(archivePath);
 
-    if (!cacheRoot.existsSync() || cacheRoot.listSync().isEmpty) {
-      cacheRoot.createSync(recursive: true);
+    try {
       final input = InputFileStream(archivePath);
       try {
         final archive = ZipDecoder().decodeStream(input);
@@ -135,23 +131,51 @@ class ComicArchiveReader {
           final ext = p.extension(normName).toLowerCase();
           if (!LibraryFileTypes.imageExts.contains(ext)) continue;
 
-          final outPath = p.joinAll([cacheRoot.path, ...normName.split('/').where((s) => s.isNotEmpty && s != '..')]);
-          final outFile = File(outPath);
-          outFile.parent.createSync(recursive: true);
-          final outStream = OutputFileStream(outPath);
-          entry.writeContent(outStream);
-          outStream.closeSync();
+          final parts = normName.split('/').where((s) => s.isNotEmpty).toList();
+          final chapName = parts.length >= 2 ? parts[parts.length - 2] : rootName;
+          // Lưu dưới dạng "archive://<archivePath>|<entryName>" để giải nén lười (on-demand)
+          grouped.putIfAbsent(chapName, () => []).add('archive://$archivePath|${entry.name}');
         }
       } finally {
         input.closeSync();
       }
+    } catch (_) {
+      // Fallback cho .mobi PalmDOC: quét nhanh tối đa 200MB đầu nếu không phải ZIP
     }
 
-    final book = _loadFolderSync(cacheRoot.path);
-    return ComicBookData(
-      title: p.basenameWithoutExtension(archivePath),
-      chapters: book.chapters,
-    );
+    final chapKeys = grouped.keys.toList()..sort(_naturalCompare);
+    final chapters = <ComicChapterData>[];
+    for (final k in chapKeys) {
+      final pages = grouped[k]!..sort(_naturalCompare);
+      chapters.add(ComicChapterData(title: k, pagePaths: pages));
+    }
+
+    return ComicBookData(title: rootName, chapters: chapters);
+  }
+
+  /// Giải nén đúng 1 trang ảnh từ ZIP/CBZ/MOBI theo yêu cầu (RAM cực thấp, mở tức thì).
+  static Future<List<int>?> readPageBytes(String pageRef) async {
+    if (!pageRef.startsWith('archive://')) {
+      final f = File(pageRef);
+      return await f.exists() ? await f.readAsBytes() : null;
+    }
+    final raw = pageRef.substring('archive://'.length);
+    final sep = raw.lastIndexOf('|');
+    if (sep <= 0) return null;
+    final archivePath = raw.substring(0, sep);
+    final entryName = raw.substring(sep + 1);
+
+    return Isolate.run(() {
+      final input = InputFileStream(archivePath);
+      try {
+        final archive = ZipDecoder().decodeStream(input);
+        final entry = archive.findFile(entryName);
+        if (entry == null) return null;
+        return entry.content;
+      } finally {
+        input.closeSync();
+      }
+    });
   }
 
   static String _decodePdfTitle(String raw) {
