@@ -23,15 +23,19 @@ class MainActivity : FlutterActivity() {
                         return@setMethodCallHandler
                     }
                     try {
-                        val file = File(path)
+                        val srcFile = File(path)
+                        val cachedApk = File(cacheDir, "ComicMediaGMTPC.apk")
+                        if (srcFile.canonicalPath != cachedApk.canonicalPath) {
+                            srcFile.copyTo(cachedApk, overwrite = true)
+                        }
                         val uri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                             FileProvider.getUriForFile(
                                 this,
                                 "${applicationContext.packageName}.fileprovider",
-                                file
+                                cachedApk
                             )
                         } else {
-                            Uri.fromFile(file)
+                            Uri.fromFile(cachedApk)
                         }
                         val intent = Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(uri, "application/vnd.android.package-archive")

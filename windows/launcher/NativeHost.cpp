@@ -53,6 +53,29 @@ static bool ExtractZipWithSystemTar(const std::wstring& zipPath, const std::wstr
     return false;
 }
 
+static bool ExtractZipWithPowerShell(const std::wstring& zipPath, const std::wstring& destDir) {
+    std::wstring psExe = L"powershell.exe";
+    std::wstring cmdLine = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '" + zipPath + L"' -DestinationPath '" + destDir + L"' -Force\"";
+    std::vector<wchar_t> cmdBuf(cmdLine.begin(), cmdLine.end());
+    cmdBuf.push_back(0);
+
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    ZeroMemory(&pi, sizeof(pi));
+
+    if (CreateProcessW(NULL, cmdBuf.data(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        DWORD exitCode = 1;
+        GetExitCodeProcess(pi.hProcess, &exitCode);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        return (exitCode == 0);
+    }
+    return false;
+}
+
 static bool DownloadFileWinHttp(const std::wstring& url, const std::wstring& destPath) {
     URL_COMPONENTS urlComp;
     ZeroMemory(&urlComp, sizeof(urlComp));
@@ -192,6 +215,10 @@ static bool DownloadAndExtractRuntime(const std::wstring& appDir, const std::wst
     EnsureDirectoryRecursive(binDir);
 
     bool extracted = ExtractZipWithSystemTar(zipPath, binDir);
+    if (!extracted) {
+        std::wcout << L"[*] Thu giai nen bang PowerShell Expand-Archive..." << std::endl;
+        extracted = ExtractZipWithPowerShell(zipPath, binDir);
+    }
     DeleteFileW(zipPath.c_str());
     RemoveDirectoryW(tmpDir.c_str());
 
