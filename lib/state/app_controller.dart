@@ -147,6 +147,31 @@ class AppController extends ChangeNotifier {
     _videoBookmarks = await _libraryStore.loadVideoBookmarks();
     _portableReady = true;
     notifyListeners();
+    _startHistorySyncTimer();
+  }
+
+  void _startHistorySyncTimer() {
+    if (!Platform.isWindows && !Platform.isLinux) return;
+    Future.doWhile(() async {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (_rootTabIndex == 3 && (_librarySubTabIndex == 2 || _librarySubTabIndex == 3)) {
+        await reloadHistoryFromDisk();
+      }
+      return true;
+    });
+  }
+
+  Future<void> reloadHistoryFromDisk() async {
+    final rh = await _libraryStore.loadReadHistory();
+    final vh = await _libraryStore.loadVideoHistory();
+    if (rh.length != _readHistory.length ||
+        vh.length != _videoHistory.length ||
+        (rh.isNotEmpty && _readHistory.isNotEmpty && rh.first.path != _readHistory.first.path) ||
+        (vh.isNotEmpty && _videoHistory.isNotEmpty && vh.first.filePath != _videoHistory.first.filePath)) {
+      _readHistory = rh;
+      _videoHistory = vh;
+      notifyListeners();
+    }
   }
 
   bool _portableReady = false;
