@@ -196,17 +196,18 @@ class _ToolsTabState extends State<ToolsTab> {
                       style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                     ),
                     const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _dirCtrl,
-                            decoration: InputDecoration(
-                              labelText: s.isVi ? 'Đường dẫn thư mục mục tiêu' : 'Target Folder Path',
-                              hintText: c.downloadRootDir,
+                    if (c.toolsSubTabIndex != 8)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _dirCtrl,
+                              decoration: InputDecoration(
+                                labelText: s.isVi ? 'Đường dẫn thư mục mục tiêu' : 'Target Folder Path',
+                                hintText: c.downloadRootDir,
+                              ),
                             ),
                           ),
-                        ),
                         const SizedBox(width: 8),
                         OutlinedButton.icon(
                           onPressed: () async {

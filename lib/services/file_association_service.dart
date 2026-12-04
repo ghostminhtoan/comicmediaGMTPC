@@ -56,10 +56,27 @@ class FileAssociationService {
     );
   }
 
+  Future<void> _registerCapabilities() async {
+    const capBase = r'HKCU\Software\ComicMediaGMTPC\Capabilities';
+    await _regAdd(capBase, 'ApplicationName', 'Comic Media GMTPC');
+    await _regAdd(capBase, 'ApplicationDescription', 'Đọc truyện tranh & phát video/audio tốc độ cao');
+    await _regAdd(r'HKCU\Software\RegisteredApplications', 'Comic Media GMTPC', r'Software\ComicMediaGMTPC\Capabilities');
+    for (final ext in imageBookExts) {
+      await _regAdd('$capBase\\FileAssociations', ext, 'ComicMediaGMTPC.Document');
+      await _regAdd('HKCU\\Software\\Classes\\Applications\\comic_media_gmtpc.exe\\SupportedTypes', ext, '');
+    }
+    for (final ext in mediaExts) {
+      await _regAdd('$capBase\\FileAssociations', ext, 'ComicMediaGMTPC.Media');
+      await _regAdd('HKCU\\Software\\Classes\\Applications\\comic_media_gmtpc.exe\\SupportedTypes', ext, '');
+    }
+    await _regAdd(r'HKCU\Software\Classes\Applications\comic_media_gmtpc.exe\shell\open\command', '', '"$_exePath" "%1"');
+  }
+
   Future<void> setImageBookDefault(bool enable) async {
     if (!Platform.isWindows) return;
     const progId = 'ComicMediaGMTPC.Document';
     if (enable) {
+      await _registerCapabilities();
       await _regAdd('HKCU\\Software\\Classes\\$progId', '', 'Comic Media GMTPC Document');
       await _regAdd('HKCU\\Software\\Classes\\$progId\\DefaultIcon', '', '"$_exePath",0');
       await _regAdd('HKCU\\Software\\Classes\\$progId\\shell\\open\\command', '', '"$_exePath" "%1"');
@@ -101,6 +118,7 @@ class FileAssociationService {
     if (!Platform.isWindows) return;
     const progId = 'ComicMediaGMTPC.Media';
     if (enable) {
+      await _registerCapabilities();
       await _regAdd('HKCU\\Software\\Classes\\$progId', '', 'Comic Media GMTPC Video/Audio');
       await _regAdd('HKCU\\Software\\Classes\\$progId\\DefaultIcon', '', '"$_exePath",0');
       await _regAdd('HKCU\\Software\\Classes\\$progId\\shell\\open\\command', '', '"$_exePath" "%1"');

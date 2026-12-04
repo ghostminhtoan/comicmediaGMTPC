@@ -154,59 +154,103 @@ class ComicArchiveReader {
     );
   }
 
+  static String _decodePdfTitle(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('<') && trimmed.endsWith('>')) {
+      final hex = trimmed.substring(1, trimmed.length - 1).replaceAll(RegExp(r'\s+'), '');
+      if (hex.length >= 4 && hex.toUpperCase().startsWith('FEFF')) {
+        final codeUnits = <int>[];
+        for (var i = 4; i + 3 < hex.length; i += 4) {
+          final cu = int.tryParse(hex.substring(i, i + 4), radix: 16);
+          if (cu != null) codeUnits.add(cu);
+        }
+        return String.fromCharCodes(codeUnits);
+      }
+    }
+    return trimmed;
+  }
+
   static ComicBookData _loadPdfSync(String pdfPath) {
+    final file = File(pdfPath);
+    final fileLen = file.lengthSync();
     final cacheRoot = Directory(p.join(
       Directory.systemTemp.path,
       'gmtpc_reader_pdf',
-      '${p.basenameWithoutExtension(pdfPath)}_${File(pdfPath).lengthSync()}',
+      '${p.basenameWithoutExtension(pdfPath)}_$fileLen',
     ));
 
-    final bytes = File(pdfPath).readAsBytesSync();
-    final text = latin1.decode(bytes, allowInvalid: true);
-
-    // 1. Parse chapter outlines (/Title (...) /Parent ... /Dest [N 0 R /Fit])
-    final outlineRegex = RegExp(r'/Title\s*\(([^)]+)\)\s*/Parent\s+\d+\s+0\s+R[^\n]*?/Dest\s*\[(\d+)\s+0\s+R');
+    final raf = file.openSync(mode: FileMode.read);
     final outlineTitles = <String>[];
-    for (final m in outlineRegex.allMatches(text)) {
-      outlineTitles.add(m.group(1) ?? 'Chương ${outlineTitles.length + 1}');
-    }
-
-    // 2. Extract embedded JPEG streams (/Filter /DCTDecode ... stream ... endstream)
     final pagePaths = <String>[];
-    if (!cacheRoot.existsSync() || cacheRoot.listSync().isEmpty) {
-      cacheRoot.createSync(recursive: true);
-      var imgIndex = 0;
-      var searchPos = 0;
-      while (true) {
-        final dctPos = text.indexOf('/DCTDecode', searchPos);
-        if (dctPos == -1) break;
-        final streamPos = text.indexOf('stream', dctPos);
-        if (streamPos == -1) break;
-        var dataStart = streamPos + 6;
-        if (dataStart < bytes.length && bytes[dataStart] == 0x0D) dataStart++;
-        if (dataStart < bytes.length && bytes[dataStart] == 0x0A) dataStart++;
 
-        final endStreamPos = text.indexOf('endstream', dataStart);
-        if (endStreamPos == -1) break;
-
-        var dataEnd = endStreamPos;
-        while (dataEnd > dataStart && (bytes[dataEnd - 1] == 0x0A || bytes[dataEnd - 1] == 0x0D)) {
-          dataEnd--;
+    try {
+      // 1. Đọc phần đuôi/đầu để lấy /Outlines (tránh nạp cả file 1GB vào RAM)
+      final tailSize = fileLen > 2 * 1024 * 1024 ? 2 * 1024 * 1024 : fileLen;
+      raf.setPositionSync(fileLen - tailSize);
+      final tailText = latin1.decode(raf.readSync(tailSize), allowInvalid: true);
+      final titleRe = RegExp(r'/Title\s*(\([^)]+\)|<[0-9A-Fa-f\s]+>)');
+      for (final m in titleRe.allMatches(tailText)) {
+        var t = m.group(1) ?? '';
+        if (t.startsWith('(') && t.endsWith(')')) {
+          t = t.substring(1, t.length - 1);
+        } else {
+          t = _decodePdfTitle(t);
         }
+        if (t.isNotEmpty) outlineTitles.add(t);
+      }
 
-        if (dataEnd > dataStart + 4 && bytes[dataStart] == 0xFF && bytes[dataStart + 1] == 0xD8) {
-          final outPath = p.join(cacheRoot.path, 'page_${imgIndex.toString().padLeft(5, '0')}.jpg');
-          File(outPath).writeAsBytesSync(bytes.sublist(dataStart, dataEnd));
-          pagePaths.add(outPath);
-          imgIndex++;
+      // 2. Streaming trích xuất ảnh JPEG theo từng chunk 8MB (RAM cực thấp)
+      if (!cacheRoot.existsSync() || cacheRoot.listSync().isEmpty) {
+        cacheRoot.createSync(recursive: true);
+        const chunkSize = 8 * 1024 * 1024;
+        var pos = 0;
+        var imgIndex = 0;
+        while (pos < fileLen) {
+          final readLen = (pos + chunkSize > fileLen) ? (fileLen - pos) : chunkSize;
+          raf.setPositionSync(pos);
+          final buf = raf.readSync(readLen);
+          final text = latin1.decode(buf, allowInvalid: true);
+
+          var searchPos = 0;
+          var lastConsumed = 0;
+          while (true) {
+            final dctPos = text.indexOf('/DCTDecode', searchPos);
+            if (dctPos == -1) break;
+            final streamPos = text.indexOf('stream', dctPos);
+            if (streamPos == -1) break;
+            var dataStart = streamPos + 6;
+            if (dataStart < buf.length && buf[dataStart] == 0x0D) dataStart++;
+            if (dataStart < buf.length && buf[dataStart] == 0x0A) dataStart++;
+
+            final endStreamPos = text.indexOf('endstream', dataStart);
+            if (endStreamPos == -1) break;
+
+            var dataEnd = endStreamPos;
+            while (dataEnd > dataStart && (buf[dataEnd - 1] == 0x0A || buf[dataEnd - 1] == 0x0D)) {
+              dataEnd--;
+            }
+
+            if (dataEnd > dataStart + 4 && buf[dataStart] == 0xFF && buf[dataStart + 1] == 0xD8) {
+              final outPath = p.join(cacheRoot.path, 'page_${imgIndex.toString().padLeft(5, '0')}.jpg');
+              File(outPath).writeAsBytesSync(buf.sublist(dataStart, dataEnd));
+              pagePaths.add(outPath);
+              imgIndex++;
+            }
+            lastConsumed = endStreamPos + 9;
+            searchPos = lastConsumed;
+          }
+
+          if (pos + readLen >= fileLen) break;
+          pos += lastConsumed > 0 ? lastConsumed : (readLen - 65536).clamp(1, readLen);
         }
-        searchPos = endStreamPos + 9;
+      } else {
+        for (final f in cacheRoot.listSync().whereType<File>()) {
+          pagePaths.add(f.path);
+        }
+        pagePaths.sort(_naturalCompare);
       }
-    } else {
-      for (final f in cacheRoot.listSync().whereType<File>()) {
-        pagePaths.add(f.path);
-      }
-      pagePaths.sort(_naturalCompare);
+    } finally {
+      raf.closeSync();
     }
 
     if (pagePaths.isEmpty) {
