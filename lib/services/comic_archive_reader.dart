@@ -279,7 +279,8 @@ class ComicArchiveReader {
     ));
 
     final raf = file.openSync(mode: FileMode.read);
-    final outlines = <({String title, int destObjId})>[];
+    final outlines = <({String title, int destObjId, String destName})>[];
+    final namedDests = <String, int>{};
     final pagePaths = <String>[];
     final pageObjIds = <int>[];
 
@@ -292,6 +293,8 @@ class ComicArchiveReader {
       var pos = 0;
       var imgIndex = 0;
       final outlineRe = RegExp(r'<<[\s\S]{0,400}?/Title\s*(\([^)]+\)|<[0-9A-Fa-f\s]+>)[\s\S]{0,200}?/Dest\s*\[(\d+)\s+0\s+R');
+      final iTextOutlineRe = RegExp(r'/Dest\(([^)]+)\)[^>]*?/Title\((\([^)]+\)|[^)]+)\)');
+      final iTextDestMapRe = RegExp(r'\((iText\d+)\)\s*\[(\d+)\s+0\s+R');
       final pageObjRe = RegExp(r'(\d+)\s+0\s+obj\s*<<[^>]*?/Type\s*/Page\b');
       while (pos < fileLen) {
         final readLen = (pos + chunkSize > fileLen) ? (fileLen - pos) : chunkSize;
@@ -308,8 +311,20 @@ class ComicArchiveReader {
           }
           final destId = int.tryParse(m.group(2) ?? '') ?? 0;
           if (t.isNotEmpty && !outlines.any((o) => o.destObjId == destId && o.title == t)) {
-            outlines.add((title: t, destObjId: destId));
+            outlines.add((title: t, destObjId: destId, destName: ''));
           }
+        }
+        for (final m in iTextOutlineRe.allMatches(text)) {
+          final dName = m.group(1) ?? '';
+          final t = _decodePdfTitle(m.group(2) ?? '');
+          if (t.isNotEmpty && dName.isNotEmpty && !outlines.any((o) => o.destName == dName)) {
+            outlines.add((title: t, destObjId: 0, destName: dName));
+          }
+        }
+        for (final m in iTextDestMapRe.allMatches(text)) {
+          final dName = m.group(1) ?? '';
+          final pid = int.tryParse(m.group(2) ?? '') ?? 0;
+          if (dName.isNotEmpty && pid > 0) namedDests[dName] = pid;
         }
 
         for (final pm in pageObjRe.allMatches(text)) {
@@ -390,10 +405,17 @@ class ComicArchiveReader {
 
     final chapters = <ComicChapterData>[];
     for (var i = 0; i < outlines.length; i++) {
-      final start = objIdToPageIdx[outlines[i].destObjId] ??
-          ((i * pagePaths.length) ~/ outlines.length);
+      final pid = outlines[i].destObjId > 0
+          ? outlines[i].destObjId
+          : (namedDests[outlines[i].destName] ?? 0);
+      final nextPid = (i + 1 < outlines.length)
+          ? (outlines[i + 1].destObjId > 0
+              ? outlines[i + 1].destObjId
+              : (namedDests[outlines[i + 1].destName] ?? 0))
+          : 0;
+      final start = objIdToPageIdx[pid] ?? ((i * pagePaths.length) ~/ outlines.length);
       final nextStart = (i + 1 < outlines.length)
-          ? (objIdToPageIdx[outlines[i + 1].destObjId] ?? (((i + 1) * pagePaths.length) ~/ outlines.length))
+          ? (objIdToPageIdx[nextPid] ?? (((i + 1) * pagePaths.length) ~/ outlines.length))
           : pagePaths.length;
       final s = start.clamp(0, pagePaths.length);
       final e = nextStart.clamp(s, pagePaths.length);

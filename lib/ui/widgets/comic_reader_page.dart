@@ -4,6 +4,7 @@ import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -52,9 +53,10 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   bool _showPageButtonArea = false;
   double _zoomScale = 1.0;
   double _scrollSpeed = 1.0;
-  int _scrollDirectionMode = 5; // 0:Right, 1:Left, 2:S->Right, 3:<-S Left, 4:R↓, 5:↓L
-  int _pageLayoutMode = 0; // 0:Off, 1:Single, 2:Dual, 3:Auto
-  bool _autoCrop = false;
+  final int _scrollDirectionMode =
+      5; // 0:Right, 1:Left, 2:S->Right, 3:<-S Left, 4:R↓, 5:↓L
+  final int _pageLayoutMode = 0; // 0:Off, 1:Single, 2:Dual, 3:Auto
+  final bool _autoCrop = false;
   bool _isSwitchingChapter = false;
   final List<({int chapterIdx, int pageIdx, String label})> _bookmarks = [];
 
@@ -76,13 +78,64 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     _loadBook();
   }
 
+  String _thumbPathFor(String comicPath) {
+    final hash = comicPath.hashCode.abs().toString();
+    final base = Directory(
+      '${Platform.environment['COMIC_MEDIA_ROOT'] ?? Directory.current.path}\\.portable ComicMediaGMTPC\\meta\\thumbs',
+    );
+    if (!base.existsSync()) base.createSync(recursive: true);
+    return '${base.path}\\$hash.jpg';
+  }
+
+  Future<void> _saveThumbIfMissing(String comicPath, String firstPageRef) async {
+    try {
+      final out = File(_thumbPathFor(comicPath));
+      if (await out.exists()) return;
+      final bytes = await ComicArchiveReader.readPageBytes(firstPageRef);
+      if (bytes != null && bytes.isNotEmpty) {
+        await out.writeAsBytes(bytes, flush: true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _addCoverFromCurrentPage() async {
+    final path = widget.folderPath;
+    if (path == null || _imagePages.isEmpty) return;
+    final bytes = await _getPageBytes(_imagePages[_currentPageIndex]);
+    if (bytes != null && bytes.isNotEmpty) {
+      await File(_thumbPathFor(path)).writeAsBytes(bytes, flush: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('✅ Đã đặt trang hiện tại làm ảnh bìa!')),
+        );
+      }
+    }
+  }
+
+  Future<void> _addCoverFromFile() async {
+    final path = widget.folderPath;
+    if (path == null) return;
+    final res = await FilePicker.platform.pickFiles(type: FileType.image);
+    final picked = res?.files.single.path;
+    if (picked != null && picked.isNotEmpty) {
+      await File(picked).copy(_thumbPathFor(path));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('✅ Đã cập nhật ảnh bìa mới!')),
+        );
+      }
+    }
+  }
+
   void _addToWindowsRecentDocs(String path) {
     if (!Platform.isWindows) return;
     try {
       final shell32 = ffi.DynamicLibrary.open('shell32.dll');
-      final fn = shell32.lookupFunction<
-          ffi.Void Function(ffi.Uint32, ffi.Pointer<Utf16>),
-          void Function(int, ffi.Pointer<Utf16>)>('SHAddToRecentDocs');
+      final fn = shell32
+          .lookupFunction<
+            ffi.Void Function(ffi.Uint32, ffi.Pointer<Utf16>),
+            void Function(int, ffi.Pointer<Utf16>)
+          >('SHAddToRecentDocs');
       final ptr = path.toNativeUtf16();
       fn(0x00000003, ptr); // SHARD_PATHW = 3
       calloc.free(ptr);
@@ -104,6 +157,7 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
         _isLoadingBook = false;
       });
       if (book.totalPages > 0) {
+        _saveThumbIfMissing(path, book.chapters.first.pagePaths.first);
         widget.controller.recordReadHistory(
           title: widget.comicTitle,
           path: path,
@@ -130,7 +184,8 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   void _preloadAdjacentChapters() {
     if (_chapters.isEmpty) return;
     final total = _imagePages.length;
-    if (_currentPageIndex >= total - 3 && _currentChapterIndex + 1 < _chapters.length) {
+    if (_currentPageIndex >= total - 3 &&
+        _currentChapterIndex + 1 < _chapters.length) {
       final nextPages = _chapters[_currentChapterIndex + 1].pagePaths;
       for (var i = 0; i < 3 && i < nextPages.length; i++) {
         _getPageBytes(nextPages[i]);
@@ -138,7 +193,11 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     }
     if (_currentPageIndex <= 2 && _currentChapterIndex > 0) {
       final prevPages = _chapters[_currentChapterIndex - 1].pagePaths;
-      for (var i = prevPages.length - 1; i >= 0 && i >= prevPages.length - 3; i--) {
+      for (
+        var i = prevPages.length - 1;
+        i >= 0 && i >= prevPages.length - 3;
+        i--
+      ) {
         _getPageBytes(prevPages[i]);
       }
     }
@@ -182,7 +241,9 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
-        _scrollController.jumpTo(jumpToEnd ? _scrollController.position.maxScrollExtent : 0);
+        _scrollController.jumpTo(
+          jumpToEnd ? _scrollController.position.maxScrollExtent : 0,
+        );
       }
       _isSwitchingChapter = false;
       _preloadAdjacentChapters();
@@ -256,13 +317,29 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
       } else if (_seamlessChapter && _currentChapterIndex > 0) {
         _selectChapter(_currentChapterIndex - 1);
       }
-    } else if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.keyW) {
+    } else if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.keyW) {
       if (_scrollController.hasClients) {
-        _scrollController.animateTo((_scrollController.offset - 220).clamp(0.0, _scrollController.position.maxScrollExtent), duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
+        _scrollController.animateTo(
+          (_scrollController.offset - 220).clamp(
+            0.0,
+            _scrollController.position.maxScrollExtent,
+          ),
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+        );
       }
-    } else if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.keyS) {
+    } else if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.keyS) {
       if (_scrollController.hasClients) {
-        _scrollController.animateTo((_scrollController.offset + 220).clamp(0.0, _scrollController.position.maxScrollExtent), duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
+        _scrollController.animateTo(
+          (_scrollController.offset + 220).clamp(
+            0.0,
+            _scrollController.position.maxScrollExtent,
+          ),
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+        );
       }
     } else if (key == LogicalKeyboardKey.equal ||
         key == LogicalKeyboardKey.add) {
@@ -326,19 +403,38 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                     : Listener(
                         onPointerSignal: (event) {
                           if (event is PointerScrollEvent) {
-                            final ctrl = HardwareKeyboard.instance.isControlPressed;
+                            final ctrl =
+                                HardwareKeyboard.instance.isControlPressed;
                             if (ctrl) {
-                              _setZoom(_zoomScale + (event.scrollDelta.dy < 0 ? 0.15 : -0.15));
+                              _setZoom(
+                                _zoomScale +
+                                    (event.scrollDelta.dy < 0 ? 0.15 : -0.15),
+                              );
                             } else if (_scrollController.hasClients) {
                               final delta = event.scrollDelta.dy;
                               final cur = _scrollController.offset;
-                              final max = _scrollController.position.maxScrollExtent;
-                              if (delta > 0 && cur >= max - 2 && _seamlessChapter && _currentChapterIndex + 1 < _chapters.length) {
-                                _selectChapter(_currentChapterIndex + 1, jumpToEnd: false);
-                              } else if (delta < 0 && cur <= 2 && _seamlessChapter && _currentChapterIndex > 0) {
-                                _selectChapter(_currentChapterIndex - 1, jumpToEnd: true);
+                              final max =
+                                  _scrollController.position.maxScrollExtent;
+                              if (delta > 0 &&
+                                  cur >= max - 2 &&
+                                  _seamlessChapter &&
+                                  _currentChapterIndex + 1 < _chapters.length) {
+                                _selectChapter(
+                                  _currentChapterIndex + 1,
+                                  jumpToEnd: false,
+                                );
+                              } else if (delta < 0 &&
+                                  cur <= 2 &&
+                                  _seamlessChapter &&
+                                  _currentChapterIndex > 0) {
+                                _selectChapter(
+                                  _currentChapterIndex - 1,
+                                  jumpToEnd: true,
+                                );
                               } else {
-                                _scrollController.jumpTo((cur + delta).clamp(0.0, max));
+                                _scrollController.jumpTo(
+                                  (cur + delta).clamp(0.0, max),
+                                );
                               }
                             }
                           }
@@ -348,78 +444,78 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                           scaleEnabled: false,
                           minScale: 0.5,
                           maxScale: 4.0,
-                        child: ColorFiltered(
-                          colorFilter: _darkFilter
-                              ? const ColorFilter.matrix([
-                                  -1,
-                                  0,
-                                  0,
-                                  0,
-                                  255,
-                                  0,
-                                  -1,
-                                  0,
-                                  0,
-                                  255,
-                                  0,
-                                  0,
-                                  -1,
-                                  0,
-                                  255,
-                                  0,
-                                  0,
-                                  0,
-                                  1,
-                                  0,
-                                ])
-                              : const ColorFilter.mode(
-                                  Colors.transparent,
-                                  BlendMode.dst,
-                                ),
-                          child: ListView.builder(
-                            controller: _scrollController,
-                            scrollDirection: _isHorizontal
-                                ? Axis.horizontal
-                                : Axis.vertical,
-                            itemCount: _imagePages.length,
-                            itemBuilder: (_, i) {
-                              final ref = _imagePages[i];
-                              return FutureBuilder<Uint8List?>(
-                                future: _getPageBytes(ref),
-                                builder: (ctx, snap) {
-                                  if (!snap.hasData || snap.data == null) {
-                                    return const SizedBox(
-                                      height: 360,
-                                      child: Center(
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
+                          child: ColorFiltered(
+                            colorFilter: _darkFilter
+                                ? const ColorFilter.matrix([
+                                    -1,
+                                    0,
+                                    0,
+                                    0,
+                                    255,
+                                    0,
+                                    -1,
+                                    0,
+                                    0,
+                                    255,
+                                    0,
+                                    0,
+                                    -1,
+                                    0,
+                                    255,
+                                    0,
+                                    0,
+                                    0,
+                                    1,
+                                    0,
+                                  ])
+                                : const ColorFilter.mode(
+                                    Colors.transparent,
+                                    BlendMode.dst,
+                                  ),
+                            child: ListView.builder(
+                              controller: _scrollController,
+                              scrollDirection: _isHorizontal
+                                  ? Axis.horizontal
+                                  : Axis.vertical,
+                              itemCount: _imagePages.length,
+                              itemBuilder: (_, i) {
+                                final ref = _imagePages[i];
+                                return FutureBuilder<Uint8List?>(
+                                  future: _getPageBytes(ref),
+                                  builder: (ctx, snap) {
+                                    if (!snap.hasData || snap.data == null) {
+                                      return const SizedBox(
+                                        height: 360,
+                                        child: Center(
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return Center(
+                                      child: RotatedBox(
+                                        quarterTurns: _quarterTurns,
+                                        child: Image.memory(
+                                          snap.data!,
+                                          fit: _fitMode == 1
+                                              ? BoxFit.fitHeight
+                                              : (_fitMode == 2
+                                                    ? BoxFit.none
+                                                    : BoxFit.fitWidth),
+                                          gaplessPlayback: true,
                                         ),
                                       ),
                                     );
-                                  }
-                                  return Center(
-                                    child: RotatedBox(
-                                      quarterTurns: _quarterTurns,
-                                      child: Image.memory(
-                                        snap.data!,
-                                        fit: _fitMode == 1
-                                            ? BoxFit.fitHeight
-                                            : (_fitMode == 2
-                                                  ? BoxFit.none
-                                                  : BoxFit.fitWidth),
-                                        gaplessPlayback: true,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
+                                  },
+                                );
+                              },
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
+              ),
+            ),
 
             // 2. Top Header + Tool Strip (Avalonia-style)
             if (_showChrome && !_isFullscreen)
@@ -497,16 +593,34 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                             onPressed: _loadBook,
                           ),
                           PopupMenuButton<String>(
-                            icon: const Icon(Icons.more_vert, color: Colors.white70, size: 20),
+                            icon: const Icon(
+                              Icons.more_vert,
+                              color: Colors.white70,
+                              size: 20,
+                            ),
                             tooltip: 'Tùy chọn hiển thị',
                             color: const Color(0xFF0F172A),
                             onSelected: (val) {
                               if (val == 'first') _jumpToPage(0);
                               if (val == 'last') _jumpToPage(total - 1);
-                              if (val == 'full') setState(() => _isFullscreen = !_isFullscreen);
-                              if (val == 'seamless') setState(() => _seamlessChapter = !_seamlessChapter);
-                              if (val == 'pagebtn') setState(() => _showPageButtonArea = !_showPageButtonArea);
-                              if (val == 'scrollbtn') setState(() => _showScrollButtons = !_showScrollButtons);
+                              if (val == 'cover_cur') _addCoverFromCurrentPage();
+                              if (val == 'cover_pick') _addCoverFromFile();
+                              if (val == 'full')
+                                setState(() => _isFullscreen = !_isFullscreen);
+                              if (val == 'seamless')
+                                setState(
+                                  () => _seamlessChapter = !_seamlessChapter,
+                                );
+                              if (val == 'pagebtn')
+                                setState(
+                                  () => _showPageButtonArea =
+                                      !_showPageButtonArea,
+                                );
+                              if (val == 'scrollbtn')
+                                setState(
+                                  () =>
+                                      _showScrollButtons = !_showScrollButtons,
+                                );
                               if (val == 'shortcuts') {
                                 showDialog<void>(
                                   context: context,
@@ -529,20 +643,74 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                                 enabled: false,
                                 child: Row(
                                   children: [
-                                    IconButton(icon: const Icon(Icons.zoom_out, size: 18), onPressed: () => _setZoom(_zoomScale - 0.2)),
-                                    Text('${(_zoomScale * 100).round()}%', style: const TextStyle(color: Colors.white)),
-                                    IconButton(icon: const Icon(Icons.zoom_in, size: 18), onPressed: () => _setZoom(_zoomScale + 0.2)),
-                                    TextButton(onPressed: () => _setZoom(1.0), child: const Text('100%')),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.zoom_out,
+                                        size: 18,
+                                      ),
+                                      onPressed: () =>
+                                          _setZoom(_zoomScale - 0.2),
+                                    ),
+                                    Text(
+                                      '${(_zoomScale * 100).round()}%',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.zoom_in, size: 18),
+                                      onPressed: () =>
+                                          _setZoom(_zoomScale + 0.2),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _setZoom(1.0),
+                                      child: const Text('100%'),
+                                    ),
                                   ],
                                 ),
                               ),
-                              const PopupMenuItem(value: 'first', child: Text('⏮ Trang đầu')),
-                              const PopupMenuItem(value: 'last', child: Text('Trang cuối ⏭')),
-                              const PopupMenuItem(value: 'full', child: Text('⛶ Toàn Màn Hình')),
-                              PopupMenuItem(value: 'seamless', child: Text('${_seamlessChapter ? "☑" : "☐"} Đọc liền mạch (tự qua chương)')),
-                              PopupMenuItem(value: 'pagebtn', child: Text('${_showPageButtonArea ? "☑" : "☐"} Page button area...')),
-                              PopupMenuItem(value: 'scrollbtn', child: Text('${_showScrollButtons ? "☑" : "☐"} Cài đặt nút cuộn (Scroll)...')),
-                              const PopupMenuItem(value: 'shortcuts', child: Text('⚙ Cài đặt & Phím tắt (F5)...')),
+                              const PopupMenuItem(
+                                value: 'first',
+                                child: Text('⏮ Trang đầu'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'last',
+                                child: Text('Trang cuối ⏭'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'cover_cur',
+                                child: Text('🖼 Đặt trang này làm ảnh bìa'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'cover_pick',
+                                child: Text('📁 Chọn ảnh bìa từ máy...'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'full',
+                                child: Text('⛶ Toàn Màn Hình'),
+                              ),
+                              PopupMenuItem(
+                                value: 'seamless',
+                                child: Text(
+                                  '${_seamlessChapter ? "☑" : "☐"} Đọc liền mạch (tự qua chương)',
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'pagebtn',
+                                child: Text(
+                                  '${_showPageButtonArea ? "☑" : "☐"} Page button area...',
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'scrollbtn',
+                                child: Text(
+                                  '${_showScrollButtons ? "☑" : "☐"} Cài đặt nút cuộn (Scroll)...',
+                                ),
+                              ),
+                              const PopupMenuItem(
+                                value: 'shortcuts',
+                                child: Text('⚙ Cài đặt & Phím tắt (F5)...'),
+                              ),
                             ],
                           ),
                         ],
@@ -557,50 +725,162 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: _toolPage == 0
                             ? [
-                                _toolChip(Icons.arrow_downward, _isAutoScrolling ? 'ON' : '↓L', _isAutoScrolling, _toggleAutoScroll),
-                                _toolChip(Icons.swap_vert, _isHorizontal ? 'NGANG' : 'DỌC', _isHorizontal, () => setState(() => _isHorizontal = !_isHorizontal)),
-                                _toolChip(Icons.fit_screen, _fitMode == 0 ? 'FIT W' : (_fitMode == 1 ? 'FIT H' : 'ORIG'), _fitMode != 0, () => setState(() => _fitMode = (_fitMode + 1) % 3)),
-                                _toolChip(Icons.dark_mode, _darkFilter ? 'DARK' : 'OFF', _darkFilter, () => setState(() => _darkFilter = !_darkFilter)),
-                                _toolChip(Icons.vertical_align_center, 'CUỘN', _showScrollButtons, () => setState(() => _showScrollButtons = !_showScrollButtons)),
-                                _toolChip(Icons.zoom_out, '-', false, () => _setZoom(_zoomScale - 0.2)),
-                                _toolChip(Icons.zoom_in, '${(_zoomScale * 100).round()}%', _zoomScale != 1.0, () => _setZoom(_zoomScale + 0.2)),
-                                _toolChip(Icons.chevron_right, '1-7 >', true, () => setState(() => _toolPage = 1)),
+                                _toolChip(
+                                  Icons.arrow_downward,
+                                  _isAutoScrolling ? 'ON' : '↓L',
+                                  _isAutoScrolling,
+                                  _toggleAutoScroll,
+                                ),
+                                _toolChip(
+                                  Icons.swap_vert,
+                                  _isHorizontal ? 'NGANG' : 'DỌC',
+                                  _isHorizontal,
+                                  () => setState(
+                                    () => _isHorizontal = !_isHorizontal,
+                                  ),
+                                ),
+                                _toolChip(
+                                  Icons.fit_screen,
+                                  _fitMode == 0
+                                      ? 'FIT W'
+                                      : (_fitMode == 1 ? 'FIT H' : 'ORIG'),
+                                  _fitMode != 0,
+                                  () => setState(
+                                    () => _fitMode = (_fitMode + 1) % 3,
+                                  ),
+                                ),
+                                _toolChip(
+                                  Icons.dark_mode,
+                                  _darkFilter ? 'DARK' : 'OFF',
+                                  _darkFilter,
+                                  () => setState(
+                                    () => _darkFilter = !_darkFilter,
+                                  ),
+                                ),
+                                _toolChip(
+                                  Icons.vertical_align_center,
+                                  'CUỘN',
+                                  _showScrollButtons,
+                                  () => setState(
+                                    () => _showScrollButtons =
+                                        !_showScrollButtons,
+                                  ),
+                                ),
+                                _toolChip(
+                                  Icons.zoom_out,
+                                  '-',
+                                  false,
+                                  () => _setZoom(_zoomScale - 0.2),
+                                ),
+                                _toolChip(
+                                  Icons.zoom_in,
+                                  '${(_zoomScale * 100).round()}%',
+                                  _zoomScale != 1.0,
+                                  () => _setZoom(_zoomScale + 0.2),
+                                ),
+                                _toolChip(
+                                  Icons.chevron_right,
+                                  '1-7 >',
+                                  true,
+                                  () => setState(() => _toolPage = 1),
+                                ),
                               ]
                             : [
-                                _toolChip(Icons.touch_app, _showPageButtonArea ? 'BẬT' : 'PHÍM', _showPageButtonArea, () => setState(() => _showPageButtonArea = !_showPageButtonArea)),
+                                _toolChip(
+                                  Icons.touch_app,
+                                  _showPageButtonArea ? 'BẬT' : 'PHÍM',
+                                  _showPageButtonArea,
+                                  () => setState(
+                                    () => _showPageButtonArea =
+                                        !_showPageButtonArea,
+                                  ),
+                                ),
                                 _toolChip(Icons.bookmark_add, 'LƯU', false, () {
-                                  setState(() => _bookmarks.add((chapterIdx: _currentChapterIndex, pageIdx: _currentPageIndex, label: '$_currentChapterTitle • Trang ${_currentPageIndex + 1}')));
-                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã thêm Bookmark!'), duration: Duration(seconds: 1)));
-                                }),
-                                _toolChip(Icons.bookmarks, 'BM (${_bookmarks.length})', _bookmarks.isNotEmpty, () {
-                                  showDialog<void>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: const Text('Bookmarks'),
-                                      content: SizedBox(
-                                        width: 320,
-                                        height: 220,
-                                        child: _bookmarks.isEmpty
-                                            ? const Center(child: Text('Chưa có bookmark nào.'))
-                                            : ListView.builder(
-                                                itemCount: _bookmarks.length,
-                                                itemBuilder: (_, i) => ListTile(
-                                                  dense: true,
-                                                  title: Text(_bookmarks[i].label, maxLines: 2, overflow: TextOverflow.ellipsis),
-                                                  onTap: () {
-                                                    Navigator.pop(ctx);
-                                                    _selectChapter(_bookmarks[i].chapterIdx);
-                                                    _jumpToPage(_bookmarks[i].pageIdx);
-                                                  },
-                                                ),
-                                              ),
-                                      ),
+                                  setState(
+                                    () => _bookmarks.add((
+                                      chapterIdx: _currentChapterIndex,
+                                      pageIdx: _currentPageIndex,
+                                      label:
+                                          '$_currentChapterTitle • Trang ${_currentPageIndex + 1}',
+                                    )),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Đã thêm Bookmark!'),
+                                      duration: Duration(seconds: 1),
                                     ),
                                   );
                                 }),
-                                _toolChip(Icons.link, 'LIÊN MẠCH', _seamlessChapter, () => setState(() => _seamlessChapter = !_seamlessChapter)),
-                                _toolChip(Icons.rotate_right, '${_quarterTurns * 90}°', _quarterTurns != 0, () => setState(() => _quarterTurns = (_quarterTurns + 1) % 4)),
-                                _toolChip(Icons.chevron_left, '8-14 <', true, () => setState(() => _toolPage = 0)),
+                                _toolChip(
+                                  Icons.bookmarks,
+                                  'BM (${_bookmarks.length})',
+                                  _bookmarks.isNotEmpty,
+                                  () {
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('Bookmarks'),
+                                        content: SizedBox(
+                                          width: 320,
+                                          height: 220,
+                                          child: _bookmarks.isEmpty
+                                              ? const Center(
+                                                  child: Text(
+                                                    'Chưa có bookmark nào.',
+                                                  ),
+                                                )
+                                              : ListView.builder(
+                                                  itemCount: _bookmarks.length,
+                                                  itemBuilder: (_, i) =>
+                                                      ListTile(
+                                                        dense: true,
+                                                        title: Text(
+                                                          _bookmarks[i].label,
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                        ),
+                                                        onTap: () {
+                                                          Navigator.pop(ctx);
+                                                          _selectChapter(
+                                                            _bookmarks[i]
+                                                                .chapterIdx,
+                                                          );
+                                                          _jumpToPage(
+                                                            _bookmarks[i]
+                                                                .pageIdx,
+                                                          );
+                                                        },
+                                                      ),
+                                                ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                _toolChip(
+                                  Icons.link,
+                                  'LIÊN MẠCH',
+                                  _seamlessChapter,
+                                  () => setState(
+                                    () => _seamlessChapter = !_seamlessChapter,
+                                  ),
+                                ),
+                                _toolChip(
+                                  Icons.rotate_right,
+                                  '${_quarterTurns * 90}°',
+                                  _quarterTurns != 0,
+                                  () => setState(
+                                    () =>
+                                        _quarterTurns = (_quarterTurns + 1) % 4,
+                                  ),
+                                ),
+                                _toolChip(
+                                  Icons.chevron_left,
+                                  '8-14 <',
+                                  true,
+                                  () => setState(() => _toolPage = 0),
+                                ),
                               ],
                       ),
                     ),
@@ -738,28 +1018,64 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
               Positioned(
                 right: 16,
                 bottom: 92,
-                child: Column(
-                  children: [
-                    FloatingActionButton.small(
-                      heroTag: 'scrollUpBtn',
-                      onPressed: () {
-                        if (_scrollController.hasClients) {
-                          _scrollController.animateTo((_scrollController.offset - 450).clamp(0.0, _scrollController.position.maxScrollExtent), duration: const Duration(milliseconds: 160), curve: Curves.easeOut);
-                        }
-                      },
-                      child: const Icon(Icons.keyboard_arrow_up),
-                    ),
-                    const SizedBox(height: 8),
-                    FloatingActionButton.small(
-                      heroTag: 'scrollDownBtn',
-                      onPressed: () {
-                        if (_scrollController.hasClients) {
-                          _scrollController.animateTo((_scrollController.offset + 450).clamp(0.0, _scrollController.position.maxScrollExtent), duration: const Duration(milliseconds: 160), curve: Curves.easeOut);
-                        }
-                      },
-                      child: const Icon(Icons.keyboard_arrow_down),
-                    ),
-                  ],
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xD90F172A),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.accent.withValues(alpha: 0.45)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white),
+                            tooltip: 'Tự cuộn lên',
+                            onPressed: () {
+                              _autoScrollTimer?.cancel();
+                              setState(() => _isAutoScrolling = true);
+                              _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 16), (_) {
+                                if (!_scrollController.hasClients) return;
+                                final next = _scrollController.offset - _scrollSpeed * 2.2;
+                                if (next <= 0) {
+                                  if (_seamlessChapter && _currentChapterIndex > 0) {
+                                    _selectChapter(_currentChapterIndex - 1, jumpToEnd: true);
+                                  } else {
+                                    _autoScrollTimer?.cancel();
+                                    if (mounted) setState(() => _isAutoScrolling = false);
+                                  }
+                                } else {
+                                  _scrollController.jumpTo(next);
+                                }
+                              });
+                            },
+                          ),
+                          IconButton(
+                            icon: Icon(_isAutoScrolling ? Icons.pause : Icons.keyboard_arrow_down, color: _isAutoScrolling ? AppColors.accent : Colors.white),
+                            tooltip: _isAutoScrolling ? 'Dừng tự cuộn' : 'Tự cuộn xuống',
+                            onPressed: _toggleAutoScroll,
+                          ),
+                        ],
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
+                            onTap: () => setState(() => _scrollSpeed = (_scrollSpeed + 0.2).clamp(0.2, 4.0)),
+                            child: const Padding(padding: EdgeInsets.all(4), child: Text('+', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                          ),
+                          Text('${_scrollSpeed.toStringAsFixed(1)}x', style: const TextStyle(color: AppColors.accent, fontSize: 10.5)),
+                          InkWell(
+                            onTap: () => setState(() => _scrollSpeed = (_scrollSpeed - 0.2).clamp(0.2, 4.0)),
+                            child: const Padding(padding: EdgeInsets.all(4), child: Text('−', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             if (_showPageButtonArea)
@@ -771,16 +1087,33 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(backgroundColor: const Color(0xAA0F172A)),
-                      onPressed: _currentPageIndex > 0 ? () => _jumpToPage(_currentPageIndex - 1) : null,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: const Color(0xAA0F172A),
+                      ),
+                      onPressed: _currentPageIndex > 0
+                          ? () => _jumpToPage(_currentPageIndex - 1)
+                          : null,
                       icon: const Icon(Icons.chevron_left, color: Colors.white),
-                      label: const Text('Trang trước', style: TextStyle(color: Colors.white)),
+                      label: const Text(
+                        'Trang trước',
+                        style: TextStyle(color: Colors.white),
+                      ),
                     ),
                     OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(backgroundColor: const Color(0xAA0F172A)),
-                      onPressed: _currentPageIndex + 1 < total ? () => _jumpToPage(_currentPageIndex + 1) : null,
-                      icon: const Icon(Icons.chevron_right, color: Colors.white),
-                      label: const Text('Trang sau', style: TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: const Color(0xAA0F172A),
+                      ),
+                      onPressed: _currentPageIndex + 1 < total
+                          ? () => _jumpToPage(_currentPageIndex + 1)
+                          : null,
+                      icon: const Icon(
+                        Icons.chevron_right,
+                        color: Colors.white,
+                      ),
+                      label: const Text(
+                        'Trang sau',
+                        style: TextStyle(color: Colors.white),
+                      ),
                     ),
                   ],
                 ),

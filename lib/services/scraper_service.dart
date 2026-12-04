@@ -238,7 +238,7 @@ class ScraperService {
 
     // TruyenQQ / Manga chuẩn: <div id="page_X" class="page-chapter"><img .../></div>
     final pageBlocks = RegExp(
-      r'''<div[^>]+id=["']page_\d+["'][^>]*class=["'][^"']*page-chapter[^"']*["'][^>]*>.*?</div>''',
+      r'''<div[^>]*class=["'][^"']*page-chapter[^"']*["'][^>]*>.*?</div>''',
       caseSensitive: false,
       dotAll: true,
     ).allMatches(cleanHtml);
