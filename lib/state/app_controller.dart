@@ -21,7 +21,9 @@ class AppController extends ChangeNotifier {
   final ScraperService _scraper = ScraperService();
   final ScrollController queueScrollController = ScrollController();
 
-  String _downloadRootDir = p.join(PortableConfigService.resolveAppRootDir(), 'Downloads');
+  String _downloadRootDir = Platform.isAndroid
+      ? '/storage/emulated/0/Download/ComicMediaGMTPC'
+      : p.join(PortableConfigService.resolveAppRootDir(), 'Downloads');
 
   AppLanguage _language = AppLanguage.vi;
   int _rootTabIndex = 0;
