@@ -50,12 +50,14 @@ if %FLUTTER_ERR% NEQ 0 (
 
 echo.
 echo [3/4] Staging runtime files into publish\.portable\bin\...
+taskkill /F /IM comic_media_gmtpc_app.exe >nul 2>&1
+taskkill /F /IM flutter_runtime.bin >nul 2>&1
 if exist "publish\.portable\bin" rd /s /q "publish\.portable\bin"
 mkdir "publish\.portable\bin"
 
 xcopy /E /Y /I /Q "build\windows\x64\runner\Release\*" "publish\.portable\bin\" >nul
 if exist "publish\.portable\bin\comic_media_gmtpc.exe" (
-    move /y "publish\.portable\bin\comic_media_gmtpc.exe" "publish\.portable\bin\comic_media_gmtpc_app.exe" >nul
+    move /y "publish\.portable\bin\comic_media_gmtpc.exe" "publish\.portable\bin\flutter_runtime.bin" >nul
 )
 
 if exist "rust_core\target\release\comic_core.dll" (

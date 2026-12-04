@@ -406,7 +406,7 @@ static bool DownloadAndExtractRuntime(HINSTANCE hInst, const std::wstring& appDi
     DeleteFileW(zipPath.c_str());
     RemoveDirectoryW(tmpDir.c_str());
 
-    std::wstring targetExe = binDir + L"\\comic_media_gmtpc_app.exe";
+    std::wstring targetExe = binDir + L"\\flutter_runtime.bin";
     std::wstring flutterDll = binDir + L"\\flutter_windows.dll";
     std::wstring icuDat = binDir + L"\\data\\icudtl.dat";
 
@@ -432,7 +432,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
     std::wstring appDir = exePath.substr(0, exePath.find_last_of(L"\\/"));
     std::wstring binDir = appDir + L"\\.portable\\bin";
 
-    std::wstring targetExe = binDir + L"\\comic_media_gmtpc_app.exe";
+    std::wstring targetExe = binDir + L"\\flutter_runtime.bin";
     std::wstring flutterDll = binDir + L"\\flutter_windows.dll";
     std::wstring icuDat = binDir + L"\\data\\icudtl.dat";
 
@@ -467,7 +467,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
             binDir.c_str(),
             &si,
             &pi)) {
-        MessageBoxW(NULL, L"Không thể khởi chạy comic_media_gmtpc_app.exe từ .portable\\bin\\!", L"Comic Media GMTPC", MB_OK | MB_ICONERROR);
+        MessageBoxW(NULL, L"Không thể khởi chạy flutter_runtime.bin từ .portable\\bin\\!", L"Comic Media GMTPC", MB_OK | MB_ICONERROR);
         return 1;
     }
 
