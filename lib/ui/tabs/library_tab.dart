@@ -67,37 +67,32 @@ class LibraryTab extends StatelessWidget {
       children: [
         Container(
           color: AppColors.bgSurface,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: List.generate(subTabs.length, (i) {
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(subTabs[i], style: const TextStyle(fontSize: 12)),
-                          selected: controller.librarySubTabIndex == i,
-                          onSelected: (_) => controller.setLibrarySubTab(i),
-                        ),
-                      );
-                    }),
-                  ),
-                ),
-              ),
+              ...List.generate(subTabs.length, (i) {
+                return ChoiceChip(
+                  label: Text(subTabs[i], style: const TextStyle(fontSize: 11.5)),
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  visualDensity: VisualDensity.compact,
+                  selected: controller.librarySubTabIndex == i,
+                  onSelected: (_) => controller.setLibrarySubTab(i),
+                );
+              }),
               OutlinedButton.icon(
                 onPressed: () => _pickAndOpenFile(context),
-                icon: const Icon(Icons.folder_open, size: 15),
+                icon: const Icon(Icons.folder_open, size: 14),
                 label: Text(isVi ? 'Mở File / Video' : 'Open File / Video',
-                    style: const TextStyle(fontSize: 11.5)),
+                    style: const TextStyle(fontSize: 11)),
               ),
-              const SizedBox(width: 6),
               OutlinedButton.icon(
                 onPressed: controller.toggleFloatingPlayer,
-                icon: const Icon(Icons.music_note, size: 15),
-                label: Text(isVi ? 'Nhạc nền' : 'Media Bar', style: const TextStyle(fontSize: 11.5)),
+                icon: const Icon(Icons.music_note, size: 14),
+                label: Text(isVi ? 'Nhạc nền' : 'Media Bar', style: const TextStyle(fontSize: 11)),
               ),
             ],
           ),

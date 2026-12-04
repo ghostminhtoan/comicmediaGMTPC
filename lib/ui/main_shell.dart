@@ -27,6 +27,8 @@ class _MainShellState extends State<MainShell> {
   final TextEditingController _quickUrlCtrl = TextEditingController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _quickMenuExpanded = false;
+  double _floatRight = 10.0;
+  double _floatBottom = 92.0;
 
   @override
   void dispose() {
@@ -71,28 +73,27 @@ class _MainShellState extends State<MainShell> {
                         _buildQuickUrlBar(context),
                         Container(
                           color: AppColors.bgSurface,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: List.generate(rootTabs.length, (i) {
-                                final selected = c.rootTabIndex == i;
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: ChoiceChip(
-                                    label: Text(
-                                      rootTabs[i].$1,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-                                      ),
-                                    ),
-                                    selected: selected,
-                                    onSelected: (_) => c.setRootTab(i),
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          child: Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: List.generate(rootTabs.length, (i) {
+                              final selected = c.rootTabIndex == i;
+                              return ChoiceChip(
+                                label: Text(
+                                  rootTabs[i].$1,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: selected ? FontWeight.bold : FontWeight.w500,
                                   ),
-                                );
-                              }),
-                            ),
+                                ),
+                                labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                                visualDensity: VisualDensity.compact,
+                                selected: selected,
+                                onSelected: (_) => c.setRootTab(i),
+                              );
+                            }),
                           ),
                         ),
                         const Divider(height: 1, color: AppColors.borderSubtle),
@@ -125,10 +126,10 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ],
               ),
-              // Quick Float Button bên phải giống Avalonia (TOP, BOT, SIDEBAR, GẦN ĐÂY)
+              // Quick Float Button bên phải giống Avalonia (Moveable + Expand/Collapse)
               Positioned(
-                right: 10,
-                bottom: 92,
+                right: _floatRight,
+                bottom: _floatBottom,
                 child: _buildQuickFloatMenu(c),
               ),
               // Floating Media Player
@@ -478,7 +479,13 @@ class _MainShellState extends State<MainShell> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
+          GestureDetector(
+            onPanUpdate: (d) {
+              setState(() {
+                _floatRight = (_floatRight - d.delta.dx).clamp(4.0, 260.0);
+                _floatBottom = (_floatBottom - d.delta.dy).clamp(20.0, 480.0);
+              });
+            },
             onTap: () => setState(() => _quickMenuExpanded = !_quickMenuExpanded),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -486,15 +493,57 @@ class _MainShellState extends State<MainShell> {
             ),
           ),
           if (_quickMenuExpanded) ...[
-            _quickBtn('⬆ TOP', c.scrollQueueToTop),
-            _quickBtn('⬇ BOT', c.scrollQueueToBottom),
-            _quickBtn('🧭 SIDEBAR', c.toggleSidebar),
-            _quickBtn('🕒 GẦN ĐÂY', () {
-              c.setRootTab(3);
-              c.setLibrarySubTab(2);
-            }),
+            _quickBtn('📋 DÁN LINK', () => _pasteLink(c)),
+            _quickBtn('${c.autoPasteClipboard ? "☑" : "☐"} Tự dán', () => c.toggleAutoPaste(!c.autoPasteClipboard)),
+            _quickBtn('⚡ Part 1', () => c.setDownloading(!c.isDownloading)),
+            _quickBtn(c.isDownloading ? '⏹ DỪNG' : '⬇ TẢI', () => c.setDownloading(!c.isDownloading)),
+            _quickBtn('⏸ T.DỪNG', () => c.setDownloading(false)),
           ],
+          _quickBtn('⬆ TOP', c.scrollQueueToTop),
+          _quickBtn('⬇ BOT', c.scrollQueueToBottom),
+          _quickBtn('🧭 SIDEBAR', c.toggleSidebar),
+          _quickBtn('🕒 GẦN ĐÂY', () => _showRecentOptions(context, c)),
         ],
+      ),
+    );
+  }
+
+  Future<void> _pasteLink(AppController c) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isNotEmpty) {
+      c.addUrlToQueue(text);
+    }
+  }
+
+  void _showRecentOptions(BuildContext context, AppController c) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('🕒 Gần đây'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.menu_book),
+              title: const Text('Truyện gần đây'),
+              onTap: () {
+                Navigator.pop(ctx);
+                c.setRootTab(3);
+                c.setLibrarySubTab(2);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_library),
+              title: const Text('Video gần đây'),
+              onTap: () {
+                Navigator.pop(ctx);
+                c.setRootTab(3);
+                c.setLibrarySubTab(3);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
