@@ -8,10 +8,25 @@ import '../models/comic_models.dart';
 class PortableConfigService {
   late final String portableDir;
 
+  static String resolveAppRootDir() {
+    if (Platform.isWindows || Platform.isLinux) {
+      final envRoot = Platform.environment['COMIC_MEDIA_ROOT'];
+      if (envRoot != null && envRoot.trim().isNotEmpty) {
+        return envRoot.trim();
+      }
+      final exeDir = File(Platform.resolvedExecutable).parent.path;
+      if (p.basename(exeDir).toLowerCase() == 'bin' &&
+          p.basename(p.dirname(exeDir)).toLowerCase() == '.portable') {
+        return p.dirname(p.dirname(exeDir));
+      }
+      return exeDir;
+    }
+    return Directory.current.path;
+  }
+
   PortableConfigService() {
     if (Platform.isWindows || Platform.isLinux) {
-      final exeDir = File(Platform.resolvedExecutable).parent.path;
-      portableDir = p.join(exeDir, '.portable');
+      portableDir = p.join(resolveAppRootDir(), '.portable');
     } else {
       portableDir = p.join(Directory.systemTemp.path, 'comic_media_gmtpc_portable');
     }

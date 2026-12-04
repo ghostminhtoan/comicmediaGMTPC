@@ -5,6 +5,8 @@ import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'portable_config_service.dart';
+
 class BetaReleaseAsset {
   final String name;
   final String downloadUrl;
@@ -164,15 +166,17 @@ class AppUpdateService {
       }
     }
 
-    final exePath = Platform.resolvedExecutable;
-    final appDir = File(exePath).parent.path;
-    final exeName = p.basename(exePath);
+    final appRoot = PortableConfigService.resolveAppRootDir();
+    final binDir = p.join(appRoot, '.portable', 'bin');
+    final launcherExe = p.join(appRoot, 'comic_media_gmtpc.exe');
     final batPath = p.join(Directory.systemTemp.path, 'gmtpc_apply_update.bat');
 
     final batScript = '''@echo off
 timeout /t 2 /nobreak >nul
-xcopy /E /Y /I "${stagingDir.path}\\*" "$appDir\\" >nul
-start "" "$appDir\\$exeName"
+if exist "$binDir" rd /s /q "$binDir"
+mkdir "$binDir"
+xcopy /E /Y /I "${stagingDir.path}\\*" "$appRoot\\" >nul
+start "" "$launcherExe"
 del "%~f0"
 ''';
     await File(batPath).writeAsString(batScript, flush: true);

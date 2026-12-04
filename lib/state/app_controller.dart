@@ -21,7 +21,7 @@ class AppController extends ChangeNotifier {
   final ScraperService _scraper = ScraperService();
   final ScrollController queueScrollController = ScrollController();
 
-  String _downloadRootDir = p.join(Directory.current.path, 'Downloads');
+  String _downloadRootDir = p.join(PortableConfigService.resolveAppRootDir(), 'Downloads');
 
   AppLanguage _language = AppLanguage.vi;
   int _rootTabIndex = 0;
