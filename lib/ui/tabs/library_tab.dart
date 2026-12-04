@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -318,7 +318,7 @@ class LibraryTab extends StatelessWidget {
     try {
       final hash = path.hashCode.abs().toString();
       final customThumb = File(
-        '${Platform.environment['COMIC_MEDIA_ROOT'] ?? Directory.current.path}\\.portable\\meta\\thumbs\\$hash.jpg',
+        '${Platform.environment['COMIC_MEDIA_ROOT'] ?? Directory.current.path}\\.portable ComicMediaGMTPC\\meta\\thumbs\\$hash.jpg',
       );
       if (customThumb.existsSync()) return customThumb.path;
       final f = File(path);

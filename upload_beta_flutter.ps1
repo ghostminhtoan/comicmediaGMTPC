@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Owner = "ghostminhtoan",
     [string]$Repo = "comicmediaGMTPC",
     [string]$Tag = "beta-flutter",
@@ -14,14 +14,14 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 $publishDir = Join-Path $scriptDir "publish"
 $launcherExe = Join-Path $publishDir "comic_media_gmtpc.exe"
-$binDir = Join-Path $publishDir ".portable\bin"
+$binDir = Join-Path $publishDir ".portable ComicMediaGMTPC\bin"
 $runtimeZip = Join-Path $publishDir "runtime-flutter-win-x64.zip"
 
 if (-not (Test-Path $launcherExe)) {
     throw "Khong tim thay comic_media_gmtpc.exe trong $publishDir"
 }
 
-# 1. Dong goi runtime-flutter-win-x64.zip tu .portable\bin\ (neu co .portable\bin\)
+# 1. Dong goi runtime-flutter-win-x64.zip tu .portable ComicMediaGMTPC\bin\ (neu co .portable ComicMediaGMTPC\bin\)
 if (Test-Path $binDir) {
     if (Test-Path $runtimeZip) { Remove-Item -Force $runtimeZip }
     $binFiles = Get-ChildItem $binDir

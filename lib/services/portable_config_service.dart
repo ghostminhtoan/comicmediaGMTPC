@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -16,7 +16,7 @@ class PortableConfigService {
       }
       final exeDir = File(Platform.resolvedExecutable).parent.path;
       if (p.basename(exeDir).toLowerCase() == 'bin' &&
-          p.basename(p.dirname(exeDir)).toLowerCase() == '.portable') {
+          p.basename(p.dirname(exeDir)).toLowerCase() == '.portable ComicMediaGMTPC') {
         return p.dirname(p.dirname(exeDir));
       }
       return exeDir;
@@ -26,7 +26,7 @@ class PortableConfigService {
 
   PortableConfigService() {
     if (Platform.isWindows || Platform.isLinux) {
-      portableDir = p.join(resolveAppRootDir(), '.portable');
+      portableDir = p.join(resolveAppRootDir(), '.portable ComicMediaGMTPC');
     } else {
       portableDir = p.join(Directory.systemTemp.path, 'comic_media_gmtpc_portable');
     }

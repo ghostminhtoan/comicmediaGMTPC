@@ -1,4 +1,4 @@
-#define WIN32_LEAN_AND_MEAN
+﻿#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -375,7 +375,7 @@ static bool DownloadFileWinHttp16(const std::wstring& url, const std::wstring& d
 static bool DownloadAndExtractRuntime(HINSTANCE hInst, const std::wstring& appDir, const std::wstring& binDir) {
     CreateProgressWindow(hInst);
 
-    std::wstring tmpDir = appDir + L"\\.portable\\.tmp";
+    std::wstring tmpDir = appDir + L"\\.portable ComicMediaGMTPC\\.tmp";
     EnsureDirectoryRecursive(tmpDir);
     std::wstring zipPath = tmpDir + L"\\runtime-flutter-win-x64.zip";
 
@@ -396,7 +396,7 @@ static bool DownloadAndExtractRuntime(HINSTANCE hInst, const std::wstring& appDi
         return false;
     }
 
-    UpdateProgressUI(L"Đang giải nén thư viện vào .portable\\bin\\...", 1000, L"Vui lòng chờ trong giây lát...");
+    UpdateProgressUI(L"Đang giải nén thư viện vào .portable ComicMediaGMTPC\\bin\\...", 1000, L"Vui lòng chờ trong giây lát...");
     EnsureDirectoryRecursive(binDir);
 
     bool extracted = ExtractZipWithSystemTar(zipPath, binDir);
@@ -412,7 +412,7 @@ static bool DownloadAndExtractRuntime(HINSTANCE hInst, const std::wstring& appDi
 
     if (!extracted || !FileExists(targetExe) || !FileExists(flutterDll) || !FileExists(icuDat)) {
         CloseProgressWindow();
-        MessageBoxW(NULL, L"Giải nén thư viện thất bại hoặc thiếu file runtime trong .portable\\bin\\!", L"Comic Media GMTPC", MB_OK | MB_ICONERROR);
+        MessageBoxW(NULL, L"Giải nén thư viện thất bại hoặc thiếu file runtime trong .portable ComicMediaGMTPC\\bin\\!", L"Comic Media GMTPC", MB_OK | MB_ICONERROR);
         return false;
     }
 
@@ -430,7 +430,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
 
     std::wstring exePath(exePathBuf);
     std::wstring appDir = exePath.substr(0, exePath.find_last_of(L"\\/"));
-    std::wstring binDir = appDir + L"\\.portable\\bin";
+    std::wstring binDir = appDir + L"\\.portable ComicMediaGMTPC\\bin";
 
     std::wstring targetExe = binDir + L"\\flutter_runtime.bin";
     std::wstring flutterDll = binDir + L"\\flutter_windows.dll";
@@ -467,7 +467,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmd
             binDir.c_str(),
             &si,
             &pi)) {
-        MessageBoxW(NULL, L"Không thể khởi chạy flutter_runtime.bin từ .portable\\bin\\!", L"Comic Media GMTPC", MB_OK | MB_ICONERROR);
+        MessageBoxW(NULL, L"Không thể khởi chạy flutter_runtime.bin từ .portable ComicMediaGMTPC\\bin\\!", L"Comic Media GMTPC", MB_OK | MB_ICONERROR);
         return 1;
     }
 

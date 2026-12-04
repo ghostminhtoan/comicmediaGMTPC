@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 setlocal enabledelayedexpansion
 
 title Comic Media GMTPC Flutter - Build and Package Portable
@@ -6,7 +6,7 @@ title Comic Media GMTPC Flutter - Build and Package Portable
 echo ========================================================
 echo   Building Comic Media GMTPC (Flutter + Rust Core)
 echo   1. Rust comic_core.dll (Windows x64)
-echo   2. Flutter Windows Release -^> .portable\bin\
+echo   2. Flutter Windows Release -^> .portable ComicMediaGMTPC\bin\
 echo   3. Native Host Launcher (comic_media_gmtpc.exe, /MT)
 echo   4. Runtime zip (runtime-flutter-win-x64.zip)
 echo ========================================================
@@ -49,34 +49,34 @@ if %FLUTTER_ERR% NEQ 0 (
 )
 
 echo.
-echo [3/4] Staging runtime files into publish\.portable\bin\...
+echo [3/4] Staging runtime files into publish\.portable ComicMediaGMTPC\bin\...
 taskkill /F /IM comic_media_gmtpc_app.exe >nul 2>&1
 taskkill /F /IM flutter_runtime.bin >nul 2>&1
-if exist "publish\.portable\bin" rd /s /q "publish\.portable\bin"
-mkdir "publish\.portable\bin"
+if exist "publish\.portable ComicMediaGMTPC\bin" rd /s /q "publish\.portable ComicMediaGMTPC\bin"
+mkdir "publish\.portable ComicMediaGMTPC\bin"
 
-xcopy /E /Y /I /Q "build\windows\x64\runner\Release\*" "publish\.portable\bin\" >nul
-if exist "publish\.portable\bin\comic_media_gmtpc.exe" (
-    move /y "publish\.portable\bin\comic_media_gmtpc.exe" "publish\.portable\bin\flutter_runtime.bin" >nul
+xcopy /E /Y /I /Q "build\windows\x64\runner\Release\*" "publish\.portable ComicMediaGMTPC\bin\" >nul
+if exist "publish\.portable ComicMediaGMTPC\bin\comic_media_gmtpc.exe" (
+    move /y "publish\.portable ComicMediaGMTPC\bin\comic_media_gmtpc.exe" "publish\.portable ComicMediaGMTPC\bin\flutter_runtime.bin" >nul
 )
 
 if exist "rust_core\target\release\comic_core.dll" (
-    copy /y "rust_core\target\release\comic_core.dll" "publish\.portable\bin\" >nul
+    copy /y "rust_core\target\release\comic_core.dll" "publish\.portable ComicMediaGMTPC\bin\" >nul
 )
 
 for %%D in (vcruntime140.dll vcruntime140_1.dll msvcp140.dll concrt140.dll) do (
-    if not exist "publish\.portable\bin\%%D" (
+    if not exist "publish\.portable ComicMediaGMTPC\bin\%%D" (
         if exist "publish\%%D" (
-            copy /y "publish\%%D" "publish\.portable\bin\" >nul
+            copy /y "publish\%%D" "publish\.portable ComicMediaGMTPC\bin\" >nul
         ) else if exist "%SystemRoot%\System32\%%D" (
-            copy /y "%SystemRoot%\System32\%%D" "publish\.portable\bin\" >nul
+            copy /y "%SystemRoot%\System32\%%D" "publish\.portable ComicMediaGMTPC\bin\" >nul
         )
     )
 )
 
 echo  -^> Creating runtime-flutter-win-x64.zip...
 if exist "publish\runtime-flutter-win-x64.zip" del /f /q "publish\runtime-flutter-win-x64.zip"
-powershell -NoProfile -Command "Compress-Archive -Path 'publish\.portable\bin\*' -DestinationPath 'publish\runtime-flutter-win-x64.zip' -CompressionLevel Optimal -Force"
+powershell -NoProfile -Command "Compress-Archive -Path 'publish\.portable ComicMediaGMTPC\bin\*' -DestinationPath 'publish\runtime-flutter-win-x64.zip' -CompressionLevel Optimal -Force"
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Failed to create runtime-flutter-win-x64.zip!
     exit /b %ERRORLEVEL%
@@ -122,7 +122,7 @@ if %CL_ERR% NEQ 0 (
     exit /b %CL_ERR%
 )
 
-:: Don sach cac file DLL/data thua o thu muc goc publish\ (chi giu trong .portable\bin\)
+:: Don sach cac file DLL/data thua o thu muc goc publish\ (chi giu trong .portable ComicMediaGMTPC\bin\)
 del /f /q "publish\*.dll" >nul 2>&1
 del /f /q "publish\*.pdb" >nul 2>&1
 del /f /q "publish\*.xml" >nul 2>&1
@@ -133,7 +133,7 @@ if exist "publish\data" rd /s /q "publish\data"
 echo.
 echo [OK] Build Flutter Portable hoan tat!
 echo      -^> Launcher EXE: publish\comic_media_gmtpc.exe
-echo      -^> Runtime Dir:  publish\.portable\bin\
+echo      -^> Runtime Dir:  publish\.portable ComicMediaGMTPC\bin\
 echo      -^> Runtime Zip:  publish\runtime-flutter-win-x64.zip
 
 set "DO_UPLOAD=1"

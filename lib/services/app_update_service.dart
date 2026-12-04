@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -152,7 +152,7 @@ class AppUpdateService {
 
   Future<void> _applyWindowsExeUpdate(String newExePath) async {
     final appRoot = PortableConfigService.resolveAppRootDir();
-    final binDir = p.join(appRoot, '.portable', 'bin');
+    final binDir = p.join(appRoot, '.portable ComicMediaGMTPC', 'bin');
     final launcherExe = p.join(appRoot, 'comic_media_gmtpc.exe');
     final batPath = p.join(Directory.systemTemp.path, 'gmtpc_apply_update.bat');
 
@@ -190,7 +190,7 @@ del "%~f0"
     }
 
     final appRoot = PortableConfigService.resolveAppRootDir();
-    final binDir = p.join(appRoot, '.portable', 'bin');
+    final binDir = p.join(appRoot, '.portable ComicMediaGMTPC', 'bin');
     final launcherExe = p.join(appRoot, 'comic_media_gmtpc.exe');
     final batPath = p.join(Directory.systemTemp.path, 'gmtpc_apply_update.bat');
 
