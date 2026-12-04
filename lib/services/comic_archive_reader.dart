@@ -190,8 +190,45 @@ class ComicArchiveReader {
         }
         return String.fromCharCodes(codeUnits);
       }
+      return trimmed;
     }
-    return trimmed;
+
+    // Giải mã PDF literal string (...) có thể chứa octal \000 hoặc UTF-16BE BOM (þÿ / 0xFE 0xFF)
+    final bytes = <int>[];
+    for (var i = 0; i < trimmed.length; i++) {
+      final ch = trimmed.codeUnitAt(i);
+      if (ch == 0x5C && i + 1 < trimmed.length) {
+        final next = trimmed.codeUnitAt(i + 1);
+        if (next >= 0x30 && next <= 0x37) {
+          var oct = next - 0x30;
+          var adv = 1;
+          if (i + 2 < trimmed.length && trimmed.codeUnitAt(i + 2) >= 0x30 && trimmed.codeUnitAt(i + 2) <= 0x37) {
+            oct = (oct << 3) | (trimmed.codeUnitAt(i + 2) - 0x30);
+            adv = 2;
+            if (i + 3 < trimmed.length && trimmed.codeUnitAt(i + 3) >= 0x30 && trimmed.codeUnitAt(i + 3) <= 0x37) {
+              oct = (oct << 3) | (trimmed.codeUnitAt(i + 3) - 0x30);
+              adv = 3;
+            }
+          }
+          bytes.add(oct & 0xFF);
+          i += adv;
+          continue;
+        }
+        bytes.add(next);
+        i++;
+      } else {
+        bytes.add(ch & 0xFF);
+      }
+    }
+
+    if (bytes.length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
+      final codeUnits = <int>[];
+      for (var i = 2; i + 1 < bytes.length; i += 2) {
+        codeUnits.add((bytes[i] << 8) | bytes[i + 1]);
+      }
+      return String.fromCharCodes(codeUnits);
+    }
+    return utf8.decode(bytes, allowMalformed: true);
   }
 
   static ComicBookData _loadPdfSync(String pdfPath) {
@@ -216,7 +253,7 @@ class ComicArchiveReader {
       for (final m in titleRe.allMatches(tailText)) {
         var t = m.group(1) ?? '';
         if (t.startsWith('(') && t.endsWith(')')) {
-          t = t.substring(1, t.length - 1);
+          t = _decodePdfTitle(t.substring(1, t.length - 1));
         } else {
           t = _decodePdfTitle(t);
         }
