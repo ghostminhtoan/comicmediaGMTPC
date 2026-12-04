@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/theme.dart';
+import '../../services/file_association_service.dart';
 import '../../services/file_packer_service.dart';
 import '../../state/app_controller.dart';
 
@@ -22,10 +23,27 @@ class _ToolsTabState extends State<ToolsTab> {
   final TextEditingController _outDirCtrl = TextEditingController();
   final TextEditingController _paramCtrl = TextEditingController(text: 'Chapter_');
   final FilePackerService _packer = FilePackerService();
+  final FileAssociationService _assoc = FileAssociationService();
+  FileAssociationStatus _assocStatus = const FileAssociationStatus(
+    imageBookDefault: false,
+    archiveFolderContextMenu: false,
+    mediaDefault: false,
+  );
   final Set<PackFormat> _selectedFormats = {PackFormat.cbz, PackFormat.pdf};
   bool _packPerChapter = false;
   bool _isPacking = false;
   String _toolOutput = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshAssocStatus();
+  }
+
+  Future<void> _refreshAssocStatus() async {
+    final st = await _assoc.checkStatus();
+    if (mounted) setState(() => _assocStatus = st);
+  }
 
   @override
   void dispose() {
@@ -276,16 +294,74 @@ class _ToolsTabState extends State<ToolsTab> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: _isPacking ? null : () => _runActiveTool(c.toolsSubTabIndex),
-                      icon: const Icon(Icons.play_arrow, size: 16),
-                      label: Text(
-                        c.toolsSubTabIndex == 3
-                            ? (s.isVi ? 'Đóng Gói Ngay' : 'Pack Now')
-                            : (s.isVi ? 'Thực thi bằng Rust Core' : 'Execute via Rust Core'),
+                    if (c.toolsSubTabIndex == 8) ...[
+                      const SizedBox(height: 10),
+                      _assocCard(
+                        title: '1. Mở Mặc Định Tệp Hình Ảnh & Sách Truyện (.png, .jpg, .webp, .pdf, .mobi)',
+                        active: _assocStatus.imageBookDefault,
+                        onToggle: () async {
+                          await _assoc.setImageBookDefault(!_assocStatus.imageBookDefault);
+                          await _refreshAssocStatus();
+                        },
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      _assocCard(
+                        title: '2. Menu Chuột Phải Cho Thư Mục & Tệp Nén (.zip, .cbz, .pdf)',
+                        active: _assocStatus.archiveFolderContextMenu,
+                        onToggle: () async {
+                          await _assoc.setArchiveAndFolderContextMenu(!_assocStatus.archiveFolderContextMenu);
+                          await _refreshAssocStatus();
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      _assocCard(
+                        title: '3. Mở Mặc Định Tệp Video & Audio (.mkv, .mp4, .ts, .webm, .mp3, .flac)',
+                        active: _assocStatus.mediaDefault,
+                        onToggle: () async {
+                          await _assoc.setMediaDefault(!_assocStatus.mediaDefault);
+                          await _refreshAssocStatus();
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: () async {
+                              await _assoc.enableAll();
+                              await _refreshAssocStatus();
+                            },
+                            icon: const Icon(Icons.bolt, size: 16),
+                            label: const Text('KÍCH HOẠT TẤT CẢ'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              await _assoc.disableAll();
+                              await _refreshAssocStatus();
+                            },
+                            icon: const Icon(Icons.delete_outline, size: 16),
+                            label: const Text('GỠ BỎ TẤT CẢ'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _refreshAssocStatus,
+                            icon: const Icon(Icons.refresh, size: 16),
+                            label: const Text('LÀM MỚI'),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (c.toolsSubTabIndex != 8) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: _isPacking ? null : () => _runActiveTool(c.toolsSubTabIndex),
+                        icon: const Icon(Icons.play_arrow, size: 16),
+                        label: Text(
+                          c.toolsSubTabIndex == 3
+                              ? (s.isVi ? 'Đóng Gói Ngay' : 'Pack Now')
+                              : (s.isVi ? 'Thực thi bằng Rust Core' : 'Execute via Rust Core'),
+                        ),
+                      ),
+                    ],
                     if (_toolOutput.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Text(_toolOutput, style: const TextStyle(fontSize: 12.5, color: AppColors.success)),
@@ -304,6 +380,41 @@ class _ToolsTabState extends State<ToolsTab> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _assocCard({
+    required String title,
+    required bool active,
+    required Future<void> Function() onToggle,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: active ? AppColors.success : AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                Text(
+                  active ? '● Đang BẬT (Đã liên kết)' : '○ Đang TẮT',
+                  style: TextStyle(fontSize: 11, color: active ? AppColors.success : AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          OutlinedButton(
+            onPressed: onToggle,
+            child: Text(active ? 'TẮT' : 'BẬT MẶC ĐỊNH', style: const TextStyle(fontSize: 11.5)),
+          ),
+        ],
+      ),
     );
   }
 }

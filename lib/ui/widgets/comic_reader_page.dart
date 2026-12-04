@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
-import '../../services/file_packer_service.dart';
+import '../../services/comic_archive_reader.dart';
 import '../../state/app_controller.dart';
 
 class ComicReaderPage extends StatefulWidget {
@@ -33,30 +33,46 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   bool _autoCrop = false;
   int _quarterTurns = 0;
   Offset? _doubleTapLocalPos;
-  List<String> _imagePages = const [];
-  List<PdfChapterOutline> _pdfOutlines = const [];
+  List<ComicChapterData> _chapters = const [];
+  int _currentChapterIndex = 0;
+  bool _isLoadingBook = false;
+  bool _seamlessChapter = true;
+
+  List<String> get _imagePages =>
+      _chapters.isEmpty ? const [] : _chapters[_currentChapterIndex].pagePaths;
 
   @override
   void initState() {
     super.initState();
     final path = widget.folderPath;
     if (path != null && path.isNotEmpty) {
-      if (path.toLowerCase().endsWith('.pdf')) {
-        FilePackerService.parsePdfOutlines(path).then((outlines) {
-          if (mounted) setState(() => _pdfOutlines = outlines);
+      _isLoadingBook = true;
+      ComicArchiveReader.load(path).then((book) {
+        if (!mounted) return;
+        setState(() {
+          _chapters = book.chapters;
+          _currentChapterIndex = 0;
+          _isLoadingBook = false;
         });
-      }
-      widget.controller.loadReaderPages(path).then((pages) {
-        if (mounted && pages.isNotEmpty) {
-          setState(() => _imagePages = pages);
+        if (book.totalPages > 0) {
           widget.controller.recordReadHistory(
             title: widget.comicTitle,
             path: path,
             lastPage: 0,
-            totalPages: pages.length,
+            totalPages: book.totalPages,
           );
         }
+      }).catchError((_) {
+        if (mounted) setState(() => _isLoadingBook = false);
       });
+    }
+  }
+
+  void _selectChapter(int index) {
+    if (index < 0 || index >= _chapters.length) return;
+    setState(() => _currentChapterIndex = index);
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
     }
   }
 
@@ -267,18 +283,27 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
       builder: (_) => AlertDialog(
         title: const Text('📑 Mục Lục Chương', style: TextStyle(fontSize: 15)),
         content: SizedBox(
-          width: 320,
-          height: 260,
-          child: _pdfOutlines.isNotEmpty
+          width: 340,
+          height: 300,
+          child: _chapters.isNotEmpty
               ? ListView.builder(
-                  itemCount: _pdfOutlines.length,
+                  itemCount: _chapters.length,
                   itemBuilder: (_, i) => ListTile(
                     dense: true,
-                    title: Text(_pdfOutlines[i].title),
-                    onTap: () => Navigator.pop(context),
+                    selected: i == _currentChapterIndex,
+                    title: Text(_chapters[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${_chapters[i].pagePaths.length} trang', style: const TextStyle(fontSize: 11)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _selectChapter(i);
+                    },
                   ),
                 )
-              : const Center(child: Text('Đang xem toàn bộ trang trong thư mục.')),
+              : Center(
+                  child: _isLoadingBook
+                      ? const CircularProgressIndicator()
+                      : const Text('Không tìm thấy chương/ảnh nào.'),
+                ),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Đóng'))],
       ),
