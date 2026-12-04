@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:ffi' as ffi;
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -47,6 +51,11 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   bool _showScrollButtons = false;
   bool _showPageButtonArea = false;
   double _zoomScale = 1.0;
+  double _scrollSpeed = 1.0;
+  int _scrollDirectionMode = 5; // 0:Right, 1:Left, 2:S->Right, 3:<-S Left, 4:R↓, 5:↓L
+  int _pageLayoutMode = 0; // 0:Off, 1:Single, 2:Dual, 3:Auto
+  bool _autoCrop = false;
+  bool _isSwitchingChapter = false;
   final List<({int chapterIdx, int pageIdx, String label})> _bookmarks = [];
 
   List<ComicChapterData> _chapters = const [];
@@ -67,9 +76,23 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     _loadBook();
   }
 
+  void _addToWindowsRecentDocs(String path) {
+    if (!Platform.isWindows) return;
+    try {
+      final shell32 = ffi.DynamicLibrary.open('shell32.dll');
+      final fn = shell32.lookupFunction<
+          ffi.Void Function(ffi.Uint32, ffi.Pointer<Utf16>),
+          void Function(int, ffi.Pointer<Utf16>)>('SHAddToRecentDocs');
+      final ptr = path.toNativeUtf16();
+      fn(0x00000003, ptr); // SHARD_PATHW = 3
+      calloc.free(ptr);
+    } catch (_) {}
+  }
+
   Future<void> _loadBook() async {
     final path = widget.folderPath;
     if (path == null || path.isEmpty) return;
+    _addToWindowsRecentDocs(path);
     setState(() => _isLoadingBook = true);
     try {
       final book = await ComicArchiveReader.load(path);
@@ -104,14 +127,33 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     super.dispose();
   }
 
+  void _preloadAdjacentChapters() {
+    if (_chapters.isEmpty) return;
+    final total = _imagePages.length;
+    if (_currentPageIndex >= total - 3 && _currentChapterIndex + 1 < _chapters.length) {
+      final nextPages = _chapters[_currentChapterIndex + 1].pagePaths;
+      for (var i = 0; i < 3 && i < nextPages.length; i++) {
+        _getPageBytes(nextPages[i]);
+      }
+    }
+    if (_currentPageIndex <= 2 && _currentChapterIndex > 0) {
+      final prevPages = _chapters[_currentChapterIndex - 1].pagePaths;
+      for (var i = prevPages.length - 1; i >= 0 && i >= prevPages.length - 3; i--) {
+        _getPageBytes(prevPages[i]);
+      }
+    }
+  }
+
   void _onScrollChanged() {
     if (!_scrollController.hasClients || _imagePages.isEmpty) return;
     final maxExt = _scrollController.position.maxScrollExtent;
     if (maxExt <= 0) return;
-    final ratio = (_scrollController.offset / maxExt).clamp(0.0, 1.0);
+    final offset = _scrollController.offset;
+    final ratio = (offset / maxExt).clamp(0.0, 1.0);
     final idx = (ratio * (_imagePages.length - 1)).round();
     if (idx != _currentPageIndex && mounted) {
       setState(() => _currentPageIndex = idx);
+      _preloadAdjacentChapters();
     }
   }
 
@@ -129,15 +171,22 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     return bytes;
   }
 
-  void _selectChapter(int index) {
-    if (index < 0 || index >= _chapters.length) return;
+  void _selectChapter(int index, {bool jumpToEnd = false}) {
+    if (index < 0 || index >= _chapters.length || _isSwitchingChapter) return;
+    _isSwitchingChapter = true;
     setState(() {
       _currentChapterIndex = index;
-      _currentPageIndex = 0;
+      _currentPageIndex = jumpToEnd && _chapters[index].pagePaths.isNotEmpty
+          ? _chapters[index].pagePaths.length - 1
+          : 0;
     });
-    if (_scrollController.hasClients) {
-      _scrollController.jumpTo(0);
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(jumpToEnd ? _scrollController.position.maxScrollExtent : 0);
+      }
+      _isSwitchingChapter = false;
+      _preloadAdjacentChapters();
+    });
   }
 
   void _jumpToPage(int pageIdx) {
@@ -274,10 +323,31 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                           style: TextStyle(color: Colors.white70),
                         ),
                       )
-                    : InteractiveViewer(
-                        transformationController: _transformController,
-                        minScale: 0.5,
-                        maxScale: 4.0,
+                    : Listener(
+                        onPointerSignal: (event) {
+                          if (event is PointerScrollEvent) {
+                            final ctrl = HardwareKeyboard.instance.isControlPressed;
+                            if (ctrl) {
+                              _setZoom(_zoomScale + (event.scrollDelta.dy < 0 ? 0.15 : -0.15));
+                            } else if (_scrollController.hasClients) {
+                              final delta = event.scrollDelta.dy;
+                              final cur = _scrollController.offset;
+                              final max = _scrollController.position.maxScrollExtent;
+                              if (delta > 0 && cur >= max - 2 && _seamlessChapter && _currentChapterIndex + 1 < _chapters.length) {
+                                _selectChapter(_currentChapterIndex + 1, jumpToEnd: false);
+                              } else if (delta < 0 && cur <= 2 && _seamlessChapter && _currentChapterIndex > 0) {
+                                _selectChapter(_currentChapterIndex - 1, jumpToEnd: true);
+                              } else {
+                                _scrollController.jumpTo((cur + delta).clamp(0.0, max));
+                              }
+                            }
+                          }
+                        },
+                        child: InteractiveViewer(
+                          transformationController: _transformController,
+                          scaleEnabled: false,
+                          minScale: 0.5,
+                          maxScale: 4.0,
                         child: ColorFiltered(
                           colorFilter: _darkFilter
                               ? const ColorFilter.matrix([
@@ -347,8 +417,9 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                           ),
                         ),
                       ),
-              ),
-            ),
+                    ),
+                  ),
+                ),
 
             // 2. Top Header + Tool Strip (Avalonia-style)
             if (_showChrome && !_isFullscreen)
@@ -422,18 +493,57 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                               color: Colors.white70,
                               size: 18,
                             ),
-                            tooltip: 'Tải lại',
+                            tooltip: 'Làm mới',
                             onPressed: _loadBook,
                           ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.fullscreen,
-                              color: Colors.white70,
-                              size: 20,
-                            ),
-                            tooltip: 'Toàn màn hình (F)',
-                            onPressed: () =>
-                                setState(() => _isFullscreen = !_isFullscreen),
+                          PopupMenuButton<String>(
+                            icon: const Icon(Icons.more_vert, color: Colors.white70, size: 20),
+                            tooltip: 'Tùy chọn hiển thị',
+                            color: const Color(0xFF0F172A),
+                            onSelected: (val) {
+                              if (val == 'first') _jumpToPage(0);
+                              if (val == 'last') _jumpToPage(total - 1);
+                              if (val == 'full') setState(() => _isFullscreen = !_isFullscreen);
+                              if (val == 'seamless') setState(() => _seamlessChapter = !_seamlessChapter);
+                              if (val == 'pagebtn') setState(() => _showPageButtonArea = !_showPageButtonArea);
+                              if (val == 'scrollbtn') setState(() => _showScrollButtons = !_showScrollButtons);
+                              if (val == 'shortcuts') {
+                                showDialog<void>(
+                                  context: context,
+                                  builder: (_) => const AlertDialog(
+                                    title: Text('Phím tắt & Điều khiển'),
+                                    content: Text(
+                                      '• Lăn chuột: Cuộn trang (tự chuyển chương khi hết)\n'
+                                      '• Ctrl + Lăn chuột / + / -: Zoom In/Out (0 để reset)\n'
+                                      '• Left / A / PageUp: Trang trước\n'
+                                      '• Right / D / PageDown / Space: Trang sau\n'
+                                      '• Up / W / Down / S: Cuộn lên / xuống\n'
+                                      '• F / F11: Toàn màn hình • Esc: Thoát',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                enabled: false,
+                                child: Row(
+                                  children: [
+                                    IconButton(icon: const Icon(Icons.zoom_out, size: 18), onPressed: () => _setZoom(_zoomScale - 0.2)),
+                                    Text('${(_zoomScale * 100).round()}%', style: const TextStyle(color: Colors.white)),
+                                    IconButton(icon: const Icon(Icons.zoom_in, size: 18), onPressed: () => _setZoom(_zoomScale + 0.2)),
+                                    TextButton(onPressed: () => _setZoom(1.0), child: const Text('100%')),
+                                  ],
+                                ),
+                              ),
+                              const PopupMenuItem(value: 'first', child: Text('⏮ Trang đầu')),
+                              const PopupMenuItem(value: 'last', child: Text('Trang cuối ⏭')),
+                              const PopupMenuItem(value: 'full', child: Text('⛶ Toàn Màn Hình')),
+                              PopupMenuItem(value: 'seamless', child: Text('${_seamlessChapter ? "☑" : "☐"} Đọc liền mạch (tự qua chương)')),
+                              PopupMenuItem(value: 'pagebtn', child: Text('${_showPageButtonArea ? "☑" : "☐"} Page button area...')),
+                              PopupMenuItem(value: 'scrollbtn', child: Text('${_showScrollButtons ? "☑" : "☐"} Cài đặt nút cuộn (Scroll)...')),
+                              const PopupMenuItem(value: 'shortcuts', child: Text('⚙ Cài đặt & Phím tắt (F5)...')),
+                            ],
                           ),
                         ],
                       ),
