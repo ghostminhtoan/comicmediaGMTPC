@@ -140,7 +140,46 @@ class ComicArchiveReader {
         input.closeSync();
       }
     } catch (_) {
-      // Fallback cho .mobi PalmDOC: quét nhanh tối đa 200MB đầu nếu không phải ZIP
+      // Fallback cho .mobi PalmDOC: quét các JPEG record (FF D8 FF ... FF D9)
+      if (p.extension(archivePath).toLowerCase() == '.mobi') {
+        final cacheRoot = Directory(p.join(
+          Directory.systemTemp.path,
+          'gmtpc_reader_mobi',
+          '${p.basenameWithoutExtension(archivePath)}_${File(archivePath).lengthSync()}',
+        ));
+        if (!cacheRoot.existsSync() || cacheRoot.listSync().isEmpty) {
+          cacheRoot.createSync(recursive: true);
+          final bytes = File(archivePath).readAsBytesSync();
+          var imgIdx = 0;
+          var i = 0;
+          while (i + 3 < bytes.length) {
+            if (bytes[i] == 0xFF && bytes[i + 1] == 0xD8 && bytes[i + 2] == 0xFF) {
+              var end = i + 3;
+              while (end + 1 < bytes.length) {
+                if (bytes[end] == 0xFF && bytes[end + 1] == 0xD9) {
+                  end += 2;
+                  break;
+                }
+                end++;
+              }
+              if (end - i > 2048 && end <= bytes.length) {
+                final outPath = p.join(cacheRoot.path, 'page_${imgIdx.toString().padLeft(5, '0')}.jpg');
+                File(outPath).writeAsBytesSync(bytes.sublist(i, end));
+                grouped.putIfAbsent(rootName, () => []).add(outPath);
+                imgIdx++;
+                i = end;
+                continue;
+              }
+            }
+            i++;
+          }
+        } else {
+          final existing = cacheRoot.listSync().whereType<File>().map((f) => f.path).toList()..sort(_naturalCompare);
+          if (existing.isNotEmpty) {
+            grouped[rootName] = existing;
+          }
+        }
+      }
     }
 
     final chapKeys = grouped.keys.toList()..sort(_naturalCompare);
@@ -241,37 +280,49 @@ class ComicArchiveReader {
     ));
 
     final raf = file.openSync(mode: FileMode.read);
-    final outlineTitles = <String>[];
+    final outlines = <({String title, int destObjId})>[];
     final pagePaths = <String>[];
+    final pageObjIds = <int>[];
 
     try {
-      // 1. Đọc phần đuôi/đầu để lấy /Outlines (tránh nạp cả file 1GB vào RAM)
+      // 1. Đọc phần đuôi để lấy /Outlines kèm /Dest [PageObjId 0 R ...]
       final tailSize = fileLen > 2 * 1024 * 1024 ? 2 * 1024 * 1024 : fileLen;
       raf.setPositionSync(fileLen - tailSize);
       final tailText = latin1.decode(raf.readSync(tailSize), allowInvalid: true);
-      final titleRe = RegExp(r'/Title\s*(\([^)]+\)|<[0-9A-Fa-f\s]+>)');
-      for (final m in titleRe.allMatches(tailText)) {
+      final outlineRe = RegExp(r'<<[^>]*?/Title\s*(\([^)]+\)|<[0-9A-Fa-f\s]+>)[^>]*?/Dest\s*\[(\d+)\s+0\s+R');
+      for (final m in outlineRe.allMatches(tailText)) {
         var t = m.group(1) ?? '';
         if (t.startsWith('(') && t.endsWith(')')) {
           t = _decodePdfTitle(t.substring(1, t.length - 1));
         } else {
           t = _decodePdfTitle(t);
         }
-        if (t.isNotEmpty) outlineTitles.add(t);
+        final destId = int.tryParse(m.group(2) ?? '') ?? 0;
+        if (t.isNotEmpty) outlines.add((title: t, destObjId: destId));
       }
 
       // 2. Streaming trích xuất ảnh JPEG theo từng chunk 8MB (RAM cực thấp)
-      if (!cacheRoot.existsSync() || cacheRoot.listSync().isEmpty) {
-        cacheRoot.createSync(recursive: true);
-        const chunkSize = 8 * 1024 * 1024;
-        var pos = 0;
-        var imgIndex = 0;
-        while (pos < fileLen) {
-          final readLen = (pos + chunkSize > fileLen) ? (fileLen - pos) : chunkSize;
-          raf.setPositionSync(pos);
-          final buf = raf.readSync(readLen);
-          final text = latin1.decode(buf, allowInvalid: true);
+      final cacheEmpty = !cacheRoot.existsSync() || cacheRoot.listSync().isEmpty;
+      if (cacheEmpty) cacheRoot.createSync(recursive: true);
 
+      const chunkSize = 8 * 1024 * 1024;
+      var pos = 0;
+      var imgIndex = 0;
+      final pageObjRe = RegExp(r'(\d+)\s+0\s+obj\s*<<[^>]*?/Type\s*/Page\b');
+      while (pos < fileLen) {
+        final readLen = (pos + chunkSize > fileLen) ? (fileLen - pos) : chunkSize;
+        raf.setPositionSync(pos);
+        final buf = raf.readSync(readLen);
+        final text = latin1.decode(buf, allowInvalid: true);
+
+        for (final pm in pageObjRe.allMatches(text)) {
+          final pid = int.tryParse(pm.group(1) ?? '') ?? 0;
+          if (pid > 0 && (pageObjIds.isEmpty || pageObjIds.last != pid)) {
+            pageObjIds.add(pid);
+          }
+        }
+
+        if (cacheEmpty) {
           var searchPos = 0;
           var lastConsumed = 0;
           while (true) {
@@ -300,11 +351,15 @@ class ComicArchiveReader {
             lastConsumed = endStreamPos + 9;
             searchPos = lastConsumed;
           }
-
           if (pos + readLen >= fileLen) break;
           pos += lastConsumed > 0 ? lastConsumed : (readLen - 65536).clamp(1, readLen);
+        } else {
+          if (pos + readLen >= fileLen) break;
+          pos += (readLen - 65536).clamp(1, readLen);
         }
-      } else {
+      }
+
+      if (!cacheEmpty) {
         for (final f in cacheRoot.listSync().whereType<File>()) {
           pagePaths.add(f.path);
         }
@@ -318,29 +373,36 @@ class ComicArchiveReader {
       return ComicBookData(title: p.basenameWithoutExtension(pdfPath), chapters: const []);
     }
 
-    if (outlineTitles.length <= 1) {
+    if (outlines.length <= 1) {
       return ComicBookData(
         title: p.basenameWithoutExtension(pdfPath),
         chapters: [
           ComicChapterData(
-            title: outlineTitles.isNotEmpty ? outlineTitles.first : p.basenameWithoutExtension(pdfPath),
+            title: outlines.isNotEmpty ? outlines.first.title : p.basenameWithoutExtension(pdfPath),
             pagePaths: pagePaths,
           ),
         ],
       );
     }
 
-    // Phân bổ trang đều theo số lượng chương outline nếu PDF không gắn page-index tường minh
+    // Map chính xác từng /Dest [PageObjId 0 R] sang chỉ số trang thực tế
+    final objIdToPageIdx = <int, int>{};
+    for (var i = 0; i < pageObjIds.length && i < pagePaths.length; i++) {
+      objIdToPageIdx[pageObjIds[i]] = i;
+    }
+
     final chapters = <ComicChapterData>[];
-    final perChap = (pagePaths.length / outlineTitles.length).ceil();
-    for (var i = 0; i < outlineTitles.length; i++) {
-      final start = i * perChap;
-      if (start >= pagePaths.length) break;
-      final end = (start + perChap) > pagePaths.length ? pagePaths.length : (start + perChap);
-      chapters.add(ComicChapterData(
-        title: outlineTitles[i],
-        pagePaths: pagePaths.sublist(start, end),
-      ));
+    for (var i = 0; i < outlines.length; i++) {
+      final start = objIdToPageIdx[outlines[i].destObjId] ??
+          ((i * pagePaths.length) ~/ outlines.length);
+      final nextStart = (i + 1 < outlines.length)
+          ? (objIdToPageIdx[outlines[i + 1].destObjId] ?? (((i + 1) * pagePaths.length) ~/ outlines.length))
+          : pagePaths.length;
+      final s = start.clamp(0, pagePaths.length);
+      final e = nextStart.clamp(s, pagePaths.length);
+      if (e > s) {
+        chapters.add(ComicChapterData(title: outlines[i].title, pagePaths: pagePaths.sublist(s, e)));
+      }
     }
 
     return ComicBookData(

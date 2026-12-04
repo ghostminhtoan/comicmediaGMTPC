@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -312,6 +314,28 @@ class LibraryTab extends StatelessWidget {
     );
   }
 
+  String? _findComicThumb(String path) {
+    try {
+      final f = File(path);
+      if (f.existsSync()) {
+        final pdfCache = Directory('${Directory.systemTemp.path}\\gmtpc_reader_pdf\\${f.uri.pathSegments.last.replaceAll(RegExp(r'\.[^.]+$'), '')}_${f.lengthSync()}');
+        if (pdfCache.existsSync()) {
+          final first = pdfCache.listSync().whereType<File>().firstOrNull;
+          if (first != null) return first.path;
+        }
+      }
+      final d = Directory(path);
+      if (d.existsSync()) {
+        for (final e in d.listSync(recursive: true, followLinks: false)) {
+          if (e is File && (e.path.toLowerCase().endsWith('.jpg') || e.path.toLowerCase().endsWith('.png') || e.path.toLowerCase().endsWith('.webp'))) {
+            return e.path;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Widget _buildReadHistoryTab(BuildContext context) {
     final list = controller.readHistory;
     if (list.isEmpty) {
@@ -322,10 +346,21 @@ class LibraryTab extends StatelessWidget {
       itemCount: list.length,
       itemBuilder: (_, idx) {
         final h = list[idx];
+        final thumb = _findComicThumb(h.path);
         return Card(
           margin: const EdgeInsets.only(bottom: 6),
           child: ListTile(
-            leading: const Icon(Icons.history, color: AppColors.accent),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Container(
+                width: 40,
+                height: 54,
+                color: AppColors.bgDeep,
+                child: thumb != null
+                    ? Image.file(File(thumb), fit: BoxFit.cover)
+                    : const Icon(Icons.menu_book, color: AppColors.accent, size: 20),
+              ),
+            ),
             title: Text(h.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             subtitle: Text('${h.path} • Trang ${h.lastPage + 1}/${h.totalPages}',
                 style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
@@ -357,7 +392,15 @@ class LibraryTab extends StatelessWidget {
         return Card(
           margin: const EdgeInsets.only(bottom: 6),
           child: ListTile(
-            leading: const Icon(Icons.movie, color: AppColors.accent),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Container(
+                width: 60,
+                height: 40,
+                color: AppColors.bgDeep,
+                child: const Icon(Icons.play_circle_filled, color: AppColors.accent, size: 22),
+              ),
+            ),
             title: Text(v.fileName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
