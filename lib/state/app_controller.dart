@@ -347,8 +347,10 @@ class AppController extends ChangeNotifier {
     required int lastPage,
     required int totalPages,
   }) async {
-    _readHistory.removeWhere((e) => e.path == path);
-    _readHistory.insert(
+    await _portable.ensureInitialized();
+    final diskList = List<ReadHistoryEntry>.from(await _libraryStore.loadReadHistory());
+    diskList.removeWhere((e) => e.path == path);
+    diskList.insert(
       0,
       ReadHistoryEntry(
         title: title,
@@ -358,7 +360,8 @@ class AppController extends ChangeNotifier {
         updatedAt: DateTime.now(),
       ),
     );
-    if (_readHistory.length > 100) _readHistory.removeLast();
+    if (diskList.length > 100) diskList.removeLast();
+    _readHistory = diskList;
     await _libraryStore.saveReadHistory(_readHistory);
     notifyListeners();
   }
@@ -368,8 +371,10 @@ class AppController extends ChangeNotifier {
     required int positionMs,
     required int durationMs,
   }) async {
-    _videoHistory.removeWhere((e) => e.filePath == filePath);
-    _videoHistory.insert(
+    await _portable.ensureInitialized();
+    final diskList = List<VideoHistoryEntry>.from(await _libraryStore.loadVideoHistory());
+    diskList.removeWhere((e) => e.filePath == filePath);
+    diskList.insert(
       0,
       VideoHistoryEntry(
         fileName: p.basename(filePath),
@@ -379,7 +384,8 @@ class AppController extends ChangeNotifier {
         lastPlayedAt: DateTime.now(),
       ),
     );
-    if (_videoHistory.length > 100) _videoHistory.removeLast();
+    if (diskList.length > 100) diskList.removeLast();
+    _videoHistory = diskList;
     await _libraryStore.saveVideoHistory(_videoHistory);
     notifyListeners();
   }
