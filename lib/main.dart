@@ -12,7 +12,9 @@ import 'ui/widgets/video_player_page.dart';
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  runApp(ComicMediaApp(initialPath: args.isNotEmpty ? args.first : null));
+  runApp(ComicMediaApp(
+    initialPath: args.isNotEmpty ? args.first : null,
+  ));
 }
 
 class ComicMediaApp extends StatelessWidget {
