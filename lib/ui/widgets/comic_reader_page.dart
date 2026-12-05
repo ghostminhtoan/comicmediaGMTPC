@@ -53,6 +53,10 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   bool _showPageButtonArea = false;
   double _zoomScale = 1.0;
   double _scrollSpeed = 1.0;
+  double _scrollOpacity = 0.75;
+  int _scrollSizeMode = 1; // 0: Nhỏ, 1: Vừa, 2: Lớn
+  bool _showSpeedOnScrollBtn = true;
+  bool _showFloatIconWhenHidden = true;
   final int _scrollDirectionMode =
       5; // 0:Right, 1:Left, 2:S->Right, 3:<-S Left, 4:R↓, 5:↓L
   final int _pageLayoutMode = 0; // 0:Off, 1:Single, 2:Dual, 3:Auto
@@ -87,7 +91,10 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     return '${base.path}\\$hash.jpg';
   }
 
-  Future<void> _saveThumbIfMissing(String comicPath, String firstPageRef) async {
+  Future<void> _saveThumbIfMissing(
+    String comicPath,
+    String firstPageRef,
+  ) async {
     try {
       final out = File(_thumbPathFor(comicPath));
       if (await out.exists()) return;
@@ -280,9 +287,7 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     if (_isAutoScrolling) {
       _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 16), (_) {
         if (!_scrollController.hasClients) return;
-        final next =
-            _scrollController.offset +
-            widget.controller.readerAutoScrollSpeed * 1.5;
+        final next = _scrollController.offset + _scrollSpeed * 2.2;
         if (next >= _scrollController.position.maxScrollExtent) {
           if (_seamlessChapter && _currentChapterIndex + 1 < _chapters.length) {
             _selectChapter(_currentChapterIndex + 1);
@@ -294,6 +299,140 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
         }
       });
     }
+  }
+
+  void _showScrollSettingsDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: const Color(0xFF0F172A),
+          title: const Row(
+            children: [
+              Icon(Icons.settings, color: AppColors.accent, size: 18),
+              SizedBox(width: 8),
+              Text('Cài đặt Nút Cuộn', style: TextStyle(fontSize: 15, color: Colors.white)),
+            ],
+          ),
+          content: SizedBox(
+            width: 320,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Kích thước (Size):', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final e in [(0, 'Nhỏ'), (1, 'Vừa'), (2, 'Lớn')])
+                      ChoiceChip(
+                        label: Text(e.$2, style: const TextStyle(fontSize: 11.5)),
+                        selected: _scrollSizeMode == e.$1,
+                        onSelected: (_) {
+                          setState(() => _scrollSizeMode = e.$1);
+                          setDlg(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Text('Độ trong suốt (Opacity):', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final op in [0.3, 0.5, 0.75, 1.0])
+                      ChoiceChip(
+                        label: Text('${(op * 100).round()}%', style: const TextStyle(fontSize: 11.5)),
+                        selected: (_scrollOpacity - op).abs() < 0.05,
+                        onSelected: (_) {
+                          setState(() => _scrollOpacity = op);
+                          setDlg(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Tốc độ cuộn (Speed):', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                    Text('${_scrollSpeed.toStringAsFixed(1)}x', style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.remove, color: Colors.white),
+                      onPressed: () {
+                        setState(() => _scrollSpeed = (_scrollSpeed - 0.2).clamp(0.2, 4.0));
+                        setDlg(() {});
+                      },
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: _scrollSpeed,
+                        min: 0.2,
+                        max: 4.0,
+                        onChanged: (v) {
+                          setState(() => _scrollSpeed = v);
+                          setDlg(() {});
+                        },
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add, color: Colors.white),
+                      onPressed: () {
+                        setState(() => _scrollSpeed = (_scrollSpeed + 0.2).clamp(0.2, 4.0));
+                        setDlg(() {});
+                      },
+                    ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final sp in [0.2, 0.6, 1.0, 2.0, 4.0])
+                      ChoiceChip(
+                        label: Text('${sp}x', style: const TextStyle(fontSize: 11)),
+                        selected: (_scrollSpeed - sp).abs() < 0.05,
+                        onSelected: (_) {
+                          setState(() => _scrollSpeed = sp);
+                          setDlg(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _showSpeedOnScrollBtn,
+                  onChanged: (v) {
+                    setState(() => _showSpeedOnScrollBtn = v ?? true);
+                    setDlg(() {});
+                  },
+                  title: const Text('Hiện nút + − tốc độ trên nút cuộn', style: TextStyle(fontSize: 11.5, color: Colors.white70)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _showFloatIconWhenHidden,
+                  onChanged: (v) {
+                    setState(() => _showFloatIconWhenHidden = v ?? true);
+                    setDlg(() {});
+                  },
+                  title: const Text('Hiện icon thu nhỏ (Float Icon) khi nút cuộn ẩn', style: TextStyle(fontSize: 11.5, color: Colors.white70)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _handleKey(KeyEvent event) {
@@ -603,24 +742,26 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                             onSelected: (val) {
                               if (val == 'first') _jumpToPage(0);
                               if (val == 'last') _jumpToPage(total - 1);
-                              if (val == 'cover_cur') _addCoverFromCurrentPage();
+                              if (val == 'cover_cur')
+                                _addCoverFromCurrentPage();
                               if (val == 'cover_pick') _addCoverFromFile();
-                              if (val == 'full')
+                              if (val == 'full') {
                                 setState(() => _isFullscreen = !_isFullscreen);
-                              if (val == 'seamless')
+                              }
+                              if (val == 'seamless') {
                                 setState(
                                   () => _seamlessChapter = !_seamlessChapter,
                                 );
-                              if (val == 'pagebtn')
+                              }
+                              if (val == 'pagebtn') {
                                 setState(
                                   () => _showPageButtonArea =
                                       !_showPageButtonArea,
                                 );
-                              if (val == 'scrollbtn')
-                                setState(
-                                  () =>
-                                      _showScrollButtons = !_showScrollButtons,
-                                );
+                              }
+                              if (val == 'scrollbtn') {
+                                _showScrollSettingsDialog();
+                              }
                               if (val == 'shortcuts') {
                                 showDialog<void>(
                                   context: context,
@@ -1023,7 +1164,9 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                   decoration: BoxDecoration(
                     color: const Color(0xD90F172A),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.accent.withValues(alpha: 0.45)),
+                    border: Border.all(
+                      color: AppColors.accent.withValues(alpha: 0.45),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1032,30 +1175,54 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white),
+                            icon: const Icon(
+                              Icons.keyboard_arrow_up,
+                              color: Colors.white,
+                            ),
                             tooltip: 'Tự cuộn lên',
                             onPressed: () {
                               _autoScrollTimer?.cancel();
                               setState(() => _isAutoScrolling = true);
-                              _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 16), (_) {
-                                if (!_scrollController.hasClients) return;
-                                final next = _scrollController.offset - _scrollSpeed * 2.2;
-                                if (next <= 0) {
-                                  if (_seamlessChapter && _currentChapterIndex > 0) {
-                                    _selectChapter(_currentChapterIndex - 1, jumpToEnd: true);
+                              _autoScrollTimer = Timer.periodic(
+                                const Duration(milliseconds: 16),
+                                (_) {
+                                  if (!_scrollController.hasClients) return;
+                                  final next =
+                                      _scrollController.offset -
+                                      _scrollSpeed * 2.2;
+                                  if (next <= 0) {
+                                    if (_seamlessChapter &&
+                                        _currentChapterIndex > 0) {
+                                      _selectChapter(
+                                        _currentChapterIndex - 1,
+                                        jumpToEnd: true,
+                                      );
+                                    } else {
+                                      _autoScrollTimer?.cancel();
+                                      if (mounted)
+                                        setState(
+                                          () => _isAutoScrolling = false,
+                                        );
+                                    }
                                   } else {
-                                    _autoScrollTimer?.cancel();
-                                    if (mounted) setState(() => _isAutoScrolling = false);
+                                    _scrollController.jumpTo(next);
                                   }
-                                } else {
-                                  _scrollController.jumpTo(next);
-                                }
-                              });
+                                },
+                              );
                             },
                           ),
                           IconButton(
-                            icon: Icon(_isAutoScrolling ? Icons.pause : Icons.keyboard_arrow_down, color: _isAutoScrolling ? AppColors.accent : Colors.white),
-                            tooltip: _isAutoScrolling ? 'Dừng tự cuộn' : 'Tự cuộn xuống',
+                            icon: Icon(
+                              _isAutoScrolling
+                                  ? Icons.pause
+                                  : Icons.keyboard_arrow_down,
+                              color: _isAutoScrolling
+                                  ? AppColors.accent
+                                  : Colors.white,
+                            ),
+                            tooltip: _isAutoScrolling
+                                ? 'Dừng tự cuộn'
+                                : 'Tự cuộn xuống',
                             onPressed: _toggleAutoScroll,
                           ),
                         ],
@@ -1064,13 +1231,47 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           InkWell(
-                            onTap: () => setState(() => _scrollSpeed = (_scrollSpeed + 0.2).clamp(0.2, 4.0)),
-                            child: const Padding(padding: EdgeInsets.all(4), child: Text('+', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                            onTap: () => setState(
+                              () => _scrollSpeed = (_scrollSpeed + 0.2).clamp(
+                                0.2,
+                                4.0,
+                              ),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Text(
+                                '+',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
                           ),
-                          Text('${_scrollSpeed.toStringAsFixed(1)}x', style: const TextStyle(color: AppColors.accent, fontSize: 10.5)),
+                          Text(
+                            '${_scrollSpeed.toStringAsFixed(1)}x',
+                            style: const TextStyle(
+                              color: AppColors.accent,
+                              fontSize: 10.5,
+                            ),
+                          ),
                           InkWell(
-                            onTap: () => setState(() => _scrollSpeed = (_scrollSpeed - 0.2).clamp(0.2, 4.0)),
-                            child: const Padding(padding: EdgeInsets.all(4), child: Text('−', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                            onTap: () => setState(
+                              () => _scrollSpeed = (_scrollSpeed - 0.2).clamp(
+                                0.2,
+                                4.0,
+                              ),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Text(
+                                '−',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),
